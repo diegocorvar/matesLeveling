@@ -552,15 +552,26 @@ button.twisty:hover {
     background: var(--line-strong);
 }
 
+/* los glifos se dibujan desde CSS: así no compiten con el nombre accesible del botón */
+.glyph::before {
+    content: attr(data-glyph);
+}
+
 .stack-frac {
     display: inline-grid;
     font-size: 0.6875rem;
+    font-style: italic;
     line-height: 1.05;
     text-align: center;
 }
 
-.stack-frac i:first-child {
+.stack-frac::before {
+    content: 'a';
     border-bottom: 1px solid currentColor;
+}
+
+.stack-frac::after {
+    content: 'b';
 }
 
 .editor-body {
