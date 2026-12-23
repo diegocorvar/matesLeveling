@@ -359,6 +359,7 @@ function lookup(env, name) {
  * Evalúa todo lo numérico del árbol (así afloran los errores) y devuelve el valor,
  * o null si depende de un símbolo algebraico como x.
  * ctx.sign: signo que toma ± en esta pasada (1 o -1).
+ * ctx.symbols: valores de prueba para x, y… (solo para comparar expresiones algebraicas).
  */
 function fold(node, env, ctx = { sign: 1 }) {
     const go = (n) => fold(n, env, ctx);
@@ -370,7 +371,7 @@ function fold(node, env, ctx = { sign: 1 }) {
             if (value === null) throw new TemplateError('{{= …}} solo admite números y bloques.');
             return value;
         }
-        case 'sym': return null;
+        case 'sym': return ctx.symbols?.get(node.name) ?? null;
         case 'group': return go(node.x);
         case 'neg': { const x = go(node.x); return x && neg(x); }
         case 'pm': { const x = go(node.x); return x && (ctx.sign < 0 ? neg(x) : x); }
@@ -695,7 +696,7 @@ function autoAnswer(compiledFront, env, hint) {
             .simplify(toMathjs(tree, env), {}, { exactFractions: true })
             .toString();
         const result = parse(simplified, 'math');
-        return { parts: [{ tex: render(result, env, { algebra: true }) }], value: null };
+        return { parts: [{ tex: render(result, env, { algebra: true }) }], value: null, tree: result };
     }
 
     const value = fold(tree, env, { sign: 1 });
@@ -710,6 +711,207 @@ function autoAnswer(compiledFront, env, hint) {
         }
     }
     return { parts: [{ tex }], value, other };
+}
+
+/* ---------- Respuesta a validar ---------- */
+
+const ungroup = (node) => (node.t === 'group' ? ungroup(node.x) : node);
+const isRelation = (node) => node.t === 'rel' || node.t === 'and' || node.t === 'or';
+
+export const valueKey = (v) => {
+    if (!v.q) return `~${v.approx.toFixed(9)}`;
+    const { n, d } = parts(v.q);
+    return `${n}/${d}r${v.rad}`;
+};
+/** { n, d, rad } en BigInt para un valor exacto; null si solo hay aproximación. */
+export const valueInfo = (v) => (v.q ? { ...parts(v.q), rad: v.rad } : null);
+export const rational = (n, d = 1n, dec = false) => exact(fraction(BigInt(n), BigInt(d)), 1n, dec);
+export const squareRoot = (v) => nthRoot(v, 2);
+export const multiply = mul;
+export const approximate = approx;
+
+/** Valor de una expresión numérica escrita a mano (sin bloques); null si tiene letras. */
+export function evaluate(tree) {
+    return fold(tree, () => null);
+}
+
+/** «Valor a validar»: {{= x}}, {{x}}, x, 2/3 o «x = {{= x}}». */
+function compileValue(src) {
+    const clean = src.replace(/\$/g, '').trim();
+    if (!clean) return null;
+    const tree = parse(clean, clean.includes('{{') ? 'math' : 'names');
+    if (tree.t !== 'rel') return tree;
+    if (tree.op !== '=' && tree.op !== '==') throw new TemplateError('escribe un valor, no una comparación.');
+    return tree.r;
+}
+
+/** Separa por comas, «;» o saltos de línea que no estén dentro de ( ) o { }. */
+export function splitList(src) {
+    const list = [];
+    let depth = 0;
+    let current = '';
+    for (const char of src) {
+        if (char === '(' || char === '{') depth++;
+        if (char === ')' || char === '}') depth--;
+        if ((char === ',' || char === ';' || char === '\n') && depth === 0) {
+            list.push(current);
+            current = '';
+        } else {
+            current += char;
+        }
+    }
+    list.push(current);
+    return list.map((s) => s.trim()).filter(Boolean);
+}
+
+function prefixed(label, action) {
+    try {
+        return action();
+    } catch (error) {
+        if (error instanceof TemplateError || error instanceof MathError) {
+            throw new error.constructor(`${label}: ${error.message}`);
+        }
+        throw error;
+    }
+}
+
+function symbolNames(node, names = new Set()) {
+    if (node.t === 'sym') names.add(node.name);
+    [node.x, node.l, node.r, ...(node.args ?? [])].forEach((child) => child && symbolNames(child, names));
+    return names;
+}
+
+/** Huella numérica de una expresión con letras, en varios puntos de prueba. */
+function probe(tree, env, names) {
+    const points = [rational(7, 3), rational(-11, 5), rational(13, 2), rational(29, 7)];
+    return points.map((_, i) => {
+        const symbols = new Map(names.map((name, j) => [name, points[(i + j) % points.length]]));
+        try {
+            return valueKey(fold(tree, env, { sign: 1, symbols }));
+        } catch {
+            return '?';
+        }
+    }).join('|');
+}
+
+/** Copias del árbol con un solo error típico cada una. */
+function mutations(node) {
+    const out = [];
+    if (node.t === 'num') {
+        const x = Number(node.v);
+        for (const step of [1, -1, 2]) if (x + step > 0) out.push({ t: 'num', v: String(x + step) });
+    }
+    if (node.t === 'bin' && (node.op === '+' || node.op === '-')) out.push({ ...node, op: node.op === '+' ? '-' : '+' });
+    if (node.t === 'neg') out.push(node.x);
+    for (const key of ['x', 'l', 'r']) {
+        if (node[key]) out.push(...mutations(node[key]).map((child) => ({ ...node, [key]: child })));
+    }
+    (node.args ?? []).forEach((arg, i) => {
+        out.push(...mutations(arg).map((child) => ({ ...node, args: node.args.with(i, child) })));
+    });
+    return out;
+}
+
+function algebraSolution(tree, env) {
+    const names = [...symbolNames(tree)].sort();
+    const seen = new Set([probe(tree, env, names)]);
+    const variants = [];
+    for (const candidate of [...mutations(tree), { t: 'neg', x: { t: 'group', x: tree } }]) {
+        const key = probe(candidate, env, names);
+        if (seen.has(key) || key.includes('?')) continue;
+        seen.add(key);
+        variants.push(render(candidate, env, { algebra: true }));
+    }
+    return { kind: 'algebra', tex: render(tree, env, { algebra: true }), variants };
+}
+
+function numberSolution(value, other = null) {
+    const second = other && compare(value, other) !== 0 ? other : null;
+    let tex = valueTex(value);
+    if (second) {
+        tex = compare(value, neg(second)) === 0
+            ? `\\pm ${valueTex(isNegative(value) ? second : value)}`
+            : `${tex} \\quad\\text{o}\\quad ${valueTex(second)}`;
+    }
+    return { kind: 'number', value, other: second, tex };
+}
+
+function solve(tree, env) {
+    const value = fold(tree, env, { sign: 1 });
+    if (value === null) return algebraSolution(tree, env);
+    return numberSolution(value, hasPlusMinus(tree) ? fold(tree, env, { sign: -1 }) : null);
+}
+
+/** Sin «Valor a validar», un Reverso manual solo se valida si dice un único resultado. */
+function manualSolution(back, env) {
+    const found = new Map();
+    for (const segment of back) {
+        if (!segment.math) {
+            for (const chunk of segment.chunks) {
+                if (chunk.tree) found.set(valueKey(fold(chunk.tree, env) ?? rational(0)), chunk.tree);
+            }
+            continue;
+        }
+        let { tree } = segment;
+        let symbol = '';
+        if (isRelation(tree)) {
+            const left = tree.t === 'rel' && ungroup(tree.l);
+            if (!left || left.t !== 'sym' || (tree.op !== '=' && tree.op !== '==') || isRelation(tree.r)) continue;
+            symbol = left.name;
+            tree = tree.r;
+        }
+        const value = fold(tree, env);
+        found.set(`${symbol}:${value ? valueKey(value) : render(tree, env, { algebra: true })}`, tree);
+    }
+    return found.size === 1 ? solve([...found.values()][0], env) : { kind: 'none' };
+}
+
+const fractionParts = (node) => {
+    const n = ungroup(node);
+    if (n.t === 'call' && n.fn === 'frac') return n.args;
+    if (n.t === 'bin' && n.op === '/') return [n.l, n.r];
+    return null;
+};
+
+/** Resultados de errores habituales al hacer la operación del Anverso. */
+function commonSlips(tree, env) {
+    const root = ungroup(tree);
+    if (root.t !== 'bin') return [];
+    const attempts = [];
+    const l = () => fold(root.l, env);
+    const r = () => fold(root.r, env);
+    const left = fractionParts(root.l);
+    const right = fractionParts(root.r);
+    const terms = () => [...left, ...right].map((node) => fold(node, env));
+
+    if (root.op === '+' || root.op === '-') {
+        if (left && right) {
+            // sumar numeradores y denominadores sin buscar el común
+            attempts.push(() => {
+                const [a, b, c, d] = terms();
+                return div(add(a, root.op === '+' ? c : neg(c)), add(b, d));
+            });
+            attempts.push(() => {
+                const [a, b, c, d] = terms();
+                return div(add(a, root.op === '+' ? c : neg(c)), mul(b, d));
+            });
+        }
+        attempts.push(() => add(l(), root.op === '+' ? neg(r()) : r()));
+    } else if (['*', '×', '·', 'implicit'].includes(root.op)) {
+        attempts.push(() => div(l(), r()));
+        attempts.push(() => add(l(), r()));
+    } else if (root.op === '÷' || root.op === '/') {
+        attempts.push(() => mul(l(), r()));
+    }
+
+    return attempts.flatMap((attempt) => {
+        try {
+            const value = attempt();
+            return value ? [value] : [];
+        } catch {
+            return [];
+        }
+    });
 }
 
 /* ---------- Bloques random ---------- */
@@ -846,7 +1048,18 @@ function compileTemplate(tpl) {
     const front = compileField(tpl.front ?? '', isStatic);
     const manual = isStatic || tpl.backMode === 'manual';
     const back = manual ? compileField(tpl.back ?? '', isStatic) : [];
-    return { isStatic, manual, samplers, constraints, front, back };
+
+    // en «Automático», las estáticas son de autoevaluación: no hay nada que validar
+    const mode = tpl.answerMode ?? 'auto';
+    const graded = mode !== 'self_grade' && !(isStatic && mode === 'auto');
+    const answer = graded ? prefixed('Valor a validar', () => compileValue(tpl.answerValue ?? '')) : null;
+    const distractors = graded
+        ? prefixed('Distractores', () => splitList(tpl.distractors ?? '').map((src) => ({
+            field: compileField(src, isStatic),
+            tree: src.includes('{{') || looksLikeMath(src) ? compileValue(src) : null,
+        })))
+        : [];
+    return { isStatic, manual, samplers, constraints, front, back, answer, distractors };
 }
 
 function instantiate(tpl, compiled, rng) {
@@ -881,6 +1094,8 @@ function instantiate(tpl, compiled, rng) {
     const frontParts = buildField(front, env);
     let backParts;
     let results = [];
+    let solution = null;
+    let slips = [];
     if (manual) {
         backParts = buildField(back, env);
         // para «Solo resultado entero»: cada {{= …}} del reverso
@@ -895,15 +1110,32 @@ function instantiate(tpl, compiled, rng) {
         const answer = autoAnswer(front, env, tpl.showDecimalHint);
         backParts = answer.parts;
         results = [answer.value, answer.other].filter(Boolean);
+        if (!compiled.answer) {
+            solution = answer.tree ? algebraSolution(answer.tree, env) : numberSolution(answer.value, answer.other);
+            slips = commonSlips(front.find((segment) => segment.math).tree, env);
+        }
     }
     if (!compiled.isStatic && tpl.requireIntegerResult && results.some((v) => !isInteger(v))) {
         return { rejected: 'el resultado no es entero' };
     }
 
+    if (compiled.answer) {
+        solution = { ...prefixed('Valor a validar', () => solve(compiled.answer, env)), explicit: true };
+    }
+    solution ??= compiled.manual ? manualSolution(back, env) : { kind: 'none' };
+
+    const distractors = compiled.distractors.map(({ field, tree }) => prefixed('Distractores', () => ({
+        parts: buildField(field, env),
+        value: tree ? fold(tree, env) : null,
+    })));
+
     const random = [...samplers].filter(([, s]) => s.sample).map(([name]) => name);
     return {
         front: frontParts,
         back: backParts,
+        solution,
+        slips,
+        distractors,
         values: [...samplers.keys()].map((name) => ({ name, tex: env(name).tex })),
         signature: random.map((name) => `${name}=${env(name).tex}`).join('|'),
     };
@@ -961,7 +1193,7 @@ export function findDivisors(tpl) {
         visit(node.r, divides);
         (node.args ?? []).forEach((arg, i) => visit(arg, node.fn === 'frac' && i === 1));
     };
-    const sources = [tpl.front, tpl.backMode === 'manual' ? tpl.back : ''];
+    const sources = [tpl.front, tpl.backMode === 'manual' ? tpl.back : '', tpl.answerValue];
     for (const src of sources) {
         try {
             for (const segment of compileField(src ?? '', false)) {

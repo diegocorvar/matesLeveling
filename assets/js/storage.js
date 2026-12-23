@@ -6,6 +6,7 @@
 const KEY = 'matesLeveling.admin';
 const VERSION = 1;
 const DEFAULT_DECKS = ['Aritmética', 'Fracciones', 'Álgebra'];
+export const ANSWER_MODES = ['auto', 'input', 'multiple_choice', 'self_grade'];
 
 export function newId() {
     const random = globalThis.crypto?.randomUUID?.().replace(/-/g, '').slice(0, 12)
@@ -38,6 +39,10 @@ export function createTemplate(data = {}) {
         variables: structuredClone(data.variables ?? []),
         constraints: data.constraints ?? '',
         requireIntegerResult: Boolean(data.requireIntegerResult),
+        answerMode: ANSWER_MODES.includes(data.answerMode) ? data.answerMode : 'auto',
+        answerValue: data.answerValue ?? '',
+        requireSimplified: data.requireSimplified !== false,
+        distractors: data.distractors ?? '',
         tags: [...(data.tags ?? [])],
         createdAt: data.createdAt ?? new Date().toISOString(),
         srs: { ...newSrs(), ...data.srs },
@@ -53,6 +58,8 @@ export function load() {
         if (raw === null) return { data: empty, warning: null };
         const data = JSON.parse(raw);
         if (!Array.isArray(data.templates) || !Array.isArray(data.decks)) throw new Error('formato');
+        // las plantillas guardadas antes de un campo nuevo reciben su valor por defecto
+        data.templates = data.templates.filter((t) => t && typeof t === 'object').map((t) => createTemplate(t));
         return { data, warning: null };
     } catch {
         if (raw !== null) {
@@ -105,6 +112,7 @@ export function examples() {
             front: 'Resuelve la ecuación:\n${{a}}x + {{b}} = {{c}}$',
             backMode: 'manual',
             back: '${{a}}x = {{= c - b}}$\n$x = {{= x}}$',
+            answerValue: '{{= x}}',
             variables: [
                 int('a', 2, 9, true),
                 int('b', -12, 12, true),
