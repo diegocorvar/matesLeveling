@@ -1,8 +1,7 @@
 # Base de datos de matesLeveling
 
-Esquema para Supabase (PostgreSQL 17) en tercera forma normal. **El alumno ya lo usa**
-(`login.html`, `index.html`, `study.html` y `cards.html`); `admin.html` sigue en `localStorage`
-hasta la Tanda 2.
+Esquema para Supabase (PostgreSQL 17) en tercera forma normal. Lo usan las páginas del alumno
+(`login.html`, `index.html`, `study.html` y `cards.html`) y el panel del profesor (`admin.html`).
 
 La migración inicial y la semilla **ya están aplicadas en el proyecto real**: un cambio de
 esquema va en una migración nueva, no editando la primera.
@@ -639,12 +638,18 @@ ahora.
 - Si se pierde la respuesta de `complete_session()`, la app recupera el resultado de
   `session_results`, pero no vuelve a anunciar la estrella ni la subida de rango de ese cierre.
 
-**Pendiente (Tanda 2, `admin.html`)**:
+**Hecho (Tanda 2, el panel)**: `admin.html` completo, sin cambios de esquema. Los datos pasan por
+`admin-api.js` y `admin-students-api.js`.
 
-- `storage.js` y `admin.js` pasan a ser asíncronos.
-- Los `id` pasan de `tpl_…` a UUID y las listas con comas a filas (`splitList` ya las separa).
-- Si algún alumno tiene puntos de la escala anterior (10 / 8 / 4 / 2) en su navegador, habrá que
-  convertirlos al cargarlos, por ejemplo entre 3.
+- `assignments.js` repite `private.effective_cards()` para pintar lo que ve cada alumno; `assignments`
+  comprueba que no se separen.
+- El panel no intenta borrar una tarjeta o un mazo ya estudiados: ofrece archivarlos. Si se colara, lo
+  impide la llave foránea de `study_answers`.
+- Lo que se creó en el navegador antes de Supabase no se importa. Los puntos o estrellas que ya
+  tuviera un alumno se cargan con un `adjustment` («Saldo inicial»); los de la escala anterior
+  (10 / 8 / 4 / 2), por ejemplo entre 3.
+- **Al publicar**: volver a desplegar `admin-students` si cambió y sumar el dominio del sitio a
+  `ALLOWED_ORIGINS`. Sin eso el navegador bloquea la función, aunque lo demás cargue.
 
 ## 7. Más adelante, sin tablas todavía
 
@@ -669,7 +674,8 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `limits` | Tope, sesión extendida, medianoche en México y farmeo | 35 |
 | `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
 | `docs` | Las consultas de este documento | 5 |
-| `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 87 |
+| `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
+| `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
 | `parity` | Alumnos simulados 4 semanas en `gamification.js` y en el SQL, y sus puntajes y rangos: 0 diferencias | miles |
 | `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s | — |
 

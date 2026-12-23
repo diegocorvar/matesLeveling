@@ -3,7 +3,8 @@
 ## Propósito
 
 Estudio entre semana, tipo Anki pero dinámico, para un taller de matemáticas. Alumnos de
-12 a 14 años, **mobile-first**. El profesor crea plantillas en `admin.html`; el alumno entra en
+12 a 14 años, **mobile-first**. El profesor administra todo en `admin.html` (mazos, tarjetas, alumnos,
+asignaciones, premios, paquetes y ajustes); el alumno entra en
 `login.html`, ve su inicio en `index.html`, repasa en `study.html` y mira sus estrellas y
 paquetes de clases en `cards.html`.
 
@@ -15,11 +16,13 @@ paquetes de clases en `cards.html`.
   `integrity`: al subir de versión, recalcularlo en todas las páginas).
 - **Prohibido `eval()` y `new Function()`**: las expresiones pasan por el parser propio de
   `math-engine.js`.
-- **Supabase** para el alumno (Tanda 1, hecha). `admin.html` sigue en `localStorage` con
-  `storage.js` hasta la Tanda 2: **lo que se crea ahí todavía no llega a los alumnos**.
-- Todo acceso a datos pasa por `student-api.js` (alumno) o `storage.js` (panel y preferencias de
-  audio); la interfaz no toca Supabase ni `localStorage` directamente. Mantenerlo así.
-- Se publica en Vercel como sitio estático: preset *Other*, sin comando de build.
+- **Supabase** para el alumno y para el panel. En `localStorage` solo quedan las sesiones y las
+  preferencias de audio.
+- Todo acceso a datos pasa por `student-api.js` (alumno), `admin-api.js` y `admin-students-api.js`
+  (panel) o `storage.js` (audio); la interfaz no toca Supabase ni `localStorage` directamente.
+  Mantenerlo así.
+- Se publica en Vercel como sitio estático: preset *Other*, sin comando de build ni variables de
+  entorno. `.vercelignore` deja fuera `supabase/`, `tests/` y `scripts/`.
 
 ## Mapa del proyecto
 
@@ -29,7 +32,14 @@ paquetes de clases en `cards.html`.
 | `index.html` + `assets/js/home.js` | Inicio del alumno: pendientes, rango, semana y totales |
 | `cards.html` + `assets/js/cards.js` + `assets/css/cards.css` | «Mis tarjetas»: estrellas, canjes y paquetes de 8 clases |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
-| `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Creador de tarjetas: Mazos, Agregar, Explorar |
+| `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Panel del profesor: acceso y pestañas |
+| `assets/js/admin-content.js` | Mazos, Agregar y Explorar |
+| `assets/js/admin-students.js` | Alumnos: lista, alta, detalle y su cuenta |
+| `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Las otras tres secciones del detalle |
+| `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes y clase cancelada |
+| `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas y formularios |
+| `assets/js/admin-auth.js`, `admin-client.js` | Sesión del profesor; errores en español, listas largas y envíos sin repetir |
+| `assets/js/admin-api.js`, `admin-students-api.js` | Todas las lecturas y escrituras del panel |
 | `assets/js/editor.js` | Editor de una tarjeta (se monta en Agregar y en Explorar) |
 | `assets/js/supabase-config.js` | URL y llave **pública** del proyecto. Nunca una secreta |
 | `assets/js/supabase-client.js` | Cliente, límite de espera y errores en español (`ApiError.kind`) |
@@ -37,7 +47,9 @@ paquetes de clases en `cards.html`.
 | `assets/js/student-api.js` | Todas las lecturas, RPC y fotos del alumno |
 | `assets/js/outbox.js` | Cola de respuestas por enviar: en orden y con el mismo UUID al reintentar |
 | `assets/js/load-state.js` | Carga, error y «Reintentar» del inicio y de «Mis tarjetas» |
-| `assets/js/storage.js` | `localStorage`: plantillas del panel, ejemplos y preferencias de audio |
+| `assets/js/storage.js` | `localStorage`: preferencias de audio y la voz que se deja al inicio |
+| `assets/js/templates.js` | La tarjeta: valores por defecto, fila de la base ↔ plantilla, y los ejemplos |
+| `assets/js/assignments.js` | Qué tarjetas ve un alumno, igual que `private.effective_cards()` |
 | `assets/js/math-engine.js` | Parser, fracciones exactas, render a TeX, instancias, valor de la respuesta |
 | `assets/js/answer-checker.js` | Validar respuestas, elegir el modo, generar las 4 opciones |
 | `assets/js/srs.js` | Reencolado, instancia nueva y día de México; modelo del repaso para `parity` |
@@ -47,11 +59,12 @@ paquetes de clases en `cards.html`.
 | `assets/js/profile.js` | Diálogo de nombre y foto del inicio |
 | `tests/` | Pruebas sin dependencias: `node --test` |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
-| `assets/js/decks.js` | Mazos y sub-mazos `Padre::Hijo` (funciones puras) |
+| `assets/js/decks.js` | Árbol de mazos y rutas `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro; la función necesita Deno) |
 
-`srs.js`, `gamification.js`, `answer-checker.js` y `decks.js` no tocan DOM ni almacenamiento.
+`srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js` y `assignments.js` no
+tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -87,32 +100,38 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
   puede cerrar hasta que el profesor la corrija o archive.
 - Los días son de `America/Mexico_City` (`mexicoDay()`), no del dispositivo.
 
-## Datos en `localStorage` (panel y audio)
+## Panel del profesor (`admin.html`)
 
-**`matesLeveling.admin`**: `{ version, decks: [], templates: [] }`. Cada plantilla:
-`id, type ('dynamic'|'static'), deck, front, backMode ('auto'|'manual'), back,
-showDecimalHint, variables, constraints, requireIntegerResult,
-answerMode ('auto'|'input'|'multiple_choice'|'self_grade'), answerValue,
-requireSimplified (true), distractors (texto separado por comas), tags, createdAt,
-srs { status ('new'|'learning'|'review'|'relearning'), intervalDays, easeFactor,
-repetitions, lapses, dueAt (ISO), lastInstanceSignature }`.
+- **Acceso**: correo real y contraseña, y su fila en `admins`. Sin sesión se ve el formulario; con
+  otra cuenta, el rechazo y «Cerrar sesión». Lo que protege los datos es RLS, no la pantalla.
+- Su sesión se guarda aparte (`matesLeveling.adminAuth`): en el mismo navegador pueden estar abiertos
+  el panel y la vista del alumno. Si caduca a medio trabajo, se vuelve a entrar sin perder lo escrito.
+- **Mazos** por `id` y `parent_id`; renombrar y mover es escribir otra ruta `Padre::Hijo`.
+- **Archivar o eliminar**: solo se elimina lo que nadie ha estudiado. Un mazo archivado oculta sus
+  sub-mazos y tarjetas; la confirmación dice cuántos. Se ven y restauran con «Ver archivados» (Mazos)
+  y «Archivadas» (Explorar).
+- «Cargar ejemplos» solo aparece mientras no haya tarjetas propias, y usa `id` fijos: no se duplican.
+- **Asignaciones**: un control por mazo y tarjeta con lo que de verdad ve el alumno (heredado,
+  incluido o excluido). Volver a «Heredar» borra la regla.
+- Premios, canjes, paquetes y recorridos llevan un `id` que genera el panel (`createAttempt()`):
+  repetir tras un corte no los duplica.
+- La contraseña del alumno se ve al escribirla, pero después no se puede consultar.
 
-**`matesLeveling.student`** (perfil anterior a Supabase; ninguna página lo usa ya): `{ version, name, avatarDataUrl, points, stars, perfects, lastSessionDate,
-week: {id (lunes), days: {fecha: {solved, active, perfect}}, stars} | null, rankSeen,
-sessions: [últimas 60 {date, graded, evaluable, firstTry, corrected, points, stars,
-flawless, perfect, rankUp}], openSession: {date, cards: {id: 'almost'|'failed'}, hadFail,
-graded, evaluable, firstTry, corrected, points, stars} | null }`.
+### Plantilla (`templates.js`)
 
-`stars` es el total histórico. Los perfiles anteriores conservan el total (sus sesiones
-tienen `star: true` y puede quedar `dailyStarAwardedOn`, ya sin uso) y la semana en curso se
-arma con su historial.
+`id, type ('dynamic'|'static'), deckId, front, backMode ('auto'|'manual'), back, showDecimalHint,
+variables, constraints, requireIntegerResult, answerMode ('auto'|'input'|'multiple_choice'|'self_grade'),
+answerValue, requireSimplified (true), distractors (texto separado por comas), tags, createdAt,
+archivedAt`. En la base, las listas son filas (`splitList`); se guarda con `save_card()`.
 
-**`matesLeveling.audio`**: `{ muted, last: {contexto: última voz} }`.
+## Datos en el navegador
 
-`load()` completa los campos que falten en plantillas antiguas. Datos dañados se respaldan
-en `<clave>.respaldo`.
+- `localStorage`: `matesLeveling.auth` y `matesLeveling.adminAuth` (sesiones) y
+  `matesLeveling.audio`: `{ muted, last: {contexto: última voz} }`.
+- `matesLeveling.admin` y `matesLeveling.student` son anteriores a Supabase: nadie los lee, no se
+  importan y no se borran.
 
-**`sessionStorage` `matesLeveling.voz`**: voz que el estudio deja para que la diga el inicio.
+- `sessionStorage` `matesLeveling.voz`: voz que el estudio deja para que la diga el inicio.
 
 ### Perfil (nombre y foto)
 
@@ -281,10 +300,10 @@ en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no
   en el proyecto real: los cambios van en migraciones nuevas. Las reglas de repaso y premios
   están repetidas en SQL: si cambian `srs.js`, `gamification.js` o los rangos, cambiar ambos
   lados (`parity` lo comprueba).
-- **Tanda 2**: conectar `admin.html` (tarjetas, asignaciones, alumnos, premios y paquetes) y quitar
-  de `storage.js` el perfil del alumno.
 - Algunos mensajes de `math-engine.js` dicen «Bloque» aunque la interfaz dice «Variables».
 - No hay `favicon.ico`; todas las páginas declaran `star.webp` como icono.
-- `admin.html` no tiene acceso protegido: solo muestra lo guardado en ese navegador.
-- `node --test` cubre la elección de voz, la regla de usuario, los errores, los datos del alumno y
-  la cola de envíos. La interfaz contra Supabase no tiene pruebas en el repositorio.
+- Al publicar en otro dominio hay que sumarlo al secreto `ALLOWED_ORIGINS` de `admin-students`; si no,
+  el panel no puede crear, dar de baja ni borrar alumnos.
+- `node --test` cubre la elección de voz, la regla de usuario, los errores, los datos del alumno, la
+  cola de envíos y lo que el panel calcula (mazos, reglas, tarjetas). La interfaz contra Supabase no
+  tiene pruebas en el repositorio.
