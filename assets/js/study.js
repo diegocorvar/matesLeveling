@@ -1,29 +1,44 @@
 /*
- * Sesión de estudio del alumno: pinta la tarjeta, recoge la respuesta y guarda el
- * resultado. Las reglas viven en srs.js, answer-checker.js y gamification.js.
+ * Sesión de estudio del alumno: pinta la tarjeta, recoge la respuesta y la envía. Aquí solo se
+ * decide si acertó (answer-checker.js); puntos, repaso y premios los dice el servidor.
  */
 
-import { load, save, loadProfile, saveProfile } from './storage.js';
+import { leaveIfSignedOut, requireStudentSession } from './auth.js';
 import {
-    AGAIN, GOOD, advance, buildQueue, dayKey, isDue, nextInstance, schedule,
-} from './srs.js';
+    applyMark, completeSession, getMarks, getPointRules, getQueue, getRank, getTemplates, getWeek,
+    hasCards, submitAnswer,
+} from './student-api.js';
+import { toApiError } from './supabase-client.js';
+import { createOutbox } from './outbox.js';
+import { AGAIN, advance, mexicoDay, nextInstance } from './srs.js';
 import { ALMOST, CORRECT, checkAnswer, resolveAnswer } from './answer-checker.js';
-import {
-    RANKS, completeSession, recordAlmost, recordFail, recordGood, weekHint, weekStatus,
-} from './gamification.js';
+import { weekHint, weekView } from './gamification.js';
 import { sound } from './audio.js';
-import { applyTheme, emblemSvg } from './ranks-theme.js';
+import { applyTheme, emblemSvg, setPalettes } from './ranks-theme.js';
 
 const $ = (selector) => document.querySelector(selector);
 const ALLOWED = /[^\d\-./()√]/g;
 
 const input = $('#answer');
 
+/** «Seguir estudiando»: solo cuenta cuando ya no queda nada de la sesión diaria. */
+const wantsExtended = new URLSearchParams(location.search).get('mode') === 'extended';
+
+let student = null;
+/** 'daily' o 'extended': lo decide el servidor con cada tarjeta. */
+let kind = 'daily';
+let templates = new Map();
+/** Cómo va hoy cada tarjeta: 'failed' o 'almost'. */
+let marks = new Map();
+/** Plantillas que no se pudieron abrir. El servidor las sigue viendo pendientes. */
+let broken = [];
 /** Ids por repasar; total no crece cuando una fallada vuelve a la cola. */
 let queue = [];
 let total = 0;
-/** { template, instance, plan, done, failed } */
+/** { template, instance, plan, done, failed, stale } */
 let card = null;
+
+const outbox = createOutbox(submitAnswer);
 
 /* ---------- Pintado ---------- */
 
@@ -74,6 +89,34 @@ const showBanner = (message) => {
     $('#banner').hidden = false;
 };
 
+/**
+ * Hace algo que depende del servidor. Si falla, deja el aviso con «Reintentar», que repite la
+ * misma acción, y devuelve false.
+ */
+async function attempt(action, message = '') {
+    $('#retry').hidden = true;
+    try {
+        await action();
+        return true;
+    } catch (error) {
+        const problem = toApiError(error);
+        await leaveIfSignedOut(problem);
+        console.warn(error);
+        $('#loading').hidden = true;
+        $('#retry-text').textContent = message ? `${message} ${problem.message}` : problem.message;
+        $('#retry').hidden = false;
+        $('#next').hidden = true;
+        $('#retry-button').onclick = () => {
+            // sin la librería del CDN, solo recargar la vuelve a pedir
+            if (globalThis.supabase) attempt(action, message);
+            else location.reload();
+        };
+        $('#retry-button').focus({ preventScroll: true });
+        $('#retry').scrollIntoView({ block: 'nearest' });
+        return false;
+    }
+}
+
 function renderProgress() {
     const done = total - queue.length;
     $('#count').textContent = `${Math.min(done + 1, total)} / ${total}`;
@@ -86,31 +129,26 @@ function renderProgress() {
 
 /* ---------- Tarjeta ---------- */
 
-/** Prepara la primera de la cola; las borradas o rotas se saltan. */
+/** Prepara la primera de la cola. Una que no se puede abrir se avisa: el profesor debe arreglarla. */
 function show() {
-    const { data } = load();
-    card = null;
-    while (queue.length && !card) {
-        const template = data.templates.find((t) => t.id === queue[0]);
-        try {
-            if (!template) throw new Error('la tarjeta ya no existe');
-            const instance = nextInstance(template);
-            card = { template, instance, plan: resolveAnswer(template, instance), done: false, failed: false };
-        } catch (error) {
-            console.warn(`Tarjeta omitida (${queue[0]}): ${error.message}`);
-            queue.shift();
-            total--;
-        }
+    const template = templates.get(queue[0]);
+    try {
+        const instance = nextInstance(template);
+        card = { template, instance, plan: resolveAnswer(template, instance), done: false, failed: false, stale: false };
+    } catch (error) {
+        console.warn(`Tarjeta con problemas (${template.id}): ${error.message}`);
+        queue.shift();
+        total--;
+        broken.push(template);
+        return showBroken([template], { last: !queue.length });
     }
-    if (!card) return finish();
-
-    card.template.srs.lastInstanceSignature = card.instance.signature;
-    save(data);
+    template.srs.lastInstanceSignature = card.instance.signature;
     render();
 }
 
 function render() {
     const { template, instance, plan } = card;
+    for (const id of ['#loading', '#broken']) $(id).hidden = true;
     renderProgress();
     $('#deck').textContent = template.deck.split('::').join(' / ');
     paint($('#question'), instance.front);
@@ -137,6 +175,7 @@ function render() {
     } else {
         $('#reveal').hidden = false;
         $('#ratings').hidden = true;
+        for (const button of $('#ratings').querySelectorAll('button')) button.disabled = false;
         $('#reveal').focus({ preventScroll: true });
     }
     window.scrollTo(0, 0);
@@ -144,34 +183,39 @@ function render() {
 
 /* ---------- Calificación ---------- */
 
-/**
- * Guarda repaso y puntos en el momento de responder, releyendo lo guardado para no
- * pisar cambios de otra pestaña. Una tarjeta ya repasada en otra no vuelve a puntuar.
- */
-function grade(failed, selfGraded = false) {
-    const { data } = load();
-    const { profile } = loadProfile();
-    const template = data.templates.find((t) => t.id === card.template.id);
-    const today = dayKey();
-    // cómo iba hoy la tarjeta antes de esta respuesta: 'failed', 'almost' o nada
-    const before = profile.openSession?.date === today ? profile.openSession.cards[card.template.id] : undefined;
-    let earned = 0;
-    card.done = true;
-    card.failed = failed;
+/** Pone la respuesta en la cola de envíos, con su propio id, y anota cómo queda la tarjeta. */
+function record(outcome, response, saved) {
+    const { template, instance, plan } = card;
+    applyMark(marks, template.id, outcome);
+    outbox.add({ cardId: template.id, outcome, mode: plan.mode, signature: instance.signature, response }, saved);
+}
 
-    if (template && isDue(template.srs)) {
-        template.srs = schedule(template.srs, failed ? AGAIN : GOOD);
-        if (failed) recordFail(profile, template.id, { selfGraded, today });
-        else earned = recordGood(profile, template.id, { selfGraded, today, loaded: data.templates.length });
-        const saved = [save(data), saveProfile(profile)].every(Boolean);
-        if (!saved) showBanner('No se pudo guardar tu progreso en este navegador.');
-    }
-    return { earned, before };
+/**
+ * Califica la tarjeta y envía la respuesta. «settled» recibe los puntos cuando el servidor la
+ * guarda; hasta entonces no se pasa a la siguiente. Devuelve cómo iba antes la tarjeta hoy.
+ */
+function grade(failed, response, settled) {
+    const current = card;
+    const before = marks.get(current.template.id);
+    let earned = 0;
+    current.done = true;
+    current.failed = failed;
+    record(failed ? 'incorrect' : 'correct', response, (result) => {
+        earned = result.points;
+        // respondida en otra pestaña, o el profesor la cambió: hay que volver a pedir la cola
+        current.stale = !result.accepted;
+    });
+    attempt(async () => {
+        await outbox.flush();
+        settled(earned);
+    }, 'Tu respuesta todavía no se guardó.');
+    return before;
 }
 
 const points = (n) => `+${n} ${n === 1 ? 'punto' : 'puntos'}`;
 
 function next() {
+    if (card.stale) return start();
     queue = advance(queue, card.failed);
     if (queue.length) show();
     else finish();
@@ -198,20 +242,37 @@ function paintSolution() {
     makeScrollable(box);
 }
 
-function showFeedback(correct, earned) {
+/** El veredicto se ve al momento; «Siguiente» espera a que la respuesta esté guardada. */
+function showFeedback(correct) {
     const verdict = $('#verdict');
     verdict.className = `verdict ${correct ? 'is-correct' : 'is-wrong'}`;
-    if (correct) verdict.textContent = earned ? `¡Correcto! ${points(earned)}` : '¡Correcto!';
-    else verdict.textContent = 'No es correcto. La respuesta es:';
+    verdict.textContent = correct ? '¡Correcto!' : 'No es correcto. La respuesta es:';
 
     $('#solution').hidden = true;
     if (!correct) paintSolution();
     $('#feedback-note').textContent = correct ? '' : 'Esta tarjeta volverá a salir en un momento.';
-    $('#next').textContent = correct ? 'Siguiente' : 'Entendido';
+    $('#next').textContent = 'Guardando…';
+    // aria-disabled y no disabled: puede tener el foco mientras espera
+    $('#next').setAttribute('aria-disabled', 'true');
+    $('#next').hidden = false;
     $('#feedback').hidden = false;
 
     const answer = correct ? '' : ` ${speak($('#solution').hidden ? [] : solutionParts())}`;
     announce(`${verdict.textContent}${answer} ${$('#feedback-note').textContent}`.trim());
+    $('#next').focus({ preventScroll: true });
+    $('#next').scrollIntoView({ block: 'nearest' });
+}
+
+/** La respuesta ya está guardada: suma los puntos a la vista y deja seguir. */
+function settleFeedback(earned) {
+    if (earned) {
+        $('#verdict').textContent = `¡Correcto! ${points(earned)}`;
+        announce(points(earned));
+    }
+    if (card.stale) $('#feedback-note').textContent = 'Esta tarjeta ya no estaba pendiente: no suma ni quita puntos.';
+    $('#next').textContent = card.failed ? 'Entendido' : 'Siguiente';
+    $('#next').removeAttribute('aria-disabled');
+    $('#next').hidden = false;
     $('#next').focus({ preventScroll: true });
     $('#next').scrollIntoView({ block: 'nearest' });
 }
@@ -327,9 +388,9 @@ $('#input-form').addEventListener('submit', (event) => {
     if (result.invalid || result.status === ALMOST) {
         // lo que no se entiende no cuenta como fallo; «casi» deja corregir sin ver la solución
         if (result.status === ALMOST) {
-            const { profile } = loadProfile();
-            recordAlmost(profile, card.template.id, dayKey());
-            saveProfile(profile);
+            record('almost', input.value);
+            // si no llega ahora, saldrá antes que la siguiente respuesta
+            outbox.flush().catch(() => {});
             sound.almost(result.reason);
         }
         input.classList.add('is-almost');
@@ -340,13 +401,13 @@ $('#input-form').addEventListener('submit', (event) => {
     }
 
     const correct = result.status === CORRECT;
-    const { earned, before } = grade(!correct);
+    const before = grade(!correct, input.value, settleFeedback);
     sound.verdict(!correct, before);
     input.readOnly = true;
     input.className = `answer-input ${correct ? 'is-correct' : 'is-wrong'}`;
     $('#keypad').hidden = true;
     $('#hint').textContent = '';
-    showFeedback(correct, earned);
+    showFeedback(correct);
 });
 
 /* ---------- Opción múltiple ---------- */
@@ -404,7 +465,7 @@ $('#choice-form').addEventListener('submit', (event) => {
     const { options } = card.plan;
     const index = Number(chosen.value);
     const correct = options[index].correct;
-    const { earned, before } = grade(!correct);
+    const before = grade(!correct, speak(options[index].parts), settleFeedback);
     sound.verdict(!correct, before);
 
     const labels = [...$('#options').children];
@@ -412,7 +473,7 @@ $('#choice-form').addEventListener('submit', (event) => {
     if (!correct) mark(labels[index], 'wrong');
     for (const radio of $('#options').querySelectorAll('input')) radio.disabled = true;
     $('#choice-check').hidden = true;
-    showFeedback(correct, earned);
+    showFeedback(correct);
 });
 
 /* ---------- Autoevaluación ---------- */
@@ -431,19 +492,24 @@ $('#ratings').addEventListener('click', (event) => {
     const rating = event.target.dataset.rate;
     if (!rating || card.done) return;
     const failed = rating === AGAIN;
-    const { earned, before } = grade(failed, true);
+    for (const button of $('#ratings').querySelectorAll('button')) button.disabled = true;
+    const before = grade(failed, null, (earned) => {
+        let message = failed ? 'Volverá a salir' : '';
+        if (earned) message = points(earned);
+        if (card.stale) message = 'Ya no estaba pendiente';
+        next();
+        if (!card) return;
+        $('#flash').textContent = message;
+        if (message) announce(message);
+    });
     sound.verdict(failed, before, { selfGraded: true });
-    let message = failed ? 'Volverá a salir' : '';
-    if (earned) message = points(earned);
-    next();
-    if (!card) return;
-    $('#flash').textContent = message;
-    if (message) announce(message);
 });
 
 /* ---------- Teclado físico y botones ---------- */
 
-$('#next').addEventListener('click', next);
+$('#next').addEventListener('click', () => {
+    if ($('#next').getAttribute('aria-disabled') !== 'true') next();
+});
 
 document.addEventListener('keydown', (event) => {
     if (!card || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -474,24 +540,66 @@ document.addEventListener('pointerdown', () => { $('#flash').textContent = ''; }
 
 /* ---------- Final ---------- */
 
-function closeCard() {
+const SCREENS = ['#loading', '#card', '#dock', '#count', '#progress', '#broken', '#summary', '#empty'];
+
+/** Quita la tarjeta y deja solo esa pantalla. */
+function showOnly(screen) {
     card = null;
-    for (const id of ['#card', '#dock', '#count', '#progress']) $(id).hidden = true;
+    for (const id of SCREENS) $(id).hidden = id !== screen;
     $('#flash').textContent = '';
 }
 
-function showEmpty(hasTemplates) {
-    closeCard();
-    $('#empty-title').textContent = hasTemplates ? 'No tienes tarjetas pendientes hoy' : 'Todavía no hay tarjetas';
-    $('#empty-text').textContent = hasTemplates
-        ? 'Ya estás al día. Vuelve mañana para seguir repasando.'
-        : 'Cuando tu profe agregue tarjetas, aparecerán aquí.';
-    $('#empty').hidden = false;
+/** Con tarjetas extra, el botón para seguir manda y el de volver queda en segundo plano. */
+function renderActions(prefix, extendedCards) {
+    $(`#${prefix}-extended`).hidden = !extendedCards;
+    $(`#${prefix}-home`).className = extendedCards ? 'secondary' : 'primary';
+}
+
+const extraCards = (n) => `${n === 1 ? 'Queda' : 'Quedan'} ${n} ${n === 1 ? 'tarjeta extra' : 'tarjetas extra'}`;
+
+function showEmpty({ any, extendedCards }) {
+    showOnly('#empty');
+    let [title, text] = ['Todavía no hay tarjetas', 'Cuando tu profe te asigne tarjetas, aparecerán aquí.'];
+    if (extendedCards) [title, text] = ['Ya terminaste la sesión de hoy', `${extraCards(extendedCards)}, si quieres seguir.`];
+    else if (any) [title, text] = ['No tienes tarjetas pendientes hoy', 'Ya estás al día. Cuando toque repasar, aparecerán en tu inicio.'];
+    $('#empty-title').textContent = title;
+    $('#empty-text').textContent = text;
+    renderActions('empty', extendedCards);
     $('#empty-title').focus();
 }
 
-function renderWeek(profile, earned) {
-    const week = weekStatus(profile, dayKey());
+/**
+ * Tarjetas que no se pueden abrir. En medio de la sesión deja seguir con las demás; al final
+ * explica por qué no se cierra todavía.
+ */
+function showBroken(list, { last = false, closing = false } = {}) {
+    showOnly('#broken');
+    const one = list.length === 1;
+    $('#broken-title').textContent = one ? 'Esta tarjeta tiene un problema' : `${list.length} tarjetas tienen un problema`;
+    $('#broken-text').textContent = closing
+        ? `Lo demás ya quedó guardado. Avísale al profe: cuando ${one ? 'la corrija o la quite' : 'las corrija o las quite'}, podrás cerrar la sesión de hoy.`
+        : 'No es tu culpa ni te quita puntos. Avísale al profe para que la corrija.';
+    $('#broken-list').replaceChildren(...list.map((template) => {
+        const row = document.createElement('li');
+        const deck = document.createElement('span');
+        deck.className = 'deck';
+        deck.textContent = template.deck.split('::').join(' / ');
+        const front = document.createElement('span');
+        // sin instancia no hay fórmula que pintar: el texto tal cual le sirve al profe para hallarla
+        front.textContent = template.front.replace(/\s+/g, ' ').slice(0, 120);
+        row.append(deck, front);
+        return row;
+    }));
+    $('#broken-next').hidden = closing;
+    $('#broken-next').textContent = last ? 'Continuar' : 'Seguir con las demás';
+    $('#broken-home').hidden = !closing;
+    $('#broken-title').focus();
+}
+
+$('#broken-next').addEventListener('click', () => (queue.length ? show() : finish()));
+
+function renderWeek(data, earned) {
+    const week = weekView(data, mexicoDay());
     const total = `Esta semana: ${week.stars} / 2`;
     const won = earned === 1 ? '¡Ganaste una estrella!' : `¡Ganaste ${earned} estrellas!`;
     $('#star-text').textContent = earned ? won : `${total} estrellas`;
@@ -499,70 +607,136 @@ function renderWeek(profile, earned) {
     $('#reward-star').classList.toggle('is-earned', earned > 0);
 }
 
-/** El emblema y los colores del rango recién alcanzado. */
-function renderRankUp(index) {
-    if (index === null) return;
-    applyTheme($('#rank-up'), index);
-    $('#rank-up-crest').innerHTML = emblemSvg(index);
-    $('#rank-up-name').textContent = RANKS[index].name;
+/** El emblema, los colores y el nombre del rango recién alcanzado. */
+function renderRankUp({ rank, themes }) {
+    setPalettes(themes);
+    applyTheme($('#rank-up'), rank.themeKey);
+    $('#rank-up-crest').innerHTML = emblemSvg(rank.themeKey);
+    $('#rank-up-name').textContent = rank.name;
     $('#rank-up').hidden = false;
-    announce(`¡Subiste de rango! Ahora eres ${RANKS[index].name}.`);
+    announce(`¡Subiste de rango! Ahora eres ${rank.name}.`);
 }
 
-function finish() {
-    const { profile } = loadProfile();
-    const summary = completeSession(profile, dayKey());
-    if (!saveProfile(profile)) showBanner('No se pudo guardar tu progreso en este navegador.');
-    if (!summary) return showEmpty(load().data.templates.length > 0);
-
-    closeCard();
-    sound.sessionEnd(summary, { rankUp: summary.rankUp !== null });
-    renderRankUp(summary.rankUp);
+async function showSummary(summary) {
+    // la sesión ya está cerrada: si falla un adorno, el resultado se muestra igual
+    const [week, ranked] = await Promise.all([
+        getWeek().catch(() => null),
+        summary.rankUp ? getRank(student.gender).catch(() => null) : null,
+    ]);
+    const extended = summary.kind === 'extended';
+    showOnly('#summary');
+    sound.sessionEnd(summary, { rankUp: summary.rankUp });
+    if (ranked) renderRankUp(ranked);
+    $('#summary-title').textContent = extended ? '¡Sesión extra completada!' : '¡Sesión completada!';
     $('#sum-first').textContent = summary.firstTry;
     $('#sum-corrected').textContent = summary.corrected;
     $('#sum-points').textContent = `+${summary.points}`;
-    renderWeek(profile, summary.stars);
-    $('#reward-perfect').hidden = !summary.perfect;
-    $('#summary').hidden = false;
+    $('#reward-star').hidden = !week;
+    if (week) renderWeek(week, summary.stars);
+    // la extendida no da Perfect: ni se otorga ni se menciona
+    $('#reward-perfect').hidden = extended || !summary.perfect;
+    $('#summary-extra').textContent = `${extraCards(summary.extendedCards)} por si quieres seguir.`;
+    $('#summary-extra').hidden = !summary.extendedCards;
+    renderActions('summary', summary.extendedCards);
     $('#summary-title').focus();
+}
+
+/** Pide al servidor cerrar la sesión. Solo él sabe si de verdad no queda nada pendiente. */
+function finish() {
+    showOnly('#loading');
+    $('#loading').textContent = 'Cerrando la sesión…';
+    let retryOf = null;
+    return attempt(async () => {
+        $('#loading').hidden = false;
+        try {
+            await outbox.flush();
+            const summary = await completeSession({ retryOf });
+            if (summary.completed) return await showSummary(summary);
+            if (broken.length) return showBroken(broken, { closing: true });
+            // cambió algo mientras estudiaba: medianoche, otra pestaña o tarjetas nuevas
+            return await loadSession();
+        } catch (error) {
+            // quizá sí se cerró y solo se perdió la respuesta
+            retryOf = kind;
+            throw error;
+        }
+    }, 'No se pudo cerrar la sesión.');
+}
+
+/* ---------- Arranque ---------- */
+
+async function loadSession() {
+    const [rows, currentMarks, rules] = await Promise.all([getQueue(), getMarks(), getPointRules()]);
+    marks = currentMarks;
+    broken = [];
+    const daily = rows.filter((row) => row.session_kind === 'daily');
+    const extended = rows.filter((row) => row.session_kind === 'extended');
+
+    // salió justo después de la última respuesta: falta cerrar la sesión y ver los premios
+    if (!daily.length) {
+        const summary = await completeSession();
+        if (summary.completed) {
+            kind = summary.kind;
+            return showSummary(summary);
+        }
+    }
+    kind = daily.length ? 'daily' : 'extended';
+    const batch = daily.length || !wantsExtended ? daily : extended;
+    templates = batch.length ? await getTemplates(batch) : new Map();
+    // una que el profesor quitó entre las dos consultas ya no cuenta para nadie
+    queue = batch.map((row) => row.card_id).filter((id) => templates.has(id));
+    total = queue.length;
+    if (!total) return showEmpty({ any: await hasCards(), extendedCards: extended.length });
+
+    const title = kind === 'extended' ? 'Sesión extra' : 'Sesión de estudio';
+    $('#page-title').textContent = title;
+    document.title = title;
+    $('#self-note').textContent = rules.self_graded
+        ? `Repaso: «Bien» suma ${points(rules.self_graded)}.`
+        : 'Repaso: esta tarjeta no suma puntos.';
+    show();
+}
+
+function start() {
+    showOnly('#loading');
+    $('#loading').textContent = 'Preparando tus tarjetas…';
+    return attempt(async () => {
+        $('#loading').hidden = false;
+        student ??= await requireStudentSession();
+        await loadSession();
+    });
 }
 
 const mute = $('#mute');
 const renderMute = () => mute.setAttribute('aria-pressed', sound.muted);
-
-// salir con algo fallado y sin corregir merece un ánimo
-$('.exit').addEventListener('click', () => {
-    const open = loadProfile().profile.openSession;
-    if (open?.date === dayKey() && Object.values(open.cards).includes('failed')) sound.farewell();
-});
 
 mute.addEventListener('click', () => {
     sound.muted = !sound.muted;
     renderMute();
 });
 
-function start() {
-    sound.init();
-    renderMute();
-    if (!globalThis.math || !globalThis.katex) {
-        showBanner('No se pudieron cargar las fórmulas. Revisa tu conexión a internet y recarga la página.');
-        return;
-    }
-    const { data, warning } = load();
-    const stored = loadProfile();
-    if (warning || stored.warning) showBanner(warning ?? stored.warning);
-
-    queue = buildQueue(data.templates).map((t) => t.id);
-    total = queue.length;
-    if (total) return show();
-
-    // salió justo después de la última respuesta: falta cerrar la sesión
-    const open = stored.profile.openSession;
-    if (open?.date === dayKey() && open.graded) finish();
-    else showEmpty(data.templates.length > 0);
-}
+$('.exit').addEventListener('click', async (event) => {
+    // salir con algo fallado y sin corregir merece un ánimo
+    if (card && [...marks.values()].includes('failed')) sound.farewell();
+    if (!outbox.size) return;
+    // que cambiar de página no corte una respuesta a medio enviar
+    event.preventDefault();
+    const { href } = event.currentTarget;
+    await Promise.race([
+        outbox.flush().catch(() => {}),
+        new Promise((resolve) => { setTimeout(resolve, 2000); }),
+    ]);
+    location.assign(href);
+});
 
 // al volver con «atrás» el estado en memoria puede estar viejo
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 
-start();
+sound.init();
+renderMute();
+if (globalThis.math && globalThis.katex) {
+    start();
+} else {
+    showOnly(null);
+    showBanner('No se pudieron cargar las fórmulas. Revisa tu conexión a internet y recarga la página.');
+}

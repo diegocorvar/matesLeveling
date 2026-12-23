@@ -138,6 +138,24 @@
     text-align: center;
 }
 
+.loading {
+    margin-block: auto;
+    color: var(--color-text-muted);
+    text-align: center;
+}
+
+/* aviso de algo que no llegó al servidor, junto a donde estaba el alumno */
+.retry {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-bottom: 4px;
+    color: var(--color-star);
+    font-weight: 700;
+    text-align: center;
+    text-wrap: balance;
+}
+
 /* ---------- Tarjeta ---------- */
 
 .card {
@@ -224,12 +242,13 @@
 }
 
 @media (hover: hover) {
-    .primary:hover:not(:disabled) {
+    .primary:hover:not(:disabled, [aria-disabled='true']) {
         background: #3f49c9;
     }
 }
 
-.primary:disabled {
+.primary:disabled,
+.primary[aria-disabled='true'] {
     background: var(--key-soft);
     box-shadow: none;
     color: #9a9a9a;
@@ -476,6 +495,12 @@ fieldset {
     background: var(--key-soft);
 }
 
+.rate:disabled {
+    border-color: var(--color-border);
+    color: #9a9a9a;
+    cursor: default;
+}
+
 .feedback {
     display: flex;
     flex-direction: column;
@@ -551,6 +576,46 @@ fieldset {
 
 .closing > p {
     color: var(--color-text-muted);
+}
+
+.closing-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.secondary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    margin-top: var(--space-1);
+    border: 2px solid var(--field-line);
+    border-radius: var(--radius);
+    color: var(--color-text);
+    font-weight: 800;
+    text-decoration: none;
+    touch-action: manipulation;
+}
+
+.secondary:hover {
+    border-color: var(--color-points);
+}
+
+.broken-list {
+    list-style: none;
+}
+
+.broken-list li {
+    display: flex;
+    flex-direction: column;
+    padding-block: var(--space-3);
+    border-block: 1px solid var(--color-border);
+    overflow-wrap: anywhere;
+}
+
+.broken-list li + li {
+    border-top: 0;
 }
 
 .tally > div {

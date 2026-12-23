@@ -16,11 +16,13 @@
         integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/mathjs@15.3.0/lib/browser/math.js"
         integrity="sha384-qtAdBaDwtTIu+MqA2/KmdKO8QZsTcH/aH3PMA6yXY+87YNAFQ6OlnRj7VgrvS+QN" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
     <script type="module" src="./assets/js/study.js"></script>
 </head>
 <body class="study-page">
     <main class="study">
-        <h1 class="sr-only">Sesión de estudio</h1>
+        <h1 class="sr-only" id="page-title">Sesión de estudio</h1>
 
         <header class="study-head">
             <a class="exit" href="./index.html">
@@ -42,6 +44,8 @@
         </header>
 
         <p class="banner" id="banner" role="alert" hidden></p>
+
+        <p class="loading" id="loading" role="status">Preparando tus tarjetas…</p>
 
         <section class="card" id="card" aria-label="Tarjeta" hidden>
             <p class="deck" id="deck"></p>
@@ -95,7 +99,7 @@
             <div id="self-box" hidden>
                 <button type="button" class="primary" id="reveal" aria-describedby="question">Mostrar respuesta</button>
                 <div id="ratings" hidden>
-                    <p class="note">Repaso: «Bien» suma +2 puntos.</p>
+                    <p class="note" id="self-note"></p>
                     <div class="pair">
                         <button type="button" class="rate" data-rate="again">Otra vez</button>
                         <button type="button" class="rate rate-good" data-rate="good">Bien</button>
@@ -110,6 +114,20 @@
                 <button type="button" class="primary" id="next">Siguiente</button>
             </div>
         </div>
+
+        <!-- algo no llegó al servidor: se queda donde estaba hasta que se pueda reintentar -->
+        <div class="retry" id="retry" hidden>
+            <p id="retry-text" role="alert"></p>
+            <button type="button" class="primary" id="retry-button">Reintentar</button>
+        </div>
+
+        <section class="closing" id="broken" aria-labelledby="broken-title" hidden>
+            <h2 id="broken-title" tabindex="-1"></h2>
+            <p id="broken-text"></p>
+            <ul class="broken-list" id="broken-list"></ul>
+            <button type="button" class="primary" id="broken-next">Seguir con las demás</button>
+            <a class="primary" id="broken-home" href="./index.html">Volver al inicio</a>
+        </section>
 
         <section class="closing summary" id="summary" aria-labelledby="summary-title" hidden>
             <h2 id="summary-title" tabindex="-1">¡Sesión completada!</h2>
@@ -137,13 +155,20 @@
                 </svg>
                 <p><strong>¡Perfect!</strong> Sin ningún error.</p>
             </div>
-            <a class="primary" href="./index.html">Volver al inicio</a>
+            <div class="closing-actions">
+                <p class="note" id="summary-extra" hidden></p>
+                <a class="primary" id="summary-extended" href="./study.html?mode=extended" hidden>Seguir estudiando</a>
+                <a class="primary" id="summary-home" href="./index.html">Volver al inicio</a>
+            </div>
         </section>
 
         <section class="closing" id="empty" aria-labelledby="empty-title" hidden>
             <h2 id="empty-title" tabindex="-1"></h2>
             <p id="empty-text"></p>
-            <a class="primary" href="./index.html">Volver al inicio</a>
+            <div class="closing-actions">
+                <a class="primary" id="empty-extended" href="./study.html?mode=extended" hidden>Seguir estudiando</a>
+                <a class="primary" id="empty-home" href="./index.html">Volver al inicio</a>
+            </div>
         </section>
 
         <p class="sr-only" id="announcer" role="status"></p>
