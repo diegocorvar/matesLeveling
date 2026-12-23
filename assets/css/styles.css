@@ -67,6 +67,95 @@ body {
     line-height: 1.4;
 }
 
+/* ---------- Páginas del alumno: navegación, carga y error ---------- */
+
+.student-page {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+}
+
+.student-page [hidden] {
+    display: none !important;
+}
+
+.site-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    max-width: 26rem;
+    padding:
+        env(safe-area-inset-top)
+        max(var(--space-5), env(safe-area-inset-right))
+        0
+        max(var(--space-5), env(safe-area-inset-left));
+}
+
+.site-nav a {
+    display: grid;
+    place-items: center;
+    min-height: 3rem;
+    border-bottom: 2px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-weight: 700;
+    text-decoration: none;
+    touch-action: manipulation;
+}
+
+.site-nav a[aria-current] {
+    border-bottom-color: var(--color-points);
+    color: var(--color-text);
+}
+
+.site-nav a:hover {
+    color: var(--color-text);
+}
+
+.site-nav a:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: -3px;
+    border-radius: 0.25rem;
+}
+
+/* mientras llegan los datos, su hueco: nunca un 0 que parezca real */
+[aria-busy='true'] [data-load] {
+    display: inline-block;
+    min-width: 3ch;
+    min-height: 1.2em;
+    border-radius: 0.5rem;
+    background: #2e2e2e;
+    color: transparent;
+}
+
+[aria-busy='true'] p[data-load] {
+    display: block;
+    width: 70%;
+    margin-inline: auto;
+}
+
+[aria-busy='true'] .big-button,
+[aria-busy='true'] .avatar-edit {
+    visibility: hidden;
+}
+
+.load-error {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: 26rem;
+    margin-block: auto;
+    padding: var(--space-6) var(--space-5);
+    font-size: 1.0625rem;
+    text-align: center;
+    text-wrap: balance;
+}
+
+.load-error h1 {
+    font-size: 1.75rem;
+    line-height: 1.2;
+}
+
 .student-home {
     display: flex;
     flex-direction: column;
@@ -236,6 +325,10 @@ button.avatar {
     color: #ff8a8a;
 }
 
+.profile-field input[aria-invalid] {
+    border-color: #ff8a8a;
+}
+
 .form-status {
     color: var(--color-text-muted);
 }
@@ -277,6 +370,29 @@ button.avatar {
     cursor: default;
 }
 
+.button-secondary:disabled {
+    color: #9a9a9a;
+    cursor: default;
+}
+
+/* cerrar sesión: a mano, pero sin competir con Guardar */
+.button-quiet {
+    min-height: 2.75rem;
+    margin-bottom: calc(var(--space-3) * -1);
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.button-quiet:hover {
+    color: var(--color-text);
+}
+
 .profile-dialog :focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;
@@ -310,7 +426,34 @@ button.avatar {
     font-size: 1.0625rem;
 }
 
-#start-study-session-btn {
+/* con la sesión de hoy hecha, una marca además del color */
+.pending-cards.is-done {
+    color: var(--color-perfect);
+    font-weight: 700;
+}
+
+.pending-cards.is-done::before {
+    content: '';
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-right: 0.35em;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+    vertical-align: -0.12em;
+}
+
+.study-detail {
+    margin-top: calc(var(--space-3) * -1);
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+    text-wrap: balance;
+}
+
+.big-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
     min-height: 3.75rem;
     padding: var(--space-4) var(--space-5);
@@ -323,6 +466,7 @@ button.avatar {
     font-size: 1.125rem;
     font-weight: 800;
     letter-spacing: 0.04em;
+    text-decoration: none;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
@@ -330,23 +474,30 @@ button.avatar {
 }
 
 @media (hover: hover) {
-    #start-study-session-btn:hover {
+    .big-button:hover:not(:disabled) {
         background: var(--color-primary-hover);
     }
 }
 
-#start-study-session-btn:focus-visible {
+.big-button:focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 4px;
 }
 
-#start-study-session-btn:active {
+.big-button:active:not(:disabled) {
     transform: translateY(4px);
     box-shadow: 0 1px 0 var(--color-primary-shadow);
 }
 
+.big-button:disabled {
+    background: #2e2e2e;
+    box-shadow: none;
+    color: #9a9a9a;
+    cursor: default;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    #start-study-session-btn {
+    .big-button {
         transition: none;
     }
 }
