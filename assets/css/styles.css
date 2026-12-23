@@ -48,6 +48,15 @@
     padding: 0;
 }
 
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 body {
     min-height: 100vh;
     min-height: 100dvh;
@@ -174,6 +183,7 @@ h2 {
 .rank-card,
 .total-stars-container,
 .perfects-container,
+.week-container,
 .total-points-container {
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
@@ -236,6 +246,7 @@ h2 {
 
 .total-stars-container,
 .perfects-container,
+.week-container,
 .total-points-container {
     padding: var(--space-3) var(--space-2);
 }
@@ -292,4 +303,73 @@ h2 {
 .stat-hint {
     color: var(--color-text-muted);
     font-size: 0.8125rem;
+}
+
+/* Semana: cinco sellos de lunes a viernes */
+.week-container {
+    grid-column: 1 / -1;
+}
+
+.week-container h2 b {
+    color: var(--color-star);
+    font-size: 1.125rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.week-days {
+    display: flex;
+    justify-content: center;
+    gap: clamp(0.5rem, 3vw, 0.875rem);
+    margin-block: var(--space-3) var(--space-2);
+    list-style: none;
+}
+
+.seal {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 2px solid #5a5a5a;
+    border-radius: 50%;
+    color: var(--color-text-muted);
+    font-weight: 800;
+}
+
+.seal.is-today {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+}
+
+.seal.is-active {
+    border-color: var(--color-star);
+    background: var(--color-star);
+    color: var(--color-bg);
+}
+
+/* el Perfect se distingue por la marca de la esquina, además del color */
+.seal.is-perfect {
+    border-color: var(--color-perfect);
+    background: var(--color-perfect);
+}
+
+.seal.is-perfect::after {
+    content: '';
+    position: absolute;
+    right: -0.3rem;
+    bottom: -0.2rem;
+    width: 1.1rem;
+    height: 1.1rem;
+    border: 2px solid var(--color-surface);
+    border-radius: 50%;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233ee6a8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 0.7rem no-repeat,
+        var(--color-bg);
+}
+
+@media (forced-colors: active) {
+    .seal.is-active {
+        border-width: 4px;
+        border-color: Highlight;
+    }
 }

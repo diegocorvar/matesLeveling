@@ -1,10 +1,37 @@
 /* Inicio del alumno: rellena la página con lo guardado. El diseño está en index.html. */
 
 import { load, loadProfile } from './storage.js';
-import { buildQueue } from './srs.js';
-import { rankFor } from './gamification.js';
+import { buildQueue, dayKey } from './srs.js';
+import { rankFor, weekHint, weekStatus } from './gamification.js';
 
 const $ = (selector) => document.querySelector(selector);
+
+const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+const INITIALS = ['L', 'M', 'X', 'J', 'V'];
+
+function renderWeek(profile) {
+    const week = weekStatus(profile, dayKey());
+    $('#week-stars').textContent = week.stars;
+    $('#week-hint').textContent = weekHint(week);
+    $('#week-days').replaceChildren(...week.days.map((day, i) => {
+        const seal = document.createElement('li');
+        seal.className = 'seal';
+        seal.classList.toggle('is-active', day.active);
+        seal.classList.toggle('is-perfect', day.active && day.perfect);
+        seal.classList.toggle('is-today', day.isToday);
+
+        const initial = document.createElement('span');
+        initial.setAttribute('aria-hidden', 'true');
+        initial.textContent = INITIALS[i];
+        const label = document.createElement('span');
+        label.className = 'sr-only';
+        let state = 'sin actividad';
+        if (day.active) state = day.perfect ? 'día activo con Perfect' : 'día activo';
+        label.textContent = `${WEEKDAYS[i]}${day.isToday ? ' (hoy)' : ''}: ${state}`;
+        seal.append(initial, label);
+        return seal;
+    }));
+}
 
 function render() {
     const { profile } = loadProfile();
@@ -28,6 +55,7 @@ function render() {
     $('#stars-amount').textContent = profile.stars;
     $('#perfects-amount').textContent = profile.perfects;
     $('#points-amount').textContent = profile.points;
+    renderWeek(profile);
 }
 
 $('#start-study-session-btn').addEventListener('click', () => location.assign('./study.html'));

@@ -93,7 +93,8 @@ export function newProfile() {
         stars: 0,
         perfects: 0,
         lastSessionDate: null,
-        dailyStarAwardedOn: null,
+        /** Semana en curso: { id (lunes), days: { fecha: { solved, active, perfect } }, stars } */
+        week: null,
         sessions: [],
         openSession: null,
     };
@@ -113,6 +114,8 @@ export function loadProfile() {
         profile.name = typeof profile.name === 'string' ? profile.name : '';
         for (const key of ['points', 'stars', 'perfects']) profile[key] = counter(profile[key]);
         if (!Array.isArray(profile.sessions)) profile.sessions = [];
+        if (!profile.week?.days || typeof profile.week.days !== 'object') profile.week = null;
+        else profile.week.stars = counter(profile.week.stars);
         return { profile, warning: null };
     } catch {
         if (raw !== null) {

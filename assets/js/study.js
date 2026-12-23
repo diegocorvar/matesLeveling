@@ -8,7 +8,9 @@ import {
     AGAIN, GOOD, advance, buildQueue, dayKey, isDue, nextInstance, schedule,
 } from './srs.js';
 import { ALMOST, CORRECT, checkAnswer, resolveAnswer } from './answer-checker.js';
-import { completeSession, recordAlmost, recordFail, recordGood } from './gamification.js';
+import {
+    completeSession, recordAlmost, recordFail, recordGood, weekHint, weekStatus,
+} from './gamification.js';
 
 const $ = (selector) => document.querySelector(selector);
 const ALLOWED = /[^\d\-./()√]/g;
@@ -155,8 +157,8 @@ function grade(failed, selfGraded = false) {
 
     if (template && isDue(template.srs)) {
         template.srs = schedule(template.srs, failed ? AGAIN : GOOD);
-        if (failed) recordFail(profile, template.id, today);
-        else earned = recordGood(profile, template.id, { selfGraded, today });
+        if (failed) recordFail(profile, template.id, { selfGraded, today });
+        else earned = recordGood(profile, template.id, { selfGraded, today, loaded: data.templates.length });
         const saved = [save(data), saveProfile(profile)].every(Boolean);
         if (!saved) showBanner('No se pudo guardar tu progreso en este navegador.');
     }
@@ -480,6 +482,15 @@ function showEmpty(hasTemplates) {
     $('#empty-title').focus();
 }
 
+function renderWeek(profile, earned) {
+    const week = weekStatus(profile, dayKey());
+    const total = `Esta semana: ${week.stars} / 2`;
+    const won = earned === 1 ? '¡Ganaste una estrella!' : `¡Ganaste ${earned} estrellas!`;
+    $('#star-text').textContent = earned ? `${won} ${total}` : total;
+    $('#week-hint').textContent = weekHint(week);
+    $('#reward-star').classList.toggle('is-earned', earned > 0);
+}
+
 function finish() {
     const { profile } = loadProfile();
     const summary = completeSession(profile, dayKey());
@@ -490,8 +501,7 @@ function finish() {
     $('#sum-first').textContent = summary.firstTry;
     $('#sum-corrected').textContent = summary.corrected;
     $('#sum-points').textContent = `+${summary.points}`;
-    $('#star-text').textContent = summary.star ? '¡Ganaste la estrella de hoy!' : 'Ya tenías la estrella de hoy.';
-    $('#reward-star').classList.toggle('is-earned', summary.star);
+    renderWeek(profile, summary.stars);
     $('#reward-perfect').hidden = !summary.perfect;
     $('#summary').hidden = false;
     $('#summary-title').focus();
