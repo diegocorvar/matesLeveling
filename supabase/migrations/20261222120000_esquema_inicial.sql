@@ -9,12 +9,13 @@
 --   4. Asignación por alumno
 --   5. Estudio: repetición espaciada, sesiones, respuestas
 --   6. Premios: Perfects, estrellas, ajustes manuales y canjes
---   7. Vistas de lectura
---   8. Funciones internas (esquema private, fuera de la API)
---   9. Funciones públicas (RPC)
---  10. Row Level Security
---  11. Permisos
---  12. Storage: bucket privado de fotos
+--   7. Paquetes de 8 clases
+--   8. Vistas de lectura
+--   9. Funciones internas (esquema private, fuera de la API)
+--  10. Funciones públicas (RPC)
+--  11. Row Level Security
+--  12. Permisos
+--  13. Storage: bucket privado de fotos
 -- =============================================================================
 
 -- Lo que vive en «private» no lo publica la API de Supabase.
@@ -463,7 +464,81 @@ create index prize_redemptions_student_idx on public.prize_redemptions (student_
 
 
 -- =============================================================================
--- 7. Vistas. security_invoker: cada quien ve solo lo que RLS le permite en las tablas.
+-- 7. Paquetes de 8 clases presenciales. Sin precios ni cobros.
+-- =============================================================================
+
+-- Un alumno acumula paquetes con el tiempo; ninguno sustituye al anterior.
+create table public.class_packs (
+    -- Lo genera el panel: un doble clic no crea dos paquetes.
+    id         uuid primary key,
+    student_id uuid not null references public.students (id) on delete cascade,
+    starts_on  date not null,
+    -- Último día en que sirve, incluido.
+    expires_on date not null check (expires_on >= starts_on)
+);
+create index class_packs_student_idx on public.class_packs (student_id, starts_on);
+
+-- La casilla es parte de la llave: no se repite, y no existe la novena.
+create table public.class_stamps (
+    pack_id     uuid not null references public.class_packs (id) on delete cascade,
+    slot        smallint not null check (slot between 1 and 8),
+    -- null = no se sabe, para pasar sellos de una tarjeta de papel.
+    attended_on date default private.local_date(now()),
+    -- El alumno la ve: es parte de su tarjeta.
+    note        text check (btrim(note) <> '' and char_length(note) <= 200),
+    primary key (pack_id, slot)
+);
+
+-- Un sello solo vale dentro de la vigencia. Para aceptar una clase posterior se amplía el
+-- vencimiento, que es una decisión del profesor.
+create function private.check_stamp_date()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+    v_pack public.class_packs;
+begin
+    if new.attended_on > private.local_date(now()) then
+        raise exception 'No se puede sellar una clase futura.' using errcode = 'check_violation';
+    end if;
+    -- El bloqueo evita que el vencimiento cambie mientras se sella.
+    select p.* into v_pack from public.class_packs p where p.id = new.pack_id for share;
+    if new.attended_on not between v_pack.starts_on and v_pack.expires_on then
+        raise exception 'La fecha del sello está fuera de la vigencia del paquete.' using errcode = 'check_violation';
+    end if;
+    return new;
+end;
+$$;
+
+create trigger class_stamps_within_pack
+    before insert or update on public.class_stamps
+    for each row execute function private.check_stamp_date();
+
+-- La misma regla por el otro lado: al mover las fechas de un paquete ya sellado.
+create function private.check_pack_dates()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+    if exists (
+        select 1 from public.class_stamps s
+        where s.pack_id = new.id and s.attended_on not between new.starts_on and new.expires_on
+    ) then
+        raise exception 'Hay sellos fuera de esas fechas.' using errcode = 'check_violation';
+    end if;
+    return new;
+end;
+$$;
+
+create trigger class_packs_keep_stamps
+    before update of starts_on, expires_on on public.class_packs
+    for each row execute function private.check_pack_dates();
+
+
+-- =============================================================================
+-- 8. Vistas. security_invoker: cada quien ve solo lo que RLS le permite en las tablas.
 -- =============================================================================
 
 create view public.deck_paths with (security_invoker = true) as
@@ -545,6 +620,22 @@ left join (
     select student_id, sum(stars_spent) as spent from public.prize_redemptions group by student_id
 ) c on c.student_id = t.student_id;
 
+-- Estado de cada paquete. No se guarda: depende de los sellos y del día de hoy.
+create view public.class_pack_status with (security_invoker = true) as
+select p.id as pack_id,
+       p.student_id,
+       p.starts_on,
+       p.expires_on,
+       count(s.slot) as used,
+       8 - count(s.slot) as remaining,
+       -- Llena manda sobre vencida: ya no quedaba nada por perder.
+       case when count(s.slot) = 8 then 'agotada'
+            when private.local_date(now()) > p.expires_on then 'vencida'
+            else 'activa' end as status
+from public.class_packs p
+left join public.class_stamps s on s.pack_id = p.id
+group by p.id;
+
 -- Rango actual con el nombre según el género, y a cuántos puntos está el siguiente.
 create view public.student_ranks with (security_invoker = true) as
 select st.id as student_id,
@@ -579,7 +670,7 @@ from public.manual_rewards m;
 
 
 -- =============================================================================
--- 8. Funciones internas. security definer: corren como el dueño y saltan RLS, así que cada
+-- 9. Funciones internas. security definer: corren como el dueño y saltan RLS, así que cada
 --    una valida por su cuenta. search_path vacío: nadie puede colarles otra tabla.
 -- =============================================================================
 
@@ -943,7 +1034,7 @@ $$;
 
 
 -- =============================================================================
--- 9. Funciones públicas (RPC)
+-- 10. Funciones públicas (RPC)
 -- =============================================================================
 
 -- ---------- Alumno: nunca reciben de quién se trata; lo sacan de la sesión ----------
@@ -1168,7 +1259,7 @@ $$;
 
 
 -- =============================================================================
--- 10. Row Level Security
+-- 11. Row Level Security
 --
 -- Sin política = prohibido. (select f()) hace que PostgreSQL calcule f una vez por consulta
 -- y no una vez por fila.
@@ -1197,13 +1288,15 @@ alter table public.weekly_star_awards  enable row level security;
 alter table public.manual_rewards      enable row level security;
 alter table public.manual_reward_notes enable row level security;
 alter table public.prize_redemptions   enable row level security;
+alter table public.class_packs         enable row level security;
+alter table public.class_stamps        enable row level security;
 
 -- ---------- Profesor ----------
 
 create policy admins_read_self on public.admins for select to authenticated
     using (id = (select auth.uid()));
 
--- Catálogo, contenido y asignaciones: control total.
+-- Catálogo, contenido, asignaciones y paquetes de clases: control total.
 create policy admin_all on public.rank_themes for all to authenticated
     using ((select private.is_admin())) with check ((select private.is_admin()));
 create policy admin_all on public.ranks for all to authenticated
@@ -1227,6 +1320,10 @@ create policy admin_all on public.card_tags for all to authenticated
 create policy admin_all on public.deck_assignments for all to authenticated
     using ((select private.is_admin())) with check ((select private.is_admin()));
 create policy admin_all on public.card_assignments for all to authenticated
+    using ((select private.is_admin())) with check ((select private.is_admin()));
+create policy admin_all on public.class_packs for all to authenticated
+    using ((select private.is_admin())) with check ((select private.is_admin()));
+create policy admin_all on public.class_stamps for all to authenticated
     using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- Alumnos: leer y editar. Alta, usuario y baja tocan Auth: van por el servidor.
@@ -1298,10 +1395,15 @@ create policy student_read_own on public.manual_rewards for select to authentica
     using (student_id = (select private.my_student_id()));
 create policy student_read_own on public.prize_redemptions for select to authenticated
     using (student_id = (select private.my_student_id()));
+create policy student_read_own on public.class_packs for select to authenticated
+    using (student_id = (select private.my_student_id()));
+create policy student_read_own on public.class_stamps for select to authenticated
+    using (pack_id in (select p.id from public.class_packs p
+                       where p.student_id = (select private.my_student_id())));
 
 
 -- =============================================================================
--- 11. Permisos
+-- 12. Permisos
 --
 -- Se parte de cero y se concede lo justo: los proyectos nuevos de Supabase no exponen las
 -- tablas solos y los antiguos conceden de más. «anon» (sin sesión) no puede leer nada.
@@ -1326,7 +1428,8 @@ grant insert, update, delete on
     public.rank_themes, public.ranks, public.rank_names,
     public.decks, public.cards, public.card_variables, public.card_constraints,
     public.card_distractors, public.tags, public.card_tags,
-    public.deck_assignments, public.card_assignments
+    public.deck_assignments, public.card_assignments,
+    public.class_packs, public.class_stamps
 to authenticated;
 -- Por columnas: ni usuario ni baja se cambian desde el navegador.
 grant update (display_name, gender, avatar_path) on public.students to authenticated;
@@ -1357,7 +1460,7 @@ grant select, insert, update, delete on all tables in schema public to service_r
 
 
 -- =============================================================================
--- 12. Storage: fotos de menores, en un bucket privado
+-- 13. Storage: fotos de menores, en un bucket privado
 --
 -- Ruta: <id del alumno>/<uuid>.webp. Cada foto nueva es otro archivo: no hay UPDATE.
 -- =============================================================================
