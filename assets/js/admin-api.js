@@ -68,11 +68,10 @@ export const isCardStudied = async (id) => await countStudied('id', [id]) > 0;
 
 /* ---------- Ajustes ---------- */
 
-/** { daily_card_limit, class_pack_days } */
-export const getSettings = () => query(db().from('app_settings').select('daily_card_limit, class_pack_days').single());
+/** La fila de ajustes: tope diario, vigencia de los paquetes y repetición espaciada. */
+export const getSettings = () => query(db().from('app_settings').select('*').single());
 
-export const saveSettings = (changes) => query(db().from('app_settings').update(changes).eq('id', true)
-    .select('daily_card_limit, class_pack_days').single());
+export const saveSettings = (changes) => query(db().from('app_settings').update(changes).eq('id', true).select('*').single());
 
 /** { first_try: 3, … } */
 export async function getPointRules() {

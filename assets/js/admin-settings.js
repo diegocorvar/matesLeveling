@@ -1,17 +1,30 @@
-/* «Ajustes»: tope diario, vigencia de los paquetes, puntajes y clases canceladas. */
+/* «Ajustes»: tope diario, vigencia de los paquetes, puntajes, repetición espaciada y clases canceladas. */
 
 import {
     countActivePacks, extendPacks, getExtensions, getPointRules, getSettings, savePointRules, saveSettings,
 } from './admin-api.js';
 import { createAttempt } from './admin-client.js';
 import { $, ask, busy, el, failed, longDay, plural, status } from './admin-ui.js';
-import { mexicoDay } from './srs.js';
+import { cleanSteps, mexicoDay } from './srs.js';
 
 const RULES = ['first_try', 'after_almost', 'corrected', 'self_graded'];
 const MAX_EXTENSION = 90;
+/** Columnas de app_settings que edita «Repetición espaciada», y qué decir si el valor no vale. */
+const SRS = {
+    learning_steps: 'Los pasos de aprendizaje son retardos como «1m 10m»: un número y s, m, h o d.',
+    graduating_interval_days: 'Los días al terminar los pasos van de 1 a 365.',
+    easy_interval_days: 'Los días con «Fácil» van de 1 a 365.',
+    relearning_steps: 'Los pasos al fallar son retardos como «10m»: un número y s, m, h o d.',
+    starting_ease: 'La facilidad inicial va de 1.1 a 5.',
+    min_ease: 'La facilidad mínima va de 1.1 a 5.',
+    interval_modifier: 'El modificador va de 0.5 a 2.',
+    new_card_order: 'Elige un orden para las nuevas.',
+    learn_ahead_minutes: 'Los minutos que se adelantan van de 0 a 720.',
+};
 const say = (id) => (message, isError) => status($(id), message, isError);
 const sayGeneral = say('#settings-status');
 const sayPoints = say('#points-status');
+const saySrs = say('#srs-status');
 const sayExtend = say('#extend-status');
 const attempt = createAttempt();
 let saved = { general: null, points: null };
@@ -22,12 +35,33 @@ function readInteger(input) {
     return input.value !== '' && Number.isInteger(value) && value >= Number(input.min) && value <= Number(input.max) ? value : null;
 }
 
+/** Un número con hasta dos decimales, que es lo que guarda la base. */
+function readDecimal(input) {
+    const value = Number(input.value);
+    const valid = input.value !== '' && value >= Number(input.min) && value <= Number(input.max);
+    return valid && Number(value.toFixed(2)) === value ? value : null;
+}
+
+const srs = (name) => $(`#srs-${name}`);
+
+function readSrs(name) {
+    const input = srs(name);
+    if (input.type === 'text') return cleanSteps(input.value);
+    if (input.type !== 'number') return input.value;
+    return input.step === '1' ? readInteger(input) : readDecimal(input);
+}
+
 const general = () => ({ daily_card_limit: $('#set-limit'), class_pack_days: $('#set-days') });
 const rule = (name) => $(`#rule-${name}`);
 
 function fill() {
     for (const [key, input] of Object.entries(general())) input.value = saved.general[key];
     for (const name of RULES) rule(name).value = saved.points[name];
+    fillSrs();
+}
+
+function fillSrs() {
+    for (const name of Object.keys(SRS)) srs(name).value = saved.general[name];
 }
 
 function renderExtensions(rows) {
@@ -59,7 +93,8 @@ export async function showSettings() {
 export function settingsAreDirty() {
     if (!saved.general) return false;
     return Object.entries(general()).some(([key, input]) => input.value !== String(saved.general[key]))
-        || RULES.some((name) => rule(name).value !== String(saved.points[name]));
+        || RULES.some((name) => rule(name).value !== String(saved.points[name]))
+        || Object.keys(SRS).some((name) => srs(name).value !== String(saved.general[name]));
 }
 
 async function submitGeneral() {
@@ -82,6 +117,21 @@ async function submitPoints() {
         saved.points = await getPointRules().catch(() => saved.points);
     }
     sayPoints('Guardado. Vale para las respuestas de ahora en adelante; los puntos ya ganados no cambian.');
+}
+
+async function submitSrs() {
+    const values = Object.fromEntries(Object.keys(SRS).map((name) => [name, readSrs(name)]));
+    const wrong = Object.keys(SRS).find((name) => values[name] === null);
+    if (wrong) {
+        srs(wrong).focus();
+        return saySrs(SRS[wrong], true);
+    }
+    if (values.easy_interval_days < values.graduating_interval_days) return saySrs('«Fácil» no puede dar menos días que terminar los pasos.', true);
+    if (values.starting_ease < values.min_ease) return saySrs('La facilidad inicial no puede ser menor que la mínima.', true);
+    saved.general = await saveSettings(values);
+    // los pasos se guardan ya ordenados: «1M, 10m» queda como «1m 10m»
+    fillSrs();
+    saySrs('Guardado. Vale desde la siguiente respuesta; lo que ya está programado no se mueve.');
 }
 
 async function submitExtension() {
@@ -110,7 +160,8 @@ async function submitExtension() {
 
 export function initSettings() {
     for (const [form, sayIn, action] of [
-        ['#general-form', sayGeneral, submitGeneral], ['#points-form', sayPoints, submitPoints], ['#extend-form', sayExtend, submitExtension],
+        ['#general-form', sayGeneral, submitGeneral], ['#points-form', sayPoints, submitPoints],
+        ['#srs-form', saySrs, submitSrs], ['#extend-form', sayExtend, submitExtension],
     ]) {
         $(form).addEventListener('submit', (event) => {
             event.preventDefault();

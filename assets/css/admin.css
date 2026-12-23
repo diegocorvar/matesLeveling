@@ -1912,14 +1912,18 @@ button.assign-name:hover .cut {
 
 /* ---------- Ajustes ---------- */
 
-.settings form,
-.session-row {
+.settings form {
     padding-block: 0.25rem 1.5rem;
 }
 
-.settings form + form,
-.session-row {
+.settings form + form {
     padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+}
+
+.session-row {
+    display: none;
+    padding-block: 1.25rem 1.5rem;
     border-top: 1px solid var(--line);
 }
 
@@ -1936,6 +1940,11 @@ button.assign-name:hover .cut {
 .settings .auto-note {
     max-width: 65ch;
     padding: 0;
+    text-wrap: pretty;
+}
+
+.settings h2 + .auto-note {
+    margin-bottom: 0.5rem;
 }
 
 .setting {
@@ -1944,6 +1953,7 @@ button.assign-name:hover .cut {
     justify-content: space-between;
     gap: 1rem;
     min-height: calc(var(--control) + 0.625rem);
+    padding-block: 0.25rem;
     border-bottom: 1px solid var(--line);
 }
 
@@ -1955,6 +1965,16 @@ button.assign-name:hover .cut {
     flex: none;
     width: 5rem;
     text-align: right;
+}
+
+.admin .setting input.steps {
+    width: 9rem;
+}
+
+/* a su contenido: en el teléfono la letra crece y un ancho fijo cortaría la opción */
+.admin .setting select {
+    flex: none;
+    width: auto;
 }
 
 .admin .setting.is-wide input {
@@ -2007,7 +2027,7 @@ button.assign-name:hover .cut {
 }
 
 @media (max-width: 52rem) {
-    /* las salidas están también al final de «Ajustes» */
+    /* las salidas pasan al final de «Ajustes» */
     .appbar {
         grid-template-columns: minmax(0, 1fr);
         justify-items: center;
@@ -2019,6 +2039,10 @@ button.assign-name:hover .cut {
 
     .exits {
         display: none;
+    }
+
+    .session-row {
+        display: block;
     }
 
     .appbar h1 {

@@ -192,11 +192,41 @@
                             <input type="number" id="rule-after_almost" min="0" max="100" step="1"></label>
                         <label class="setting"><span>Acierto de una que había fallado</span>
                             <input type="number" id="rule-corrected" min="0" max="100" step="1"></label>
-                        <label class="setting"><span>Autoevaluación «Bien»</span>
+                        <label class="setting"><span>Autoevaluación recordada <small>«Difícil», «Bien» o «Fácil».</small></span>
                             <input type="number" id="rule-self_graded" min="0" max="100" step="1"></label>
                         <div class="setting-actions">
                             <p class="status" id="points-status" role="status"></p>
                             <button type="submit" class="btn btn-solid">Guardar puntos</button>
+                        </div>
+                    </form>
+
+                    <form id="srs-form" novalidate>
+                        <h2>Repetición espaciada (Anki)</h2>
+                        <p class="auto-note">Cada cuánto vuelve una tarjeta. Ninguna caduca: si un alumno se atrasa, lo espera. Los cambios valen desde la siguiente respuesta y son para todo el taller.</p>
+                        <label class="setting"><span>Pasos de aprendizaje <small>Una nueva sale en cada paso el primer día. Usa s, m, h o d: «1m 10m».</small></span>
+                            <input type="text" class="steps" id="srs-learning_steps" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                        <label class="setting"><span>Días al terminar los pasos <small>El primer repaso después de aprenderla.</small></span>
+                            <input type="number" id="srs-graduating_interval_days" min="1" max="365" step="1"></label>
+                        <label class="setting"><span>Días con «Fácil» <small>Se salta los pasos que falten.</small></span>
+                            <input type="number" id="srs-easy_interval_days" min="1" max="365" step="1"></label>
+                        <label class="setting"><span>Pasos al fallar un repaso <small>Los hace antes de volver a 1 día.</small></span>
+                            <input type="text" class="steps" id="srs-relearning_steps" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                        <label class="setting"><span>Facilidad inicial <small>Por cuánto se multiplica el intervalo con «Bien».</small></span>
+                            <input type="number" id="srs-starting_ease" min="1.1" max="5" step="0.05"></label>
+                        <label class="setting"><span>Facilidad mínima <small>«Otra vez» y «Difícil» la bajan hasta aquí.</small></span>
+                            <input type="number" id="srs-min_ease" min="1.1" max="5" step="0.05"></label>
+                        <label class="setting"><span>Modificador de intervalos <small>Menos de 1, repasan más seguido.</small></span>
+                            <input type="number" id="srs-interval_modifier" min="0.5" max="2" step="0.05"></label>
+                        <label class="setting"><span>Orden de las nuevas</span>
+                            <select id="srs-new_card_order">
+                                <option value="sequential">Como se crearon</option>
+                                <option value="random">Al azar</option>
+                            </select></label>
+                        <label class="setting"><span>Minutos que se adelantan <small>Si ya no queda otra tarjeta, la de un paso pendiente sale sin esperar.</small></span>
+                            <input type="number" id="srs-learn_ahead_minutes" min="0" max="720" step="1"></label>
+                        <div class="setting-actions">
+                            <p class="status" id="srs-status" role="status"></p>
+                            <button type="submit" class="btn btn-solid">Guardar repetición</button>
                         </div>
                     </form>
 
@@ -215,6 +245,7 @@
                         <ul class="lines" id="extensions"></ul>
                     </form>
 
+                    <!-- solo en pantallas angostas, donde la barra de arriba no tiene lugar para esto -->
                     <div class="session-row">
                         <h2>Sesión</h2>
                         <p id="account-name"></p>
@@ -305,7 +336,7 @@
                         </div>
                     </div>
                     <div class="section-body">
-                        <p class="auto-note" data-el="selfNote">El alumno ve la respuesta y elige «Otra vez» o «Bien».</p>
+                        <p class="auto-note" data-el="selfNote">El alumno ve la respuesta y elige «Otra vez», «Difícil», «Bien» o «Fácil».</p>
                         <div data-el="answerFields">
                             <div class="answer-row">
                                 <label class="answer-value"><span>Valor a validar</span>
