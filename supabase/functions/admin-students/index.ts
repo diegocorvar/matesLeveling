@@ -25,17 +25,17 @@ const GENDERS = ['female', 'male', 'unspecified'];
 // cien años: en la práctica, hasta que se reactive
 const BAN = '876000h';
 
-/** La llave de siempre y, si el proyecto ya no la tiene, la «default» de las llaves nuevas. */
-function apiKey(legacy: string, dictionary: string): string {
-    const key = Deno.env.get(legacy) || JSON.parse(Deno.env.get(dictionary) || '{}').default;
-    if (!key) throw new Error(`Falta ${legacy} (o ${dictionary})`);
+/** La «default» de las llaves nuevas y, solo si no está, la antigua, que Supabase retirará. */
+function apiKey(dictionary: string, legacy: string): string {
+    const key = JSON.parse(Deno.env.get(dictionary) || '{}').default || Deno.env.get(legacy);
+    if (!key) throw new Error(`Falta ${dictionary} (o ${legacy})`);
     return key;
 }
 
 const url = Deno.env.get('SUPABASE_URL')!;
-const publicKey = apiKey('SUPABASE_ANON_KEY', 'SUPABASE_PUBLISHABLE_KEYS');
+const publicKey = apiKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY');
 const NO_SESSION = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
-const admin = createClient(url, apiKey('SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEYS'), { auth: NO_SESSION });
+const admin = createClient(url, apiKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY'), { auth: NO_SESSION });
 
 // Live Server, más lo que diga el secreto ALLOWED_ORIGINS (separado por comas): el dominio de Vercel
 const ORIGINS = new Set([

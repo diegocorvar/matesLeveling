@@ -565,9 +565,9 @@ un cuerpo JSON:
 - La llave secreta se usa para la API de Auth y para lo que la sesión del profesor no puede
   escribir en `students` (alta, `username`, `deactivated_at` y borrado). Las lecturas y las
   fotos van con su sesión, bajo RLS.
-- Lee `SUPABASE_SERVICE_ROLE_KEY` y `SUPABASE_ANON_KEY`; si faltan, la llave `default` de
-  `SUPABASE_SECRET_KEYS` y `SUPABASE_PUBLISHABLE_KEYS`. Supabase retirará las dos primeras:
-  antes de desactivarlas, invertir ese orden en `apiKey()`.
+- Lee la llave `default` de `SUPABASE_SECRET_KEYS` y `SUPABASE_PUBLISHABLE_KEYS`; solo si faltan,
+  `SUPABASE_SERVICE_ROLE_KEY` y `SUPABASE_ANON_KEY`, que Supabase retirará. La función desplegada
+  antes de este cambio las leía al revés: **hay que redesplegarla antes de desactivarlas**.
 - **CORS**: admite Live Server (`localhost` y `127.0.0.1`, puerto 5501). Otros orígenes, como el
   dominio de Vercel, van en el secreto `ALLOWED_ORIGINS`, separados por comas.
 

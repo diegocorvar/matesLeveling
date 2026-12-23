@@ -27,6 +27,7 @@ const output = [];
 
 /** Arranca la función tal cual se despliega y devuelve su dirección. */
 function start(keys) {
+    const from = output.length;
     const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, LOCALAPPDATA: process.env.LOCALAPPDATA,
         USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME, DENO_DIR: process.env.DENO_DIR,
         DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:0', SUPABASE_URL: mock.url, ...keys };
@@ -34,7 +35,7 @@ function start(keys) {
     return new Promise((resolve, reject) => {
         const read = (chunk) => {
             output.push(String(chunk));
-            const address = /Listening on (http:\/\/[\d.]+:\d+)/.exec(output.join(''));
+            const address = /Listening on (http:\/\/[\d.]+:\d+)/.exec(output.slice(from).join(''));
             if (address) resolve({ url: address[1], stop: () => child.kill() });
         };
         child.stdout.on('data', read);
@@ -225,14 +226,25 @@ try {
     check('la llave secreta solo se usa para Auth y para escribir en students', secretUses.length > 0 && !unexpected.length, JSON.stringify(unexpected));
     check('ni la llave ni las contraseñas salen en los registros', !/sb_secret|secreta1|otra-clave/.test(output.join('')));
 
-    const modern = await start({
+    // la función de arriba arrancó solo con las antiguas; aquí, los demás casos
+    const NEW_KEYS = {
         SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: PUBLIC_KEY }),
         SUPABASE_SECRET_KEYS: JSON.stringify({ default: SECRET_KEY }),
-    });
-    const other = await call({ ...data, username: 'con.llaves.nuevas' }, { to: modern.url });
-    check('funciona solo con las llaves nuevas', other.status === 201, other.text);
-    await call({ action: 'delete', id: other.student?.id });
-    modern.stop();
+    };
+    for (const [name, keys] of [
+        ['funciona solo con las llaves nuevas', NEW_KEYS],
+        ['con las dos, usa las nuevas', { ...NEW_KEYS, SUPABASE_ANON_KEY: 'antigua', SUPABASE_SERVICE_ROLE_KEY: 'antigua' }],
+        ['sin «default» entre las nuevas, usa las antiguas', {
+            SUPABASE_PUBLISHABLE_KEYS: '{"web":"otra"}', SUPABASE_SECRET_KEYS: '{"otra":"otra"}',
+            SUPABASE_ANON_KEY: PUBLIC_KEY, SUPABASE_SERVICE_ROLE_KEY: SECRET_KEY,
+        }],
+    ]) {
+        const variant = await start(keys);
+        const other = await call({ ...data, username: 'con.otras.llaves' }, { to: variant.url });
+        check(name, other.status === 201, other.text);
+        await call({ action: 'delete', id: other.student?.id });
+        variant.stop();
+    }
 
     /* ---------- el script de verificación en vivo, contra el mismo imitado ---------- */
     const script = await new Promise((resolve) => {
