@@ -816,11 +816,22 @@ function algebraSolution(tree, env) {
     const names = [...symbolNames(tree)].sort();
     const seen = new Set([probe(tree, env, names)]);
     const variants = [];
-    for (const candidate of [...mutations(tree), { t: 'neg', x: { t: 'group', x: tree } }]) {
+    const tryAdd = (candidate) => {
         const key = probe(candidate, env, names);
-        if (seen.has(key) || key.includes('?')) continue;
+        if (seen.has(key) || key.includes('?')) return;
         seen.add(key);
         variants.push(render(candidate, env, { algebra: true }));
+    };
+    [...mutations(tree), { t: 'neg', x: { t: 'group', x: tree } }].forEach(tryAdd);
+    // «x» o «−x» no tienen números que equivocar: se añade o se eleva algo
+    if (variants.length < 3) {
+        const one = { t: 'num', v: '1' };
+        const base = tree.t === 'sym' ? tree : { t: 'group', x: tree };
+        [
+            { t: 'bin', op: '+', l: tree, r: one },
+            { t: 'bin', op: '-', l: tree, r: one },
+            { t: 'pow', l: base, r: { t: 'num', v: '2' } },
+        ].forEach(tryAdd);
     }
     return { kind: 'algebra', tex: render(tree, env, { algebra: true }), variants };
 }
