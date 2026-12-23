@@ -1007,24 +1007,6 @@ export function seededRandom(seed) {
     };
 }
 
-function splitConstraints(src) {
-    const list = [];
-    let depth = 0;
-    let current = '';
-    for (const char of src) {
-        if (char === '(') depth++;
-        if (char === ')') depth--;
-        if ((char === ',' || char === ';' || char === '\n') && depth === 0) {
-            list.push(current);
-            current = '';
-        } else {
-            current += char;
-        }
-    }
-    list.push(current);
-    return list.map((s) => s.trim()).filter(Boolean);
-}
-
 function compileTemplate(tpl) {
     const isStatic = tpl.type === 'static';
     const variables = isStatic ? [] : tpl.variables ?? [];
@@ -1044,7 +1026,7 @@ function compileTemplate(tpl) {
 
     const constraints = isStatic
         ? []
-        : splitConstraints(tpl.constraints ?? '').map((src) => ({ src, tree: parse(src, 'names') }));
+        : splitList(tpl.constraints ?? '').map((src) => ({ src, tree: parse(src, 'names') }));
     const front = compileField(tpl.front ?? '', isStatic);
     const manual = isStatic || tpl.backMode === 'manual';
     const back = manual ? compileField(tpl.back ?? '', isStatic) : [];
