@@ -1,6 +1,8 @@
 /*
  * Repetición espaciada a nivel de plantilla, con dos calificaciones: «Otra vez» y «Bien».
  * Funciones puras sobre el objeto srs de storage.js: no tocan el DOM ni el almacenamiento.
+ * La cola y las fechas del alumno las lleva el servidor: buildQueue y schedule son el modelo con
+ * el que supabase/tests/parity.mjs lo compara.
  */
 
 import { generate } from './math-engine.js';
@@ -20,6 +22,16 @@ export const REQUEUE_GAP = 3;
 export function dayKey(date = new Date()) {
     const pad = (n) => String(n).padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+const MEXICO = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/** El día en Ciudad de México, como lo cuenta el servidor, aunque el celular esté en otra zona. */
+export function mexicoDay(date = new Date()) {
+    const { year, month, day } = Object.fromEntries(MEXICO.formatToParts(date).map((part) => [part.type, part.value]));
+    return `${year}-${month}-${day}`;
 }
 
 const startOfDay = (date, offset = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset);

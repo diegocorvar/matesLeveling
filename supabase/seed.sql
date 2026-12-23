@@ -13,8 +13,8 @@ insert into public.app_settings (id, daily_card_limit, class_pack_days)
 values (true, 10, 42)
 on conflict (id) do nothing;
 
--- Escala equilibrada con la clase, donde cada buena a la primera vale 1 punto. El JavaScript
--- de la app usa todavía 10 / 8 / 4 / 2: cambiará al conectarla. Ver «Puntajes» en DESIGN.md.
+-- Escala equilibrada con la clase, donde cada buena a la primera vale 1 punto. La misma está en
+-- POINTS (assets/js/gamification.js). Ver «Puntajes» en DESIGN.md.
 insert into public.point_rules (achievement, points)
 values ('first_try', 3), ('after_almost', 2), ('corrected', 1), ('self_graded', 1)
 on conflict (achievement) do nothing;

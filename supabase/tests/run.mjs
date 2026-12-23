@@ -22,7 +22,7 @@ const pgCtl = (...args) => execFileSync(join(bin, 'pg_ctl'), ['-D', data, '-w', 
 
 const SUITES = [
     ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'], ['points.mjs'], ['limits.mjs'], ['classroom.mjs'], ['docs.mjs'], ['functions.mjs'],
-    ['parity.mjs', '1', 'base'], ['parity.mjs', '2', 'base'], ['parity.mjs', '3', 'app'],
+    ['parity.mjs', '1'], ['parity.mjs', '2'], ['parity.mjs', '3'],
 ];
 
 const run = ([file, ...args]) => new Promise((resolve) => {

@@ -1,11 +1,8 @@
 /*
- * Prueba cruzada: los mismos alumnos simulados pasan por el JavaScript actual de la app y por
- * el SQL, y cada respuesta debe dar lo mismo.
- *
- * La app usa todavía los puntajes 10 / 8 / 4 / 2 y la base ya tiene 3 / 2 / 1 / 1. Se igualan
- * solo aquí, por los dos lados: «app» pone la escala de la app en la base, y «base» la de la
- * base en la app. Al conectar Supabase se quita esto. La app tampoco tiene tope diario, así que
- * aquí se pone uno que nadie alcanza.
+ * Prueba cruzada: los mismos alumnos simulados pasan por las reglas en JavaScript (srs.js y
+ * gamification.js) y por el SQL, y cada respuesta debe dar lo mismo. También compara los puntajes
+ * y rangos de gamification.js con los de seed.sql. El modelo en JavaScript no tiene tope diario,
+ * así que aquí se pone uno que nadie alcanza; el tope se prueba en limits.mjs.
  */
 import { randomUUID } from 'node:crypto';
 import * as mathjs from 'mathjs';
@@ -18,12 +15,6 @@ const { clone, check, report } = await import('./db.mjs');
 const c = await clone('par' + process.argv[2]);
 const q = (s, p) => c.query(s, p).then((r) => r.rows);
 const ACHIEVEMENTS = { first_try: 'firstTry', after_almost: 'afterAlmost', corrected: 'corrected', self_graded: 'self' };
-const scale = process.argv[3] ?? 'base';
-for (const { achievement, points } of await q('select * from point_rules')) {
-    const key = ACHIEVEMENTS[achievement];
-    if (scale === 'base') G.POINTS[key] = points;
-    else await q('update point_rules set points = $1 where achievement = $2', [G.POINTS[key], achievement]);
-}
 const rnd = (n) => Math.floor(Math.random() * n);
 const ALUMNOS = 25,
     DIAS = 28;
@@ -36,6 +27,19 @@ const eq = (name, a, b) => {
     const ok = JSON.stringify(a) === JSON.stringify(b);
     check(name, ok, `${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
 };
+
+eq(
+    'puntajes',
+    Object.fromEntries((await q('select * from point_rules order by achievement')).map((r) => [ACHIEVEMENTS[r.achievement], r.points])),
+    G.POINTS,
+);
+eq(
+    'rangos',
+    await q(`select r.theme_key, r.min_points, m.name as male, f.name as female from ranks r
+        join rank_names m on m.rank_id = r.id and m.gender = 'male'
+        join rank_names f on f.rank_id = r.id and f.gender = 'female' order by r.min_points`),
+    G.RANKS.map((r) => ({ theme_key: r.themeKey, min_points: r.min, male: r.name, female: r.female })),
+);
 
 const deck = (await q("insert into decks(name) values ('Mazo') returning id"))[0].id;
 for (let s = 0; s < ALUMNOS; s++) {

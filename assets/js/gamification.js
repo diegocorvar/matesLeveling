@@ -1,33 +1,36 @@
 /*
- * Rangos, puntos, estrellas y Perfects. Funciones sobre el perfil de storage.js: lo
- * modifican en memoria y quien llama decide cuándo guardarlo.
+ * Rangos, puntos, estrellas y Perfects. Quien los otorga es el servidor; de aquí la interfaz
+ * usa la semana (weekView, weekHint) y los rangos de la vista previa. Las funciones sobre el
+ * perfil son el modelo con el que supabase/tests/parity.mjs comprueba que el SQL hace lo
+ * mismo: al cambiar una regla, cambiarla en ambos lados.
  */
 
 import { dayKey } from './srs.js';
 
 /**
- * Rangos del Grimorio Arcano, de menor a mayor; «min» son los puntos necesarios. El
- * aspecto de cada uno está en ranks-theme.js, en el mismo orden.
+ * Rangos del Grimorio Arcano, de menor a mayor, como en supabase/seed.sql; «min» son los
+ * puntos necesarios y «themeKey», el dibujo de ranks-theme.js.
  */
 export const RANKS = [
-    { name: 'Novicio del Cero', min: 0 },
-    { name: 'Trazador Arcano', min: 100 },
-    { name: 'Tejedor de Cifras', min: 250 },
-    { name: 'Oráculo del Álgebra', min: 500 },
-    { name: 'Guardián de la Ecuación', min: 900 },
-    { name: 'Arcano de los Números', min: 1500 },
-    { name: 'Sabio Astral', min: 2300 },
-    { name: 'Archimago Matemático', min: 3500 },
+    { themeKey: 'zero', min: 0, name: 'Novicio del Cero', female: 'Novicia del Cero' },
+    { themeKey: 'tracer', min: 100, name: 'Trazador Arcano', female: 'Trazadora Arcana' },
+    { themeKey: 'weaver', min: 250, name: 'Tejedor de Cifras', female: 'Tejedora de Cifras' },
+    { themeKey: 'oracle', min: 500, name: 'Oráculo del Álgebra', female: 'Oráculo del Álgebra' },
+    { themeKey: 'guardian', min: 900, name: 'Guardián de la Ecuación', female: 'Guardiana de la Ecuación' },
+    { themeKey: 'arcane', min: 1500, name: 'Arcano de los Números', female: 'Arcana de los Números' },
+    { themeKey: 'astral', min: 2300, name: 'Sabio Astral', female: 'Sabia Astral' },
+    { themeKey: 'archmage', min: 3500, name: 'Archimago Matemático', female: 'Archimaga Matemática' },
 ];
 
+/** Los de seed.sql. Los que valen de verdad están en point_rules y los suma el servidor. */
 export const POINTS = {
-    firstTry: 10,
+    firstTry: 3,
     /** Era equivalente («casi») y se corrigió antes de ver la solución. */
-    afterAlmost: 8,
+    afterAlmost: 2,
     /** Fallada y acertada más tarde en la misma sesión. */
-    corrected: 4,
+    corrected: 1,
     /** Autoevaluación: poco, para que pulsar «Bien» no sirva para acumular. */
-    self: 2,
+    self: 1,
 };
 
 /** Economía semanal de estrellas. La semana va de lunes a domingo; solo cuentan L–V. */
@@ -98,24 +101,29 @@ function weekOf(profile, today) {
     return week;
 }
 
-/** Estado de lunes a viernes para pintarlo. */
-export function weekStatus(profile, today) {
-    const week = weekOf(profile, today);
+/** Estado de lunes a viernes para pintarlo, a partir de las fechas activas y con Perfect. */
+export function weekView({ active, perfect, stars }, today) {
     const dates = weekDays(today);
     const days = dates.slice(0, 5).map((key) => ({
         key,
-        active: Boolean(week.days[key]?.active),
-        perfect: Boolean(week.days[key]?.perfect),
+        active: active.includes(key),
+        perfect: perfect.includes(key),
         isToday: key === today,
         isPast: key < today,
     }));
     return {
         days,
-        stars: week.stars,
+        stars,
         activeDays: days.filter((day) => day.active).length,
         perfectDays: days.filter((day) => day.active && day.perfect).length,
         weekend: dates.indexOf(today) >= 5,
     };
+}
+
+export function weekStatus(profile, today) {
+    const { days, stars } = weekOf(profile, today);
+    const where = (test) => Object.keys(days).filter((key) => test(days[key]));
+    return weekView({ active: where((day) => day.active), perfect: where((day) => day.perfect), stars }, today);
 }
 
 /** Qué falta para la siguiente estrella, en una frase para el alumno. */
