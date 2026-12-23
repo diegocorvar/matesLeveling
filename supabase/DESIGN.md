@@ -9,6 +9,7 @@ esquema va en una migración nueva, no editando la primera.
 | Archivo | Qué es |
 |---|---|
 | `migrations/20261222120000_esquema_inicial.sql` | Tablas, reglas, funciones, RLS, permisos y bucket |
+| `migrations/20261223180000_srs_anki.sql` | Repetición espaciada como la de Anki y sus ajustes. **Sin aplicar todavía en el proyecto real** |
 | `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano |
 | `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
 | `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
@@ -20,7 +21,8 @@ esquema va en una migración nueva, no editando la primera.
    `students`. No existe un campo `role` que alguien pueda intentar cambiarse.
 2. **Asignar un mazo es una regla viva.** Las tarjetas que se agreguen después aparecen solas.
    Una regla por tarjeta la contradice cuando haga falta.
-3. **El repaso no depende de la asignación.** Quitar una tarjeta no borra su progreso.
+3. **El repaso no depende de la asignación ni caduca.** Quitar una tarjeta no borra su progreso, y
+   una atrasada espera los días que haga falta.
 4. **Los totales no se guardan, se suman.** Puntos, estrellas, Perfects y rango salen de los
    movimientos, así que nunca se desajustan.
 5. **Los topes son llaves primarias.** Dos estrellas por semana y un Perfect por día no
@@ -124,9 +126,11 @@ erDiagram
         int repetitions
         int lapses
         smallint interval_days
-        date due_on
-        srs_status status "generada"
-        numeric ease_factor "generada"
+        date due_on "desde qué día toca"
+        srs_status status "learning, review o relearning"
+        numeric ease_factor
+        smallint step "paso de aprendizaje"
+        timestamptz due_at "null en un repaso"
     }
     study_sessions {
         uuid id PK
@@ -144,6 +148,8 @@ erDiagram
         answer_outcome outcome
         text instance_signature
         text response
+        srs_rating rating "again, hard, good, easy"
+        boolean is_step "ya acertada ese día"
         smallint points_awarded
     }
     perfect_awards {
@@ -203,6 +209,15 @@ erDiagram
         boolean id PK "siempre true"
         smallint daily_card_limit
         smallint class_pack_days
+        text learning_steps "1m 10m"
+        text relearning_steps "10m"
+        smallint graduating_interval_days
+        smallint easy_interval_days
+        numeric starting_ease
+        numeric min_ease
+        numeric interval_modifier
+        new_card_order new_card_order
+        smallint learn_ahead_minutes
     }
 ```
 
@@ -227,7 +242,7 @@ erDiagram
 | `deck_assignments`, `card_assignments` | alumno + mazo o tarjeta | Sí | El acceso es de *ese* alumno a *ese* contenido | Una sola columna aparte de la llave |
 | `card_progress` | alumno + tarjeta | Sí | El repaso necesita ambos | Ver excepciones 1 y 2 |
 | `study_sessions` | `id` | Sí | Llave simple | Aciertos y puntos se calculan; ver excepción 1 |
-| `study_answers` | `id` | Una respuesta por fila | Llave simple | Sin `student_id`: depende de la sesión; ver excepción 3 |
+| `study_answers` | `id` | Una respuesta por fila | Llave simple | Sin `student_id`: depende de la sesión; ver excepciones 3 y 9 |
 | `study_days` | alumno + día | Sí | Es solo llave | Sin más columnas |
 | `perfect_awards` | alumno + día (`session_id` también) | Sí | La sesión identifica por sí sola | Todo determinante es llave; ver excepción 4 |
 | `weekly_star_awards` | alumno + semana + hito | Sí | Obtención y entrega son de esa estrella | Ver excepción 1 |
@@ -239,22 +254,21 @@ erDiagram
 | `pack_extensions` | `id` | Un recorrido por fila | Llave simple | Días y motivo son de la operación, no de cada paquete; no se guarda a cuántos alcanzó |
 | `pack_extension_packs` | recorrido + paquete | Un paquete por fila | Es solo llave | Sin más columnas |
 | `point_rules` | logro | Un puntaje por fila, no cuatro columnas | Llave simple | Una sola columna aparte de la llave |
-| `app_settings` | `id` (una sola fila) | Sí | Llave simple | Cada ajuste es independiente |
+| `app_settings` | `id` (una sola fila) | Los pasos son una lista: ver excepción 8 | Llave simple | Cada ajuste es independiente |
 
 ### Excepciones, y cómo sería la versión pura
 
-1. **Columnas generadas** (`study_date`, `week_start`, `status`, `ease_factor`). Dependen de
-   otra columna, pero las calcula PostgreSQL y nadie puede escribirlas, así que no hay
-   anomalías posibles. Hacen falta para que las llaves e índices puedan usarlas.
-   - Las dos últimas eran **dependencias transitivas escondidas** en el objeto `srs`: con las
-     reglas de `srs.js`, `status` se deduce de `repetitions` y `lapses`, y
-     `easeFactor = max(1.3, 2.5 − 0.2 × lapses)`.
-   - *Pura*: quitarlas y repetir la expresión en cada consulta.
-   - Si algún día hay más botones que «Otra vez» y «Bien», la facilidad dejará de deducirse:
-     `alter column ease_factor drop expression` la convierte en columna normal sin perder datos.
-2. **`interval_days` y `due_on`**. Se podrían recalcular repitiendo todo el historial con el
-   algoritmo. Se guardan porque son el estado del repaso, y para que cambiar el algoritmo no
-   mueva las fechas ya prometidas. *Pura*: solo respuestas, y recorrerlas en cada consulta.
+1. **Columnas generadas** (`study_date`, `week_start`). Dependen de otra columna, pero las calcula
+   PostgreSQL y nadie puede escribirlas, así que no hay anomalías posibles. Hacen falta para que
+   las llaves e índices puedan usarlas. *Pura*: repetir la expresión en cada consulta.
+   - `status` y `ease_factor` también lo eran mientras solo había «Otra vez» y «Bien». Con cuatro
+     botones ya no se deducen de los aciertos y fallos: son columnas normales.
+2. **El estado del repaso** (`status`, `step`, `interval_days`, `ease_factor`, `due_on`, `due_at`).
+   Se podría recalcular repitiendo todo el historial con el algoritmo. Se guarda para que cambiar el
+   algoritmo o un ajuste no mueva las fechas ya prometidas. *Pura*: solo respuestas, y recorrerlas
+   en cada consulta.
+   - `due_on` se deduce de `due_at` mientras se aprende, pero en un repaso no hay hora: es el único
+     dato. Un `CHECK` obliga a que coincidan.
 3. **`points_awarded`**. Hoy se deduce de las respuestas y la tabla de puntos. Se guarda porque
    es un hecho: si mañana un acierto vale 5, los de ayer siguen siendo 3. *Pura*: una tabla
    de tarifas con vigencias.
@@ -269,6 +283,11 @@ erDiagram
    *Pura*: guardar solo ajustes y sumarlos en cada consulta, con la edición manual como otro ajuste.
 7. **`username` y el correo interno de Auth** dicen lo mismo en dos sistemas. Es el precio de
    entrar sin correo; solo el servidor cambia ambos (sección 5).
+8. **Pasos como texto** (`learning_steps`, `relearning_steps`). «1m 10m» es una lista ordenada en
+   una celda. Se escribe y se lee siempre entera, como en Anki, y un `CHECK` valida el formato.
+   *Pura*: una tabla tipo de paso + posición + segundos, con hasta 10 filas por ajuste.
+9. **`is_step`**. Se deduce de si hay un acierto anterior de esa tarjeta el mismo día. Se guarda para
+   que el índice único que impide puntuar dos veces pueda usarla. *Pura*: buscarlo en cada consulta.
 
 **No hay `JSONB` guardado** ni totales en caché. `save_card()` recibe un JSON, pero solo como
 transporte: lo reparte en tablas.
@@ -289,13 +308,42 @@ Gana la regla más específica: **tarjeta > sub-mazo > mazo padre**. Sin regla, 
 - **(a) Tarjetas nuevas en un mazo ya asignado**: aparecen solas, como nuevas. Para una
   selección fija, se asignan las tarjetas una por una en vez del mazo.
 - **(b) Desasignar y reactivar**: el progreso está en `card_progress`, que no apunta a las
-  asignaciones. Al volver conserva repeticiones, fallos e intervalo; si su fecha ya pasó, sale
-  como vencida.
+  asignaciones. Al volver conserva repeticiones, fallos e intervalo; si su fecha ya pasó, toca
+  repasarla.
 - **Retirar contenido**: `archived_at` en una tarjeta o un mazo (con todo lo que contiene) lo
   oculta a todos. Una tarjeta ya estudiada no se puede borrar, para no perder historial.
 - **Alguien faltó a clase**: se le excluye solo la tarjeta nueva. Los demás la reciben y él
   conserva el resto del mazo. Cuando se ponga al día, se borra la exclusión; si ya la había
   repasado, sigue donde iba.
+
+### Repetición espaciada
+
+Las reglas de Anki (planificador v3, SM-2), en `private.schedule()` y `private.study_queue()`. Las
+repite `assets/js/srs.js` para los botones y el orden en pantalla; `parity` comprueba que coincidan.
+
+**Ninguna tarjeta caduca.** `due_on` dice desde cuándo toca, nunca hasta cuándo: no hay límite de
+atraso ni estado «vencida». Lo único que vence en la app son los paquetes de clases.
+
+| Está en… | Otra vez | Difícil | Bien | Fácil |
+|---|---|---|---|---|
+| Aprendizaje (nueva), pasos `1m 10m` | Primer paso (1 min) | Promedio de los dos primeros (5.5 min); en los demás, repite el paso | Siguiente paso; en el último, 1 día | 4 días |
+| Repaso | A reaprender, facilidad −0.20 | Intervalo × 1.2, facilidad −0.15 | (Intervalo + atraso ÷ 2) × facilidad | (Intervalo + atraso) × facilidad × 1.3, facilidad +0.15 |
+| Reaprendizaje, paso `10m` | Primer paso | Repite el paso | Vuelve a repaso con 1 día | Vuelve a repaso con 2 días |
+
+- **El atraso cuenta a favor**: si la recordó después de más tiempo, su siguiente intervalo crece más.
+- En repaso, cada botón da al menos un día más que el anterior, y siempre más que el intervalo que
+  tenía. El máximo son 365 días y la facilidad no baja de 1.3.
+- **Un solo paso** (`10m`): «Difícil» espera una vez y media ese paso.
+- Un paso que cruza la medianoche toca desde que empieza ese día.
+- **Las evaluables se califican solas**: fallo → «Otra vez», acierto tras «casi» → «Difícil»,
+  acierto → «Bien». El navegador solo puede elegir botón en la autoevaluación.
+- **Orden**: pasos cuya hora ya llegó, repasos (primero los más atrasados) y nuevas. Si no queda otra
+  cosa, los pasos a los que les faltan 20 minutos o menos se adelantan: nadie espera un reloj.
+- **Lo que no se copió de Anki**: la variación al azar de los intervalos, porque el botón diría una
+  cosa y pasaría otra.
+
+Los ajustes están en `app_settings` y el profesor los cambia en Ajustes. Valen desde la siguiente
+respuesta, sin mover fechas ya puestas.
 
 ### Tope diario y «Seguir estudiando»
 
@@ -313,9 +361,11 @@ Cambiar el general alcanza a todos los que no tengan uno propio. Admite de 1 a 1
 | Dejarla a medias | Queda pendiente | No penaliza; los puntos ya son suyos |
 
 - **Quién decide el tipo es el servidor**, no el navegador.
-- **Qué gasta el tope**: una tarjeta *resuelta*. Una fallada conserva su lugar hasta acertarla.
+- **Qué gasta el tope**: una tarjeta *empezada*, no cada respuesta. Conserva su lugar en la diaria
+  hasta que deja de tocar ese día, aunque le falten varios pasos.
 - **Terminar la diaria hace activo el día**, aunque queden tarjetas para la extendida.
-- **Sin farmeo**: una tarjeta acertada no vuelve hasta la fecha de su repaso, ni en la extendida.
+- **Sin farmeo**: una tarjeta da puntos una vez al día. Los demás pasos de aprendizaje la afianzan
+  y dan 0 (`is_step`).
 - «Pendientes» incluye las nuevas, igual que en la app: si no, quien reciba 30 tarjetas nuevas no
   podría seguir después de 10.
 - El tope se cuenta por día de Ciudad de México y empieza de cero a medianoche.
@@ -353,14 +403,14 @@ como diez ejercicios en el taller; con 3, la clase vuelve a pesar.
 La estimación de 5.4 meses supone la primera fila. Dos condiciones para que se cumpla:
 
 - **Los puntos de clase hay que registrarlos** con `grant_reward()`; no llegan solos.
-- **Hacen falta unas 180 tarjetas distintas** en ese tiempo: al espaciarse, cada una sale solo unas
-  5 veces en 5 meses.
+- **Hacen falta unas 160 tarjetas distintas** en ese tiempo: al espaciarse, cada una da puntos solo
+  unos 6 días en 5 meses.
 
 ### Estrellas, Perfects y su origen
 
 | Origen | Dónde | Tope |
 |---|---|---|
-| App: puntos | `study_answers.points_awarded` | Un acierto por tarjeta y sesión |
+| App: puntos | `study_answers.points_awarded` | Un acierto por tarjeta y día |
 | App: Perfect | `perfect_awards` | 1 por día, por llave primaria |
 | App: estrella | `weekly_star_awards` | 2 por semana: los hitos `habit` y `constancy`, una vez cada uno |
 | Clase | `manual_rewards` · `class` | Sin tope; siempre positivo |
@@ -645,6 +695,9 @@ ahora.
   comprueba que no se separen.
 - El panel no intenta borrar una tarjeta o un mazo ya estudiados: ofrece archivarlos. Si se colara, lo
   impide la llave foránea de `study_answers`.
+- **Repetición como la de Anki**: la página nueva necesita la migración `srs_anki` aplicada antes. Al
+  revés no hay problema: una página que quedó abierta con el código anterior sigue funcionando, porque
+  `submit_answer()` sin `p_rating` califica sola.
 - Lo que se creó en el navegador antes de Supabase no se importa. Los puntos o estrellas que ya
   tuviera un alumno se cargan con un `adjustment` («Saldo inicial»); los de la escala anterior
   (10 / 8 / 4 / 2), por ejemplo entre 3.
@@ -671,13 +724,17 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `prizes` | Entregas y canjes | 25 |
 | `packs` | Casillas, vigencia por defecto y editada, recorrido del grupo, estado y permisos | 66 |
 | `points` | Los cuatro puntajes, cambiarlos y quién puede | 16 |
-| `limits` | Tope, sesión extendida, medianoche en México y farmeo | 35 |
+| `limits` | Tope, sesión extendida, medianoche en México y farmeo | 36 |
+| `anki` | Pasos, cuatro botones, facilidad, atraso, orden de la cola y ajustes, con valores calculados a mano | 71 |
+| `upgrade` | La migración `srs_anki` sobre datos de la versión anterior: nada se pierde | 11 |
 | `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
 | `docs` | Las consultas de este documento | 5 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
 | `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
-| `parity` | Alumnos simulados 4 semanas en `gamification.js` y en el SQL, y sus puntajes y rangos: 0 diferencias | miles |
+| `parity` | Alumnos simulados 4 semanas en `srs.js` y `gamification.js`, y en el SQL: intervalos, facilidad, cola, premios y rangos. 0 diferencias | miles |
 | `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s | — |
+
+`npm test -- anki limits` corre solo esas dos.
 
 `parity` usa un tope que nadie alcanza, porque el modelo en JavaScript no lo tiene. El tope se
 prueba en `limits`.

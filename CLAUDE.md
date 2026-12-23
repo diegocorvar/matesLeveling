@@ -22,7 +22,7 @@ paquetes de clases en `cards.html`.
   (panel) o `storage.js` (audio); la interfaz no toca Supabase ni `localStorage` directamente.
   Mantenerlo así.
 - Se publica en Vercel como sitio estático: preset *Other*, sin comando de build ni variables de
-  entorno. `.vercelignore` deja fuera `supabase/`, `tests/` y `scripts/`.
+  entorno. `.vercelignore` deja fuera `supabase/`, `tests/`, `scripts/` y `dev/`.
 
 ## Mapa del proyecto
 
@@ -36,7 +36,7 @@ paquetes de clases en `cards.html`.
 | `assets/js/admin-content.js` | Mazos, Agregar y Explorar |
 | `assets/js/admin-students.js` | Alumnos: lista, alta, detalle y su cuenta |
 | `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Las otras tres secciones del detalle |
-| `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes y clase cancelada |
+| `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes, repetición espaciada y clase cancelada |
 | `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas y formularios |
 | `assets/js/admin-auth.js`, `admin-client.js` | Sesión del profesor; errores en español, listas largas y envíos sin repetir |
 | `assets/js/admin-api.js`, `admin-students-api.js` | Todas las lecturas y escrituras del panel |
@@ -52,16 +52,18 @@ paquetes de clases en `cards.html`.
 | `assets/js/assignments.js` | Qué tarjetas ve un alumno, igual que `private.effective_cards()` |
 | `assets/js/math-engine.js` | Parser, fracciones exactas, render a TeX, instancias, valor de la respuesta |
 | `assets/js/answer-checker.js` | Validar respuestas, elegir el modo, generar las 4 opciones |
-| `assets/js/srs.js` | Reencolado, instancia nueva y día de México; modelo del repaso para `parity` |
+| `assets/js/srs.js` | Reglas de Anki: orden de la cola, intervalos de los botones, instancia nueva y día de México. `parity` lo compara con el SQL |
 | `assets/js/gamification.js` | Semana para pintar y rangos de la vista previa; modelo de premios para `parity` |
 | `assets/js/ranks-theme.js` + `assets/css/ranks.css` | Aspecto de los rangos: paleta, emblema, marco, barra y subida |
 | `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio |
 | `assets/js/profile.js` | Diálogo de nombre y foto del inicio |
-| `tests/` | Pruebas sin dependencias: `node --test` |
+| `tests/*.test.mjs` | Pruebas sin dependencias: `node --test` |
+| `tests/screenshots-recorrido.mjs` + `tests/arnes/` | Capturas de todas las pantallas contra una base local (ver «Capturas») |
+| `dev/audio-tour.html` | Recorrido local de las voces, con marcas y reporte. No se publica ni se enlaza |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Árbol de mazos y rutas `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
-| `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro; la función necesita Deno) |
+| `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js` y `assignments.js` no
 tocan DOM ni almacenamiento.
@@ -98,6 +100,8 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
   que quedó respondida pero sin cerrar. El inicio lo ofrece como «VER MI RESULTADO».
 - **Tarjeta rota** (sin instancia posible): se avisa con su mazo y su texto, y la sesión no se
   puede cerrar hasta que el profesor la corrija o archive.
+- **Cuándo vuelve una tarjeta** lo dice `submit_answer()` (`still_today`, `due_in`): la página solo
+  ordena lo que tiene con `pickNext()`. «Quedan N» cuenta tarjetas; la barra, pasos.
 - Los días son de `America/Mexico_City` (`mexicoDay()`), no del dispositivo.
 
 ## Panel del profesor (`admin.html`)
@@ -115,6 +119,9 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
   incluido o excluido). Volver a «Heredar» borra la regla.
 - Premios, canjes, paquetes y recorridos llevan un `id` que genera el panel (`createAttempt()`):
   repetir tras un corte no los duplica.
+- **Ajustes, «Repetición espaciada (Anki)»**: pasos, intervalos, facilidad, orden de las nuevas y
+  adelanto. Valen para todo el taller desde la siguiente respuesta. «Vista alumno» y «Cerrar sesión»
+  están una sola vez: arriba en computadora, al final de Ajustes en el teléfono.
 - La contraseña del alumno se ve al escribirla, pero después no se puede consultar.
 
 ### Plantilla (`templates.js`)
@@ -173,15 +180,23 @@ archivedAt`. En la base, las listas son filas (`splitList`); se guarda con `save
 operación (sumar numeradores y denominadores, operación contraria) y cercanos (signo,
 inversión, ±1, ±2). Con respuesta de texto hacen falta 3 distractores del autor.
 
-### SRS (por alumno y tarjeta)
+### Repetición espaciada, como Anki (por alumno y tarjeta)
 
-- Cola: falladas, luego vencidas y luego nuevas, hasta el tope diario (10 si no se indica otro). El
-  resto queda para la sesión extendida.
-- `Bien`: intervalo 1 día, 3 días y después `intervalo × easeFactor` (máx. 365); vence a
-  medianoche local.
-- `Otra vez`: vence ya. Si venía de `review`: `lapses + 1` y `easeFactor − 0.2` (mín. 1.3).
-- La fallada vuelve 3 tarjetas después (o a continuación si no quedan otras), sin límite
-  de repeticiones.
+Las reglas completas están en «Repetición espaciada» de `supabase/DESIGN.md`. Entre paréntesis, los
+valores por defecto; se cambian en Ajustes.
+
+- **Ninguna tarjeta caduca**: `dueOn` dice desde cuándo toca, sin límite de atraso. En la interfaz una
+  tarjeta nunca está «vencida»; eso es solo de los paquetes de clases.
+- **Nueva** (pasos `1m 10m`): `Otra vez` 1 min, `Difícil` 5.5 min (se ve `6m`), `Bien` 10 min y luego
+  1 día, `Fácil` 4 días. Por eso una nueva sale dos veces el primer día.
+- **Repaso**: `Difícil` × 1.2 y facilidad −0.15; `Bien` × facilidad (2.5); `Fácil` × facilidad × 1.3 y
+  +0.15. El atraso alarga `Bien` y `Fácil`. Máx. 365 días; facilidad mín. 1.3.
+- **Repaso fallado**: facilidad −0.20, un paso de `10m` y vuelve a 1 día.
+- **Evaluables**: se califican solas (`autoRating`). Fallo → `Otra vez`; tras «casi» → `Difícil`;
+  acierto → `Bien`.
+- **Autoevaluación**: cuatro botones con su próximo intervalo debajo, también con las teclas 1 a 4.
+- **Cola**: pasos cuya hora llegó, repasos y nuevas, hasta el tope diario (10); el resto es de la
+  sesión extendida. Sin nada más, los pasos a 20 min o menos se adelantan.
 - Cada instancia evita `lastInstanceSignature` (hasta 100 intentos; si solo hay una
   combinación, se repite).
 
@@ -191,8 +206,9 @@ inversión, ±1, ±2). Con respuesta de texto hacen falta 3 distractores del aut
 |---|---|
 | Acierto al primer intento | +3 |
 | Acierto tras `almost` | +2 |
-| Acierto de una fallada en la sesión | +1 |
-| Autoevaluación `Bien` (también tras `Otra vez`) | +1 |
+| Acierto de una fallada ese día | +1 |
+| Autoevaluación `Difícil`, `Bien` o `Fácil` (también tras `Otra vez`) | +1 |
+| Los demás pasos de una tarjeta que hoy ya se acertó | 0 |
 | Fallo | 0 (sin penalización) |
 
 Los valores están en la tabla `point_rules` y el profesor los puede cambiar.
@@ -201,7 +217,7 @@ Los valores están en la tabla `point_rules` y el profesor los puede cambiar.
   (teclado u opción múltiple; nunca solo autoevaluación) y **máximo uno por día**.
 - El inicio separa los Perfects de la app de los que da el profesor en clase; al atajo semanal
   solo llegan los de la app.
-- Anti-farmeo: solo puntúan tarjetas pendientes, una vez cada una; los fallos del día están en el
+- Anti-farmeo: solo puntúan tarjetas pendientes, una vez al día cada una; los fallos del día están en el
   servidor, así que salir y volver no recupera el Perfect ni los +3.
 
 ### Estrellas semanales (`WEEK` en `gamification.js`)
@@ -281,6 +297,21 @@ indica y anota `celebrated_rank_id`.
 ejecutar `node scripts/optimize-audio.mjs` (mono, 44,1 kHz, 64 kbps, −16 LUFS, sin silencios
 en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no borrarlos.
 
+**Escucharlas**: con Live Server, `http://127.0.0.1:5501/dev/audio-tour.html`. Reproduce cada archivo y
+las secuencias de una sesión con el mismo `audio.js` (`sound.play()` y `voiceEvents` existen para eso),
+y «Copiar reporte» lista los marcados.
+
+## Capturas
+
+`npm install` una vez en `tests/arnes` y en `supabase/tests`; después `node tests/screenshots-recorrido.mjs [filtro]` desde
+la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ruta).
+
+- Levanta PostgreSQL, PostgREST y un Auth imitado en 127.0.0.1, con datos de ejemplo. Nunca toca el
+  proyecto real.
+- Deja las imágenes y `INDICE.md` en `.impeccable/capturas/recorrido/` (fuera de git). El índice solo se
+  escribe sin filtro.
+- Falla si en alguna pantalla hay infracciones de axe, desborde o errores en consola.
+
 ## Convenciones
 
 - **Commits atómicos**, un cambio lógico por commit, mensajes en español (Conventional
@@ -304,6 +335,8 @@ en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no
 - No hay `favicon.ico`; todas las páginas declaran `star.webp` como icono.
 - Al publicar en otro dominio hay que sumarlo al secreto `ALLOWED_ORIGINS` de `admin-students`; si no,
   el panel no puede crear, dar de baja ni borrar alumnos.
-- `node --test` cubre la elección de voz, la regla de usuario, los errores, los datos del alumno, la
-  cola de envíos y lo que el panel calcula (mazos, reglas, tarjetas). La interfaz contra Supabase no
-  tiene pruebas en el repositorio.
+- **Falta aplicar `20261223180000_srs_anki.sql` en el proyecto real**, antes de usar o publicar esta
+  versión de la página.
+- `node --test` cubre el repaso, la elección de voz, la regla de usuario, los errores, los datos del alumno, la
+  cola de envíos y lo que el panel calcula (mazos, reglas, tarjetas). De la interfaz contra
+  Supabase solo quedan en el repositorio las capturas.
