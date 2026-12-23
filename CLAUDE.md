@@ -157,7 +157,7 @@ app, y solo cuentan los días de **lunes a viernes**.
 | 1 | 100 | Trazador Arcano | `#38bdf8` | Compás y triángulo · puntas de bronce, muescas en 4 ejes |
 | 2 | 250 | Tejedor de Cifras | `#34d399` | Nudo · muescas, hojas rúnicas, destello |
 | 3 | 500 | Oráculo del Álgebra | `#4f7cff` | Ojo con `x` · facetas, estrellas, cristales y halo |
-| 4 | 900 | Guardián de la Ecuación | `#8b7cf8` | Balanza en rombo · nebulosa, doble aro, gema clave |
+| 4 | 900 | Guardián de la Ecuación | `#a78bfa` | Balanza en rombo · nebulosa, doble aro, gema clave |
 | 5 | 1500 | Arcano de los Números | `#e11d48` | Estrella de seis puntas y `π` · estandarte, hilos, crestas |
 | 6 | 2300 | Sabio Astral | `#fbbf24` | Astrolabio · constelaciones, órbitas, partículas |
 | 7 | 3500 | Archimago Matemático | `#fcd34d` + `#22d3ee` | `∞` coronado · cosmos, corona, alas, aura y pulso |

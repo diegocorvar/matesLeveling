@@ -14,7 +14,7 @@ export const THEMES = [
     { base: '#38bdf8', light: '#bae6fd', deep: '#0b2836', metal: '#b98552', shade: '#6e4a2a', accent: '#67e8f9' },
     { base: '#34d399', light: '#a7f3d0', deep: '#0a2b20', metal: '#d3d9c4', shade: '#7d8670', accent: '#d9c27a' },
     { base: '#4f7cff', light: '#93c5fd', deep: '#101d4a', metal: '#f2dca6', shade: '#a38a4f', accent: '#60a5fa' },
-    { base: '#8b7cf8', light: '#c4b5fd', deep: '#1f1745', metal: '#cfa64f', shade: '#7d6128', accent: '#7c8bff' },
+    { base: '#a78bfa', light: '#c4b5fd', deep: '#1f1745', metal: '#cfa64f', shade: '#7d6128', accent: '#7c8bff' },
     { base: '#e11d48', light: '#fca5a5', deep: '#3d0a15', metal: '#f7c948', shade: '#9a6f12', accent: '#f87171' },
     { base: '#fbbf24', light: '#fde7a3', deep: '#2b1a28', metal: '#f6cf7a', shade: '#b0675f', accent: '#f4a29b' },
     { base: '#fcd34d', light: '#fff4c2', deep: '#0b1b30', metal: '#fcd34d', shade: '#a87d10', accent: '#22d3ee' },
