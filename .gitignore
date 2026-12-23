@@ -14,3 +14,6 @@ desktop.ini
 *.tmp
 .impeccable/
 node_modules/
+
+# Audios originales sin optimizar (scripts/optimize-audio.mjs)
+.audio-originals/
