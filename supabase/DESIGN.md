@@ -1,7 +1,8 @@
 # Base de datos de matesLeveling
 
-Esquema para Supabase (PostgreSQL 17) en tercera forma normal. **Todavía no está conectado a
-la app**: hoy todo sigue en `localStorage`.
+Esquema para Supabase (PostgreSQL 17) en tercera forma normal. **El alumno ya lo usa**
+(`login.html`, `index.html`, `study.html` y `cards.html`); `admin.html` sigue en `localStorage`
+hasta la Tanda 2.
 
 La migración inicial y la semilla **ya están aplicadas en el proyecto real**: un cambio de
 esquema va en una migración nueva, no editando la primera.
@@ -324,14 +325,14 @@ Cambiar el general alcanza a todos los que no tengan uno propio. Admite de 1 a 1
 
 `study_answers` guarda cada intento, incluidos los «casi». De ahí sale todo: primer intento,
 casi corregido, fallo corregido y autoevaluación (vista `session_results`). `completed_at`
-vacío significa que la dejó pendiente. Las reglas son las de `srs.js` y `gamification.js`, salvo
-el tope diario y los puntajes, que la app todavía no tiene.
+vacío significa que la dejó pendiente. Las reglas son las de `srs.js` y `gamification.js`, más el
+tope diario, que solo existe aquí.
 
 ### Puntajes
 
 Están en `point_rules`. Cambiarlos afecta a las respuestas siguientes, no a lo ya ganado.
 
-| Logro | Antes (y la app hoy) | Ahora |
+| Logro | Antes | Ahora |
 |---|---|---|
 | Acierto a la primera | 10 | **3** |
 | «Casi» corregido | 8 | **2** |
@@ -466,7 +467,7 @@ order by st.display_name;
 
 El rango actual se calcula desde los puntos (`student_ranks`). Agregar, renombrar, mover
 umbrales o cambiar colores es editar filas. **Un emblema nuevo sí necesita código**: los dibujos
-están en `ranks-theme.js`, y `theme_key` dirá cuál usar. Debe existir siempre un rango en 0.
+están en `ranks-theme.js`, y `theme_key` dice cuál usar. Debe existir siempre un rango en 0.
 Con género «no especificado» se usa el nombre masculino (el de hoy), salvo que se agregue un
 tercer nombre, por ejemplo «Aprendiz del Cero», como fila `unspecified`.
 
@@ -627,22 +628,23 @@ ahora.
 
 ## 6. Al conectar la app
 
-- `storage.js` es el único módulo de datos, pero sus funciones pasarán a ser asíncronas:
-  `home.js`, `study.js` y `admin.js` tendrán que esperarlas.
-- El formulario de entrada tiene que normalizar el usuario y armar el correo igual que
-  `functions/_shared/username.ts`.
-- Los puntos y premios los calculará el servidor. `srs.js` y `gamification.js` quedan para
-  pintar; al cambiar una regla, cambiarla en ambos lados.
-- **Una tarjeta rota impide cerrar la sesión.** Hoy la app la omite; el servidor la sigue viendo
-  pendiente. El editor prueba 25 combinaciones antes de guardar, así que debería ser raro; se
-  resuelve corrigiéndola o archivándola.
-- **Puntajes**: el JavaScript usa 10 / 8 / 4 / 2; la base, 3 / 2 / 1 / 1. Si algún alumno ya tiene
-  puntos de la escala anterior, habrá que convertirlos al cargarlos, por ejemplo entre 3.
-- La app no tiene tope diario: `study.js` deberá mostrar las `daily`, y al cerrar ofrecer «Seguir
-  estudiando» si `extended_cards` es mayor que 0.
-- El diálogo de perfil permite dejar el nombre vacío; la base pide de 1 a 24 caracteres.
+**Hecho (Tanda 1, el alumno)**: entrada, inicio, estudio y «Mis tarjetas». Los datos pasan por
+`student-api.js`; `auth.js` repite la regla de `functions/_shared/username.ts` y
+`tests/auth.test.mjs` comprueba que no se separen.
+
+- Los puntos y premios los calcula el servidor. `srs.js` y `gamification.js` quedan como modelo
+  para `parity`; al cambiar una regla, cambiarla en ambos lados.
+- **Una tarjeta rota impide cerrar la sesión**: el servidor la sigue viendo pendiente. El alumno
+  ve cuál es y que avise al profesor; se resuelve corrigiéndola o archivándola.
+- Si se pierde la respuesta de `complete_session()`, la app recupera el resultado de
+  `session_results`, pero no vuelve a anunciar la estrella ni la subida de rango de ese cierre.
+
+**Pendiente (Tanda 2, `admin.html`)**:
+
+- `storage.js` y `admin.js` pasan a ser asíncronos.
 - Los `id` pasan de `tpl_…` a UUID y las listas con comas a filas (`splitList` ya las separa).
-- Los emblemas se eligen hoy por número de rango; habrá que elegirlos por `theme_key`.
+- Si algún alumno tiene puntos de la escala anterior (10 / 8 / 4 / 2) en su navegador, habrá que
+  convertirlos al cargarlos, por ejemplo entre 3.
 
 ## 7. Más adelante, sin tablas todavía
 
@@ -668,12 +670,11 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
 | `docs` | Las consultas de este documento | 5 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 87 |
-| `parity` | Alumnos simulados 4 semanas en el JavaScript de la app y en el SQL: 0 diferencias | miles |
+| `parity` | Alumnos simulados 4 semanas en `gamification.js` y en el SQL, y sus puntajes y rangos: 0 diferencias | miles |
 | `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s | — |
 
-`parity` iguala los puntajes solo dentro de la prueba, por los dos lados (la escala nueva en el
-JavaScript y la anterior en la base), y usa un tope que nadie alcanza, porque la app no tiene
-ninguno de los dos cambios. El tope se prueba en `limits`.
+`parity` usa un tope que nadie alcanza, porque el modelo en JavaScript no lo tiene. El tope se
+prueba en `limits`.
 
 En `functions`, Auth y Storage son imitados (`tests/mock-supabase.mjs`); las consultas sí
 llegan a PostgreSQL con los permisos y RLS de la migración. Necesita Deno: sin él avisa y se
