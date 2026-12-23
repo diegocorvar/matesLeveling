@@ -86,5 +86,46 @@ check('ana no borra sellos', (await asAna((x) => x('delete from class_stamps ret
 await asProf((x) => x('delete from class_packs where id = $1', [old]));
 check('borrar un paquete mal creado quita sus sellos', (await q('select 1 from class_stamps where pack_id = $1', [old])).length === 0);
 
+// ---------- Vigencia por defecto ----------
+const create = async (columns, values, student = ana) => {
+    const id = u();
+    const marks = values.map((_, i) => `$${i + 3}`);
+    await asProf((x) => x(`insert into class_packs (${['id', 'student_id', ...columns]}) values (${['$1', '$2', ...marks]})`, [id, student, ...values]));
+    const [row] = await q('select starts_on, expires_on from class_packs where id = $1', [id]);
+    return { id, ...row };
+};
+const later = (date, days) => new Date(Date.parse(date) + days * 864e5).toISOString().slice(0, 10);
+const carla = u();
+await q('insert into auth.users (id) values ($1)', [carla]);
+await q("insert into students (id, username, display_name) values ($1, 'carla', 'X')", [carla]);
+await q('delete from class_packs');
+
+check('la semilla trae 42 días', (await q('select class_pack_days from app_settings'))[0].class_pack_days === 42);
+const dated = await create(['starts_on'], ['2026-10-03'], carla);
+check('sin vencimiento: inicio + 42', dated.expires_on === '2026-11-14', JSON.stringify(dated));
+const bare = await create([], [], carla);
+check('sin fechas: hoy en México + 42', bare.starts_on === hoy && bare.expires_on === later(hoy, 42), JSON.stringify(bare));
+const empty = await create(['starts_on', 'expires_on'], ['2026-10-03', null], carla);
+check('un vencimiento null también se propone', empty.expires_on === '2026-11-14');
+const custom = await create(['starts_on', 'expires_on'], ['2026-10-03', '2026-12-31'], carla);
+check('una fecha explícita manda', custom.expires_on === '2026-12-31');
+
+const setDays = (who, days) => who((x) => x('update app_settings set class_pack_days = $1 returning 1', [days]));
+check('el profesor cambia la vigencia', (await setDays(asProf, 56)).length === 1);
+check('el siguiente paquete usa 56', (await create(['starts_on'], ['2026-10-03'], carla)).expires_on === '2026-11-28');
+check('los anteriores no cambian', (await q('select expires_on from class_packs where id = $1', [dated.id]))[0].expires_on === '2026-11-14');
+check('la alumna no la cambia', (await setDays(asAna, 90)).length === 0);
+await denied('vigencia de 0 días', setDays(asProf, 0), CHECK);
+await setDays(asProf, 42);
+
+// ---------- Edición individual ----------
+const expiry = async (id) => (await q('select expires_on from class_packs where id = $1', [id]))[0].expires_on;
+const mine = await create(['starts_on', 'expires_on'], [day(-30), day(20)]);
+check('el profesor edita un vencimiento', (await asProf((x) => x('update class_packs set expires_on = $1 where id = $2 returning 1', [day(25), mine.id]))).length === 1
+    && await expiry(mine.id) === day(25));
+check('la alumna no edita el suyo', (await asAna((x) => x('update class_packs set expires_on = $1 where id = $2 returning 1', [day(90), mine.id]))).length === 0
+    && await expiry(mine.id) === day(25));
+check('solo cambió ese paquete', await expiry(custom.id) === '2026-12-31');
+
 report('Paquetes de 8 clases');
 await c.end();

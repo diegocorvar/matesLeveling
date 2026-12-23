@@ -98,7 +98,9 @@ create table public.rank_names (
 create table public.app_settings (
     id               boolean primary key default true check (id),
     -- Tarjetas por día para quien no tenga un tope propio.
-    daily_card_limit smallint not null default 10 check (daily_card_limit between 1 and 100)
+    daily_card_limit smallint not null default 10 check (daily_card_limit between 1 and 100),
+    -- Vigencia que se propone para un paquete de clases: 6 semanas.
+    class_pack_days  smallint not null default 42 check (class_pack_days between 1 and 365)
 );
 insert into public.app_settings default values;
 
@@ -495,8 +497,8 @@ create table public.class_packs (
     -- Lo genera el panel: un doble clic no crea dos paquetes.
     id         uuid primary key,
     student_id uuid not null references public.students (id) on delete cascade,
-    starts_on  date not null,
-    -- Último día en que sirve, incluido.
+    starts_on  date not null default private.local_date(now()),
+    -- Último día en que sirve, incluido. Si no se indica, lo propone un trigger.
     expires_on date not null check (expires_on >= starts_on)
 );
 create index class_packs_student_idx on public.class_packs (student_id, starts_on);
@@ -511,6 +513,25 @@ create table public.class_stamps (
     note        text check (btrim(note) <> '' and char_length(note) <= 200),
     primary key (pack_id, slot)
 );
+
+-- Sin fecha de vencimiento explícita: inicio más la vigencia de app_settings. Es un trigger
+-- porque un DEFAULT no puede leer otra columna. Cambiar la vigencia no toca paquetes ya creados.
+create function private.default_pack_expiry()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+    if new.expires_on is null then
+        new.expires_on := new.starts_on + (select s.class_pack_days from public.app_settings s);
+    end if;
+    return new;
+end;
+$$;
+
+create trigger class_packs_default_expiry
+    before insert on public.class_packs
+    for each row execute function private.default_pack_expiry();
 
 -- Un sello solo vale dentro de la vigencia. Para aceptar una clase posterior se amplía el
 -- vencimiento, que es una decisión del profesor.
@@ -1515,7 +1536,7 @@ to authenticated;
 -- Por columnas: ni usuario ni baja se cambian desde el navegador.
 grant update (display_name, gender, avatar_path, daily_card_limit) on public.students to authenticated;
 grant update (points) on public.point_rules to authenticated;
-grant update (daily_card_limit) on public.app_settings to authenticated;
+grant update (daily_card_limit, class_pack_days) on public.app_settings to authenticated;
 -- De una estrella solo se puede tocar la entrega, no de quién es ni cuándo se ganó.
 grant update (delivered_at) on public.weekly_star_awards to authenticated;
 grant delete on public.prize_redemptions to authenticated;

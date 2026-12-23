@@ -1,11 +1,17 @@
 -- =============================================================================
--- Datos iniciales: puntajes de la app y los 8 rangos del Grimorio Arcano.
+-- Datos iniciales: ajustes generales, puntajes de la app y los 8 rangos del Grimorio Arcano.
 --
 -- Umbrales de RANKS (assets/js/gamification.js) y colores de THEMES
 -- (assets/js/ranks-theme.js). Sin usuarios ni contraseñas.
 --
 -- Solo llena lo que esté vacío, para no deshacer los cambios que el profesor haya hecho.
 -- =============================================================================
+
+-- Tope diario y vigencia de los paquetes de clases (6 semanas). La migración ya crea la fila;
+-- aquí solo se repone si faltara.
+insert into public.app_settings (id, daily_card_limit, class_pack_days)
+values (true, 10, 42)
+on conflict (id) do nothing;
 
 -- Escala equilibrada con la clase, donde cada buena a la primera vale 1 punto. El JavaScript
 -- de la app usa todavía 10 / 8 / 4 / 2: cambiará al conectarla. Ver «Puntajes» en DESIGN.md.
