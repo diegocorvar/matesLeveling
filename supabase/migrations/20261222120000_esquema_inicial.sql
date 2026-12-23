@@ -533,6 +533,23 @@ create trigger class_packs_default_expiry
     before insert on public.class_packs
     for each row execute function private.default_pack_expiry();
 
+-- Cada vez que se recorre el vencimiento del grupo, por ejemplo al cancelar una clase.
+create table public.pack_extensions (
+    -- Lo genera el panel: un doble clic no recorre dos veces.
+    id         uuid primary key,
+    days       smallint not null check (days between 1 and 90),
+    reason     text check (reason = btrim(reason) and char_length(reason) between 1 and 200),
+    created_at timestamptz not null default now()
+);
+
+-- A qué paquetes alcanzó. Cuáles estaban activos ese día no se puede reconstruir después.
+create table public.pack_extension_packs (
+    extension_id uuid not null references public.pack_extensions (id) on delete cascade,
+    pack_id      uuid not null references public.class_packs (id) on delete cascade,
+    primary key (extension_id, pack_id)
+);
+create index pack_extension_packs_pack_idx on public.pack_extension_packs (pack_id);
+
 -- Un sello solo vale dentro de la vigencia. Para aceptar una clase posterior se amplía el
 -- vencimiento, que es una decisión del profesor.
 create function private.check_stamp_date()
@@ -1273,6 +1290,47 @@ begin
 end;
 $$;
 
+-- Recorre N días el vencimiento de todos los paquetes activos hoy (México). Los agotados y
+-- vencidos no cambian. Devuelve a cuántos alcanzó; repetir el mismo id no vuelve a sumar.
+create function public.extend_active_packs(p_extension_id uuid, p_days integer, p_reason text default null)
+returns integer
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+    v_today date := private.local_date(now());
+    v_count integer;
+begin
+    if not private.is_admin() then
+        raise exception 'Solo el profesor puede recorrer vencimientos.' using errcode = 'insufficient_privilege';
+    end if;
+    if p_days is null or p_days < 1 then
+        raise exception 'Indica cuántos días recorrer (1 o más).' using errcode = 'invalid_parameter_value';
+    end if;
+
+    insert into public.pack_extensions (id, days, reason)
+    values (p_extension_id, p_days, nullif(btrim(p_reason), ''))
+    on conflict (id) do nothing;
+    if found then
+        -- Se bloquean antes de mirar el estado: un octavo sello simultáneo ya se habrá visto.
+        perform 1 from public.class_packs p where p.expires_on >= v_today order by p.id for update;
+
+        with moved as (
+            update public.class_packs p
+            set expires_on = p.expires_on + p_days
+            where p.expires_on >= v_today
+              and (select count(*) from public.class_stamps s where s.pack_id = p.id) < 8
+            returning p.id
+        )
+        insert into public.pack_extension_packs (extension_id, pack_id)
+        select p_extension_id, m.id from moved m;
+    end if;
+
+    select count(*) into v_count from public.pack_extension_packs x where x.extension_id = p_extension_id;
+    return v_count;
+end;
+$$;
+
 -- Guarda una tarjeta con sus variables, restricciones, distractores y etiquetas, o nada.
 -- Usa los nombres de createTemplate() de storage.js; constraints y distractors llegan ya
 -- separados en listas (splitList) y el mazo como deckId. Es security invoker: quien decide
@@ -1383,6 +1441,8 @@ alter table public.manual_reward_notes enable row level security;
 alter table public.prize_redemptions   enable row level security;
 alter table public.class_packs         enable row level security;
 alter table public.class_stamps        enable row level security;
+alter table public.pack_extensions     enable row level security;
+alter table public.pack_extension_packs enable row level security;
 
 -- ---------- Profesor ----------
 
@@ -1431,6 +1491,12 @@ create policy admin_read on public.students for select to authenticated
     using ((select private.is_admin()));
 create policy admin_update on public.students for update to authenticated
     using ((select private.is_admin())) with check ((select private.is_admin()));
+
+-- El historial de recorridos lo escribe extend_active_packs().
+create policy admin_read on public.pack_extensions for select to authenticated
+    using ((select private.is_admin()));
+create policy admin_read on public.pack_extension_packs for select to authenticated
+    using ((select private.is_admin()));
 
 -- Progreso y premios: solo lectura. Se corrigen con grant_reward().
 create policy admin_read on public.card_progress for select to authenticated
@@ -1520,6 +1586,7 @@ revoke all on function
     public.update_my_profile(text, text),
     public.grant_reward(uuid, uuid, public.reward_kind, integer, public.manual_origin, text, date),
     public.redeem_prize(uuid, uuid, text, integer, date),
+    public.extend_active_packs(uuid, integer, text),
     public.save_card(jsonb)
 from public, anon;
 
@@ -1548,6 +1615,7 @@ grant execute on function
     public.update_my_profile(text, text),
     public.grant_reward(uuid, uuid, public.reward_kind, integer, public.manual_origin, text, date),
     public.redeem_prize(uuid, uuid, text, integer, date),
+    public.extend_active_packs(uuid, integer, text),
     public.save_card(jsonb)
 to authenticated;
 

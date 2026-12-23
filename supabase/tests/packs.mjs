@@ -1,6 +1,6 @@
 /* Paquetes de 8 clases: casillas, vigencia, estado calculado y quién puede tocarlos. */
 import { randomUUID as u } from 'node:crypto';
-import { as, check, clone, denied, report } from './db.mjs';
+import { as, check, clone, connect, denied, report } from './db.mjs';
 
 const CHECK = '23514';
 const DUPLICATE = '23505';
@@ -126,6 +126,50 @@ check('el profesor edita un vencimiento', (await asProf((x) => x('update class_p
 check('la alumna no edita el suyo', (await asAna((x) => x('update class_packs set expires_on = $1 where id = $2 returning 1', [day(90), mine.id]))).length === 0
     && await expiry(mine.id) === day(25));
 check('solo cambió ese paquete', await expiry(custom.id) === '2026-12-31');
+
+// ---------- Recorrido del grupo ----------
+await q('delete from class_packs');
+const running = await create(['starts_on', 'expires_on'], [day(-20), day(10)]);
+const lastDay = await create(['starts_on', 'expires_on'], [day(-20), day(0)], beto);
+const ahead = await create(['starts_on', 'expires_on'], [day(5), day(47)], carla);
+const expired = await create(['starts_on', 'expires_on'], [day(-60), day(-1)]);
+const full = await create(['starts_on', 'expires_on'], [day(-20), day(10)], beto);
+for (let slot = 1; slot <= 8; slot++) await stamp(full.id, slot, day(-2));
+await stamp(running.id, 1, day(-2));
+
+const extend = (days, id = u(), reason = null, who = asProf) => who((x) => x('select extend_active_packs($1, $2, $3) as n', [id, days, reason])).then((r) => r[0].n);
+const snapshot = async () => (await q('select id, expires_on from class_packs order by id')).map((r) => `${r.id} ${r.expires_on}`).join();
+const before = await snapshot();
+await denied('la alumna no recorre', extend(7, u(), null, asAna), FORBIDDEN);
+await denied('sin sesión no se recorre', extend(7, u(), null, (action) => as(c, 'anon', null, action)), FORBIDDEN);
+for (const days of [0, -7, null]) await denied(`recorrer ${days} días`, extend(days), '22023');
+await denied('más de 90 días', extend(91), CHECK);
+check('nada cambió con los rechazos', await snapshot() === before && (await q('select 1 from pack_extensions')).length === 0);
+
+const operation = u();
+check('alcanza a los tres activos', await extend(7, operation, '  No hubo clase ') === 3);
+check('activo: +7', await expiry(running.id) === day(17));
+check('en su último día: +7', await expiry(lastDay.id) === day(7));
+check('comprado por adelantado: también es activo', await expiry(ahead.id) === day(54));
+check('el vencido queda igual', await expiry(expired.id) === day(-1) && await status(expired.id) === 'vencida 0 8');
+check('el agotado queda igual', await expiry(full.id) === day(10) && await status(full.id) === 'agotada 8 0');
+check('doble clic: no vuelve a sumar', await extend(7, operation) === 3 && await expiry(running.id) === day(17));
+const [log] = await asProf((x) => x('select days, reason from pack_extensions'));
+check('queda el motivo', log.days === 7 && log.reason === 'No hubo clase', JSON.stringify(log));
+check('y a quién alcanzó', (await asProf((x) => x('select pack_id from pack_extension_packs'))).map((r) => r.pack_id).sort().join()
+    === [running.id, lastDay.id, ahead.id].sort().join());
+for (const table of ['pack_extensions', 'pack_extension_packs']) {
+    check(`la alumna no lee ${table}`, (await asAna((x) => x(`select * from ${table}`))).length === 0);
+}
+await denied('ni escribe el historial', asAna((x) => x('insert into pack_extensions (id, days) values ($1, 7)', [u()])), FORBIDDEN);
+check('otro recorrido sí suma, sin motivo', await extend(7) === 3 && await expiry(running.id) === day(24));
+
+// doce pestañas con la misma operación
+const pool = await Promise.all(Array.from({ length: 12 }, () => connect('postgres', 'packs')));
+const same = u();
+const results = await Promise.all(pool.map((x) => extend(7, same, null, (action) => as(x, 'authenticated', prof, action))));
+check('12 a la vez: una sola suma', results.every((n) => n === 3) && await expiry(running.id) === day(31), results.join());
+await Promise.all(pool.map((x) => x.end()));
 
 report('Paquetes de 8 clases');
 await c.end();
