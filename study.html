@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#191919">
+    <title>Sesión de estudio</title>
+    <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
+        integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
+    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/study.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"
+        integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/mathjs@15.3.0/lib/browser/math.js"
+        integrity="sha384-qtAdBaDwtTIu+MqA2/KmdKO8QZsTcH/aH3PMA6yXY+87YNAFQ6OlnRj7VgrvS+QN" crossorigin="anonymous"></script>
+    <script type="module" src="./assets/js/study.js"></script>
+</head>
+<body class="study-page">
+    <main class="study">
+        <h1 class="sr-only">Sesión de estudio</h1>
+
+        <header class="study-head">
+            <a class="exit" href="./index.html">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                Salir
+            </a>
+            <p class="flash" id="flash" aria-hidden="true"></p>
+            <p class="session-count" id="count" aria-hidden="true" hidden></p>
+            <div class="session-progress" id="progress" role="progressbar" aria-label="Progreso de la sesión" aria-valuemin="0" hidden>
+                <span></span>
+            </div>
+        </header>
+
+        <p class="banner" id="banner" role="alert" hidden></p>
+
+        <section class="card" id="card" aria-label="Tarjeta" hidden>
+            <p class="deck" id="deck"></p>
+            <div class="question" id="question" tabindex="-1"></div>
+            <div class="reverse" id="reverse" tabindex="-1" hidden></div>
+        </section>
+
+        <div class="dock" id="dock" hidden>
+            <form id="input-form" autocomplete="off" hidden>
+                <div class="live-preview" id="preview" aria-hidden="true"></div>
+                <input id="answer" class="answer-input" type="text" inputmode="none" maxlength="24" autocomplete="off"
+                    autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Tu respuesta"
+                    aria-describedby="question hint">
+                <p class="hint" id="hint"></p>
+                <div class="keypad" id="keypad" role="group" aria-label="Teclado matemático">
+                    <button type="button" data-key="7">7</button>
+                    <button type="button" data-key="8">8</button>
+                    <button type="button" data-key="9">9</button>
+                    <button type="button" class="key-soft" data-action="delete" aria-label="Borrar">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5h11v14H9l-6-7zM11.5 9.5l5 5M16.5 9.5l-5 5"/></svg>
+                    </button>
+                    <button type="button" class="key-soft key-word" data-action="clear">Limpiar</button>
+
+                    <button type="button" data-key="4">4</button>
+                    <button type="button" data-key="5">5</button>
+                    <button type="button" data-key="6">6</button>
+                    <button type="button" class="key-soft" data-key="/" aria-label="Barra de fracción">/</button>
+                    <button type="button" class="key-soft" data-key="-" aria-label="Signo menos">−</button>
+
+                    <button type="button" data-key="1">1</button>
+                    <button type="button" data-key="2">2</button>
+                    <button type="button" data-key="3">3</button>
+                    <button type="button" class="key-soft" data-key="(" aria-label="Abrir paréntesis">(</button>
+                    <button type="button" class="key-soft" data-key=")" aria-label="Cerrar paréntesis">)</button>
+
+                    <button type="button" data-key="0">0</button>
+                    <button type="button" class="key-soft" data-key="." aria-label="Punto decimal">.</button>
+                    <button type="button" class="key-soft" data-key="√" aria-label="Raíz cuadrada">√</button>
+                    <button type="submit" class="primary key-check">Comprobar</button>
+                </div>
+            </form>
+
+            <form id="choice-form" hidden>
+                <fieldset>
+                    <legend class="sr-only">Elige una respuesta</legend>
+                    <div class="options" id="options"></div>
+                </fieldset>
+                <button type="submit" class="primary" id="choice-check">Comprobar</button>
+            </form>
+
+            <div id="self-box" hidden>
+                <button type="button" class="primary" id="reveal" aria-describedby="question">Mostrar respuesta</button>
+                <div id="ratings" hidden>
+                    <p class="note">Repaso: «Bien» suma +2 puntos.</p>
+                    <div class="pair">
+                        <button type="button" class="rate" data-rate="again">Otra vez</button>
+                        <button type="button" class="rate rate-good" data-rate="good">Bien</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="feedback" id="feedback" hidden>
+                <p class="verdict" id="verdict"></p>
+                <div class="solution" id="solution" hidden></div>
+                <p class="note" id="feedback-note"></p>
+                <button type="button" class="primary" id="next">Siguiente</button>
+            </div>
+        </div>
+
+        <section class="closing summary" id="summary" aria-labelledby="summary-title" hidden>
+            <h2 id="summary-title" tabindex="-1">¡Sesión completada!</h2>
+            <dl class="tally">
+                <div><dt>Aciertos al primer intento</dt><dd id="sum-first"></dd></div>
+                <div><dt>Errores corregidos</dt><dd id="sum-corrected"></dd></div>
+                <div class="tally-points"><dt>Puntos ganados</dt><dd id="sum-points"></dd></div>
+            </dl>
+            <div class="reward reward-star" id="reward-star">
+                <img src="./assets/icons/star.webp" alt="" width="512" height="512">
+                <p id="star-text"></p>
+            </div>
+            <div class="reward reward-perfect" id="reward-perfect" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="11"/>
+                    <path d="M7 12.5l3.5 3.5L17 9"/>
+                </svg>
+                <p><strong>¡Perfect!</strong> Sin ningún error.</p>
+            </div>
+            <a class="primary" href="./index.html">Volver al inicio</a>
+        </section>
+
+        <section class="closing" id="empty" aria-labelledby="empty-title" hidden>
+            <h2 id="empty-title" tabindex="-1"></h2>
+            <p id="empty-text"></p>
+            <a class="primary" href="./index.html">Volver al inicio</a>
+        </section>
+
+        <p class="sr-only" id="announcer" role="status"></p>
+    </main>
+</body>
+</html>

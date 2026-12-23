@@ -1,0 +1,658 @@
+/*
+ * Vista de estudio: una columna sin cajas. La pregunta respira arriba y abajo queda la
+ * zona de respuesta, al alcance del pulgar. Los colores base vienen de styles.css.
+ */
+
+.study-page {
+    --danger: #ff8a8a;
+    --field-line: #6f6f6f;
+    --key: var(--color-surface);
+    --key-soft: #2e2e2e;
+    --key-height: 3rem;
+}
+
+.study-page [hidden] {
+    display: none !important;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.study-page ::selection {
+    background: rgb(124 139 255 / 0.4);
+}
+
+.study-page :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.study {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: 100%;
+    max-width: 28rem;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding:
+        max(var(--space-2), env(safe-area-inset-top))
+        max(var(--space-4), env(safe-area-inset-right))
+        max(var(--space-4), env(safe-area-inset-bottom))
+        max(var(--space-4), env(safe-area-inset-left));
+}
+
+/* ---------- Encabezado ---------- */
+
+.study-head {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    column-gap: var(--space-3);
+}
+
+.exit {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.75rem;
+    color: var(--color-text-muted);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.exit:hover {
+    color: var(--color-text);
+}
+
+.exit svg,
+.keypad svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.flash {
+    grid-column: 2;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+.session-count {
+    grid-column: 3;
+    color: var(--color-text);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.session-progress {
+    grid-column: 1 / -1;
+    height: 0.375rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--color-border);
+}
+
+.session-progress span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--color-points);
+    transform: scaleX(var(--done, 0));
+    transform-origin: left;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.banner {
+    color: var(--danger);
+    font-size: 0.9375rem;
+    text-align: center;
+}
+
+/* ---------- Tarjeta ---------- */
+
+.card {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-3);
+    min-height: 7rem;
+    text-align: center;
+}
+
+.deck {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.question,
+.reverse {
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
+}
+
+/* recibe el foco al cambiar de tarjeta, pero no es un control */
+.study-page .question:focus,
+.study-page .reverse:focus {
+    outline: none;
+}
+
+.text {
+    white-space: pre-line;
+}
+
+.math {
+    display: inline-block;
+    max-width: 100%;
+    padding-block: var(--space-1);
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: middle;
+}
+
+.question .math {
+    font-size: 1.3em;
+}
+
+.reverse {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+}
+
+/* ---------- Zona de respuesta ---------- */
+
+.primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 3.25rem;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--color-primary);
+    box-shadow: 0 4px 0 var(--color-primary-shadow);
+    color: #fff;
+    font: inherit;
+    font-size: 1.0625rem;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.primary:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--color-primary-shadow);
+}
+
+@media (hover: hover) {
+    .primary:hover:not(:disabled) {
+        background: #3f49c9;
+    }
+}
+
+.primary:disabled {
+    background: var(--key-soft);
+    box-shadow: none;
+    color: #9a9a9a;
+    cursor: default;
+    transform: none;
+}
+
+.live-preview {
+    display: flex;
+    align-items: center;
+    justify-content: safe center;
+    min-height: 3.75rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    font-size: 1.375rem;
+}
+
+.live-preview:empty::before {
+    content: 'Aquí verás tu respuesta';
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.answer-input {
+    width: 100%;
+    height: 3rem;
+    padding: 0 var(--space-4);
+    border: 2px solid var(--field-line);
+    border-radius: 0.75rem;
+    background: var(--color-bg);
+    color: var(--color-text);
+    caret-color: var(--color-points);
+    font: inherit;
+    font-size: 1.25rem;
+    text-align: center;
+}
+
+.answer-input:focus {
+    border-color: var(--color-points);
+}
+
+.study-page .answer-input:focus-visible {
+    outline: none;
+}
+
+.answer-input.is-almost {
+    border-color: var(--color-star);
+}
+
+.answer-input.is-correct {
+    border-color: var(--color-perfect);
+}
+
+.answer-input.is-wrong {
+    border-color: var(--danger);
+}
+
+.hint {
+    min-height: 1.75rem;
+    padding-block: var(--space-1);
+    color: var(--color-star);
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.keypad {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.375rem;
+    padding-bottom: 4px;
+}
+
+.keypad button:not(.primary) {
+    display: grid;
+    place-items: center;
+    height: var(--key-height);
+    border: 0;
+    border-radius: 0.625rem;
+    background: var(--key);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 1.25rem;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.keypad button.key-soft {
+    background: var(--key-soft);
+}
+
+.keypad button.key-word {
+    font-size: 0.8125rem;
+}
+
+.keypad button:not(.primary):active {
+    background: #454545;
+}
+
+@media (hover: hover) {
+    .keypad button:not(.primary):hover {
+        background: #3a3a3a;
+    }
+}
+
+.keypad .key-check {
+    grid-column: span 2;
+    min-height: var(--key-height);
+    border-radius: 0.625rem;
+    font-size: 1rem;
+}
+
+/* ---------- Opción múltiple ---------- */
+
+fieldset {
+    min-width: 0;
+    border: 0;
+}
+
+.options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+}
+
+.options.is-list {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 4.25rem;
+    padding: var(--space-2) var(--space-5);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    font-size: 1.125rem;
+    text-align: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.option input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.option-content {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.option:has(input:checked) {
+    border-color: var(--color-points);
+    background: #2b2d45;
+}
+
+.option:has(input:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.option:has(input:disabled) {
+    cursor: default;
+}
+
+/* la marca de la esquina distingue acierto y error sin depender del color */
+.option.is-correct,
+.option.is-correct:has(input:checked) {
+    border-color: var(--color-perfect);
+    background: #1d3029;
+}
+
+.option.is-wrong,
+.option.is-wrong:has(input:checked) {
+    border-color: var(--danger);
+    background: #352424;
+}
+
+.option-mark {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.option.is-correct .option-mark {
+    stroke: var(--color-perfect);
+}
+
+.option.is-wrong .option-mark {
+    stroke: var(--danger);
+}
+
+/* ---------- Autoevaluación y resultado ---------- */
+
+.note {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+.pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+}
+
+.rate {
+    min-height: 3.25rem;
+    border: 2px solid var(--field-line);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 1.0625rem;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.rate-good {
+    border-color: var(--color-points);
+}
+
+.rate:active {
+    background: var(--key-soft);
+}
+
+.feedback {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+    text-align: center;
+    animation: rise 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.feedback .primary {
+    margin-top: var(--space-2);
+}
+
+.verdict {
+    font-size: 1.25rem;
+    font-weight: 800;
+}
+
+.verdict.is-correct {
+    color: var(--color-perfect);
+}
+
+.verdict.is-wrong {
+    color: var(--danger);
+}
+
+.solution {
+    max-height: 30vh;
+    overflow-y: auto;
+    font-size: 1.125rem;
+    overflow-wrap: anywhere;
+}
+
+.solution-value {
+    font-size: 1.25em;
+}
+
+.solution-steps {
+    margin-top: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+}
+
+@keyframes rise {
+    from {
+        transform: translateY(0.5rem);
+    }
+}
+
+/* ---------- Resumen y sin pendientes ---------- */
+
+.closing {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-5);
+    text-align: center;
+}
+
+.closing h2 {
+    color: var(--color-text);
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+    text-wrap: balance;
+}
+
+.study-page .closing h2:focus {
+    outline: none;
+}
+
+.closing > p {
+    color: var(--color-text-muted);
+}
+
+.tally > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+    text-align: left;
+}
+
+.tally dt {
+    color: var(--color-text-muted);
+}
+
+.tally dd {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.tally .tally-points dd {
+    color: var(--color-points);
+    font-size: 2.5rem;
+}
+
+.reward {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    text-align: left;
+}
+
+.reward img,
+.reward svg {
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+}
+
+.reward-star {
+    color: var(--color-star);
+    font-weight: 700;
+}
+
+.reward-star.is-earned img {
+    animation: pop 0.6s cubic-bezier(0.22, 1.4, 0.36, 1) 0.15s backwards;
+}
+
+.reward-perfect {
+    color: var(--color-perfect);
+}
+
+.reward-perfect circle {
+    fill: currentColor;
+}
+
+.reward-perfect path {
+    fill: none;
+    stroke: var(--color-bg);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+@keyframes pop {
+    from {
+        transform: scale(0.3) rotate(-70deg);
+    }
+}
+
+/* ---------- Pantallas ---------- */
+
+/* móviles bajos: teclas algo menores para no tener que desplazarse */
+@media (max-height: 43rem) {
+    .study-page {
+        --key-height: 2.75rem;
+    }
+
+    .study {
+        gap: var(--space-2);
+    }
+
+    .live-preview {
+        min-height: 3rem;
+        font-size: 1.125rem;
+    }
+
+    .option {
+        min-height: 3.5rem;
+    }
+}
+
+/* escritorio: la columna se mantiene compacta y centrada */
+@media (min-width: 40rem) and (min-height: 46rem) {
+    .study {
+        min-height: 44rem;
+        margin-block: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .session-progress span {
+        transition: none;
+    }
+
+    .feedback,
+    .reward-star.is-earned img {
+        animation: none;
+    }
+
+    .primary:active {
+        transform: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .session-progress span {
+        background: Highlight;
+    }
+
+    .option:has(input:checked) {
+        border-color: Highlight;
+    }
+}
