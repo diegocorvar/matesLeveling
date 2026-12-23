@@ -21,8 +21,8 @@ const log = join(dir, 'postgres.log');
 const pgCtl = (...args) => execFileSync(join(bin, 'pg_ctl'), ['-D', data, '-w', ...args], { stdio: 'ignore' });
 
 const SUITES = [
-    ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'],
-    ['parity.mjs', '1'], ['parity.mjs', '2'], ['parity.mjs', '3'],
+    ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'], ['points.mjs'],
+    ['parity.mjs', '1', 'base'], ['parity.mjs', '2', 'base'], ['parity.mjs', '3', 'app'],
 ];
 
 const run = ([file, ...args]) => new Promise((resolve) => {

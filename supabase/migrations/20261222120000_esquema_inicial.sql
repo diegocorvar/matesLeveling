@@ -36,6 +36,8 @@ create type public.srs_status       as enum ('learning', 'review', 'relearning')
 -- Cómo se respondió de verdad («auto» ya está resuelto).
 create type public.used_answer_mode as enum ('input', 'multiple_choice', 'self_grade');
 create type public.answer_outcome   as enum ('correct', 'almost', 'incorrect');
+-- Lo que da puntos en la app.
+create type public.achievement      as enum ('first_try', 'after_almost', 'corrected', 'self_graded');
 create type public.star_milestone   as enum ('habit', 'constancy');
 create type public.reward_kind      as enum ('points', 'stars', 'perfects');
 create type public.manual_origin    as enum ('class', 'adjustment');
@@ -350,6 +352,13 @@ create table public.card_progress (
 );
 create index card_progress_card_id_idx on public.card_progress (card_id);
 
+-- Cuánto vale cada logro en la app. Cambiar un valor afecta a las respuestas siguientes, no a
+-- los puntos ya ganados. Los valores iniciales están en seed.sql.
+create table public.point_rules (
+    achievement public.achievement primary key,
+    points      smallint not null check (points between 0 and 100)
+);
+
 -- completed_at null = la dejó pendiente. Una sesión no pasa de un día a otro.
 create table public.study_sessions (
     id           uuid primary key default gen_random_uuid(),
@@ -377,7 +386,7 @@ create table public.study_answers (
     -- Los números que salieron («a=3|b=5»). Con response, permite revisar la respuesta.
     instance_signature text not null check (char_length(instance_signature) <= 1000),
     response           text check (char_length(response) <= 200),
-    -- Puntos concedidos en ese momento; no cambian si mañana cambia la tabla de puntos.
+    -- Puntos concedidos en ese momento; no cambian si mañana cambia point_rules.
     points_awarded     smallint not null default 0 check (points_awarded between 0 and 100),
     check (outcome = 'correct' or points_awarded = 0),
     -- «Casi» solo existe escribiendo la respuesta.
@@ -890,7 +899,7 @@ begin
         return;
     end if;
 
-    -- Que nadie cobre 10 puntos por una tarjeta de autoevaluación, que vale 2.
+    -- Que nadie cobre como evaluable una tarjeta de autoevaluación, que vale menos.
     if (p_answer_mode <> 'self_grade'
             and (v_card.answer_mode = 'self_grade'
                  or (v_card.answer_mode = 'auto' and v_card.card_type = 'static')))
@@ -910,10 +919,14 @@ begin
     from public.study_answers a where a.session_id = v_session and a.card_id = p_card_id;
 
     if p_outcome = 'correct' then
-        points := case when p_answer_mode = 'self_grade' then 2
-                       when v_failed then 4
-                       when v_almost then 8
-                       else 10 end;
+        select r.points into points from public.point_rules r
+        where r.achievement = case when p_answer_mode = 'self_grade' then 'self_graded'::public.achievement
+                                   when v_failed then 'corrected'
+                                   when v_almost then 'after_almost'
+                                   else 'first_try' end;
+        if not found then
+            raise exception 'Falta configurar los puntos: ejecuta seed.sql.' using errcode = 'no_data_found';
+        end if;
     end if;
     insert into public.study_answers
         (id, session_id, card_id, answered_at, answer_mode, outcome, instance_signature, response, points_awarded)
@@ -1280,6 +1293,7 @@ alter table public.card_tags           enable row level security;
 alter table public.deck_assignments    enable row level security;
 alter table public.card_assignments    enable row level security;
 alter table public.card_progress       enable row level security;
+alter table public.point_rules         enable row level security;
 alter table public.study_sessions      enable row level security;
 alter table public.study_answers       enable row level security;
 alter table public.study_days          enable row level security;
@@ -1326,6 +1340,10 @@ create policy admin_all on public.class_packs for all to authenticated
 create policy admin_all on public.class_stamps for all to authenticated
     using ((select private.is_admin())) with check ((select private.is_admin()));
 
+-- Puntajes: cambiar valores, no inventar logros que el código no conoce.
+create policy admin_update on public.point_rules for update to authenticated
+    using ((select private.is_admin())) with check ((select private.is_admin()));
+
 -- Alumnos: leer y editar. Alta, usuario y baja tocan Auth: van por el servidor.
 create policy admin_read on public.students for select to authenticated
     using ((select private.is_admin()));
@@ -1362,7 +1380,8 @@ create policy admin_delete on public.prize_redemptions for delete to authenticat
 create policy student_read_self on public.students for select to authenticated
     using (id = (select private.my_student_id()));
 
--- El catálogo de rangos no tiene datos de nadie.
+-- Rangos y puntajes no tienen datos de nadie.
+create policy anyone_reads on public.point_rules for select to authenticated using (true);
 create policy anyone_reads on public.rank_themes for select to authenticated using (true);
 create policy anyone_reads on public.ranks for select to authenticated using (true);
 create policy anyone_reads on public.rank_names for select to authenticated using (true);
@@ -1433,6 +1452,7 @@ grant insert, update, delete on
 to authenticated;
 -- Por columnas: ni usuario ni baja se cambian desde el navegador.
 grant update (display_name, gender, avatar_path) on public.students to authenticated;
+grant update (points) on public.point_rules to authenticated;
 -- De una estrella solo se puede tocar la entrega, no de quién es ni cuándo se ganó.
 grant update (delivered_at) on public.weekly_star_awards to authenticated;
 grant delete on public.prize_redemptions to authenticated;

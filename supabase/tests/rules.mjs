@@ -290,7 +290,7 @@ const una = u();
 let r = await all(rec, () => [s, una, lote[0], 'correct', 'input', 'n', at(7)]);
 check(
     'mismo id ×12: una fila',
-    r.every((x) => x.points === 10) &&
+    r.every((x) => x.points === 3) &&
         Number((await q('select count(*) n from study_answers where id=$1', [una]))[0].n) === 1,
     JSON.stringify(r.find((x) => x.error)),
 );

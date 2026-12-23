@@ -1,12 +1,17 @@
 -- =============================================================================
--- Catálogo de los 8 rangos del Grimorio Arcano.
+-- Datos iniciales: puntajes de la app y los 8 rangos del Grimorio Arcano.
 --
 -- Umbrales de RANKS (assets/js/gamification.js) y colores de THEMES
 -- (assets/js/ranks-theme.js). Sin usuarios ni contraseñas.
 --
--- Solo llena un catálogo vacío: si ya hay rangos, no toca nada, para no deshacer los
--- cambios que el profesor haya hecho.
+-- Solo llena lo que esté vacío, para no deshacer los cambios que el profesor haya hecho.
 -- =============================================================================
+
+-- Escala equilibrada con la clase, donde cada buena a la primera vale 1 punto. El JavaScript
+-- de la app usa todavía 10 / 8 / 4 / 2: cambiará al conectarla. Ver «Puntajes» en DESIGN.md.
+insert into public.point_rules (achievement, points)
+values ('first_try', 3), ('after_almost', 2), ('corrected', 1), ('self_graded', 1)
+on conflict (achievement) do nothing;
 
 with source (theme_key, min_points, male_name, female_name, base, light, deep, metal, shade, accent) as (
     values

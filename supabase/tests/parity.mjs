@@ -1,3 +1,11 @@
+/*
+ * Prueba cruzada: los mismos alumnos simulados pasan por el JavaScript actual de la app y por
+ * el SQL, y cada respuesta debe dar lo mismo.
+ *
+ * La app usa todavía los puntajes 10 / 8 / 4 / 2 y la base ya tiene 3 / 2 / 1 / 1. Se igualan
+ * solo aquí, por los dos lados: «app» pone la escala de la app en la base, y «base» la de la
+ * base en la app. Al conectar Supabase se quita esto.
+ */
 import { randomUUID } from 'node:crypto';
 import * as mathjs from 'mathjs';
 globalThis.math = mathjs;
@@ -8,6 +16,13 @@ const { newProfile, createTemplate } = await import(R + 'storage.js');
 const { clone, check, report } = await import('./db.mjs');
 const c = await clone('par' + process.argv[2]);
 const q = (s, p) => c.query(s, p).then((r) => r.rows);
+const ACHIEVEMENTS = { first_try: 'firstTry', after_almost: 'afterAlmost', corrected: 'corrected', self_graded: 'self' };
+const scale = process.argv[3] ?? 'base';
+for (const { achievement, points } of await q('select * from point_rules')) {
+    const key = ACHIEVEMENTS[achievement];
+    if (scale === 'base') G.POINTS[key] = points;
+    else await q('update point_rules set points = $1 where achievement = $2', [G.POINTS[key], achievement]);
+}
 const rnd = (n) => Math.floor(Math.random() * n);
 const ALUMNOS = 25,
     DIAS = 28;
@@ -155,7 +170,7 @@ for (let s = 0; s < ALUMNOS; s++) {
     );
     estrellas += profile.stars;
 }
-report('Misma lógica que la app');
+report(`Misma lógica que la app, puntos ${Object.values(G.POINTS).join('/')}`);
 console.log({ respuestas, sesiones, estrellas, perfects, sesionesDeNoche: tarde });
 console.log(
     'máx estrellas/semana',

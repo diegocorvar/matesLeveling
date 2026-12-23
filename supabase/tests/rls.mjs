@@ -57,12 +57,12 @@ const ans = (F, id, cd, o = 'correct', m = 'input') =>
 check('tarjeta no asignada no cuenta', (await ans(A, u(), secreta)).accepted === false);
 const a1 = u();
 const r1 = await ans(A, a1, visible);
-check('acierto 10', r1.points === 10 && r1.accepted, JSON.stringify(r1));
-check('reenvío no duplica', (await ans(A, a1, visible)).points === 10 && (await n(A, 'study_answers')) === 1);
+check('acierto a la primera: 3', r1.points === 3 && r1.accepted, JSON.stringify(r1));
+check('reenvío no duplica', (await ans(A, a1, visible)).points === 3 && (await n(A, 'study_answers')) === 1);
 check('repetir con otro id no puntúa', (await ans(A, u(), visible)).accepted === false);
 await denied('beto no reutiliza el id de ana', ans(B, a1, secreta), '22023');
 const fin = (await A((x) => x('select * from complete_session()')))[0];
-check('cierre perfect', fin.completed && fin.perfect && fin.points === 10, JSON.stringify(fin));
+check('cierre perfect', fin.completed && fin.perfect && fin.points === 3, JSON.stringify(fin));
 await P((x) => x("select grant_reward($1,$2,'stars',3,'class','nota privada')", [u(), ana]));
 // aislamiento entre alumnos
 for (const t of [
