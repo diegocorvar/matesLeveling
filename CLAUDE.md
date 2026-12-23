@@ -3,33 +3,45 @@
 ## Propósito
 
 Estudio entre semana, tipo Anki pero dinámico, para un taller de matemáticas. Alumnos de
-12 a 14 años, **mobile-first**. El profesor crea plantillas en `admin.html`; el alumno ve
-su inicio en `index.html` y repasa en `study.html`.
+12 a 14 años, **mobile-first**. El profesor crea plantillas en `admin.html`; el alumno entra en
+`login.html`, ve su inicio en `index.html`, repasa en `study.html` y mira sus estrellas y
+paquetes de clases en `cards.html`.
 
 ## Stack
 
 - HTML, CSS y JS puro (módulos ES), **sin build ni dependencias instaladas**. Se sirve con
   Live Server (puerto 5501, ver `.vscode/settings.json`, no versionado).
-- KaTeX 0.19.1 y math.js 15.3.0 por CDN (jsDelivr, con `integrity`).
+- KaTeX 0.19.1, math.js 15.3.0 y supabase-js 2.121.0 por CDN (jsDelivr, versión fija e
+  `integrity`: al subir de versión, recalcularlo en todas las páginas).
 - **Prohibido `eval()` y `new Function()`**: las expresiones pasan por el parser propio de
   `math-engine.js`.
-- Objetivo futuro: **Vercel + Supabase** (el proyecto ya existe; la app todavía no lo usa).
-  Todo acceso a datos pasa por `storage.js`; la interfaz no toca `localStorage` directamente.
-  Mantenerlo así.
+- **Supabase** para el alumno (Tanda 1, hecha). `admin.html` sigue en `localStorage` con
+  `storage.js` hasta la Tanda 2: **lo que se crea ahí todavía no llega a los alumnos**.
+- Todo acceso a datos pasa por `student-api.js` (alumno) o `storage.js` (panel y preferencias de
+  audio); la interfaz no toca Supabase ni `localStorage` directamente. Mantenerlo así.
+- Se publica en Vercel como sitio estático: preset *Other*, sin comando de build.
 
 ## Mapa del proyecto
 
 | Archivo | Responsabilidad |
 |---|---|
+| `login.html` + `assets/js/login.js` + `assets/css/login.css` | Entrada del alumno con usuario y contraseña |
 | `index.html` + `assets/js/home.js` | Inicio del alumno: pendientes, rango, semana y totales |
+| `cards.html` + `assets/js/cards.js` + `assets/css/cards.css` | «Mis tarjetas»: estrellas, canjes y paquetes de 8 clases |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
 | `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Creador de tarjetas: Mazos, Agregar, Explorar |
 | `assets/js/editor.js` | Editor de una tarjeta (se monta en Agregar y en Explorar) |
-| `assets/js/storage.js` | Persistencia, esquema de plantilla y de perfil, ejemplos |
+| `assets/js/supabase-config.js` | URL y llave **pública** del proyecto. Nunca una secreta |
+| `assets/js/supabase-client.js` | Cliente, límite de espera y errores en español (`ApiError.kind`) |
+| `assets/js/auth.js` | Usuario → correo interno, entrar, salir y `requireStudentSession()` |
+| `assets/js/student-api.js` | Todas las lecturas, RPC y fotos del alumno |
+| `assets/js/outbox.js` | Cola de respuestas por enviar: en orden y con el mismo UUID al reintentar |
+| `assets/js/load-state.js` | Carga, error y «Reintentar» del inicio y de «Mis tarjetas» |
+| `assets/js/storage.js` | `localStorage`: plantillas del panel, ejemplos y preferencias de audio |
 | `assets/js/math-engine.js` | Parser, fracciones exactas, render a TeX, instancias, valor de la respuesta |
 | `assets/js/answer-checker.js` | Validar respuestas, elegir el modo, generar las 4 opciones |
-| `assets/js/srs.js` | Repetición espaciada, cola del día y reencolado |
-| `assets/js/gamification.js` | Rangos, puntos, semana y estrellas, Perfects, sesión abierta |
+| `assets/js/srs.js` | Reencolado, instancia nueva y día de México; modelo del repaso para `parity` |
+| `assets/js/gamification.js` | Semana para pintar y rangos de la vista previa; modelo de premios para `parity` |
 | `assets/js/ranks-theme.js` + `assets/css/ranks.css` | Aspecto de los rangos: paleta, emblema, marco, barra y subida |
 | `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio |
 | `assets/js/profile.js` | Diálogo de nombre y foto del inicio |
@@ -37,7 +49,7 @@ su inicio en `index.html` y repasa en `study.html`.
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Mazos y sub-mazos `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
-| `supabase/` | Base de datos, **sin conectar a la app**: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro; la función necesita Deno) |
+| `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js` y `decks.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
@@ -57,7 +69,25 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
 - En el estudio las fórmulas usan `\displaystyle` (fracciones a tamaño completo).
   KaTeX 0.19 nombra sus bloques `.katex-base`, no `.base`.
 
-## Datos (`localStorage`)
+## Alumno conectado a Supabase
+
+- **El servidor manda**: puntos, repaso, premios, tope diario y tipo de sesión. El navegador solo
+  decide si la respuesta es correcta. Las reglas de abajo están en SQL; `gamification.js` y
+  `srs.js` las repiten para que `supabase/tests/parity.mjs` compare.
+- Sin sesión, las páginas del alumno van a `login.html`; con una cuenta dada de baja o que no es
+  de alumno, también, con `?motivo=`. La sesión se guarda en `localStorage` `matesLeveling.auth`.
+- **Respuestas**: el veredicto se ve al momento y «Siguiente» espera a que `submit_answer()`
+  confirme. Sin internet se reintenta una vez sola y luego con «Reintentar», siempre con el mismo
+  UUID. `accepted: false` = ya no estaba pendiente: se vuelve a pedir la cola.
+- **Sesiones**: `daily` siempre primero. `study.html?mode=extended` («Seguir estudiando») solo
+  cuenta sin `daily` pendientes; no da Perfect y no se menciona, tampoco en las voces.
+- Al abrir `study.html` sin `daily` pendientes se llama a `complete_session()`: cierra una sesión
+  que quedó respondida pero sin cerrar. El inicio lo ofrece como «VER MI RESULTADO».
+- **Tarjeta rota** (sin instancia posible): se avisa con su mazo y su texto, y la sesión no se
+  puede cerrar hasta que el profesor la corrija o archive.
+- Los días son de `America/Mexico_City` (`mexicoDay()`), no del dispositivo.
+
+## Datos en `localStorage` (panel y audio)
 
 **`matesLeveling.admin`**: `{ version, decks: [], templates: [] }`. Cada plantilla:
 `id, type ('dynamic'|'static'), deck, front, backMode ('auto'|'manual'), back,
@@ -67,7 +97,7 @@ requireSimplified (true), distractors (texto separado por comas), tags, createdA
 srs { status ('new'|'learning'|'review'|'relearning'), intervalDays, easeFactor,
 repetitions, lapses, dueAt (ISO), lastInstanceSignature }`.
 
-**`matesLeveling.student`**: `{ version, name, avatarDataUrl, points, stars, perfects, lastSessionDate,
+**`matesLeveling.student`** (perfil anterior a Supabase; ninguna página lo usa ya): `{ version, name, avatarDataUrl, points, stars, perfects, lastSessionDate,
 week: {id (lunes), days: {fecha: {solved, active, perfect}}, stars} | null, rankSeen,
 sessions: [últimas 60 {date, graded, evaluable, firstTry, corrected, points, stars,
 flawless, perfect, rankUp}], openSession: {date, cards: {id: 'almost'|'failed'}, hadFail,
@@ -80,21 +110,19 @@ arma con su historial.
 **`matesLeveling.audio`**: `{ muted, last: {contexto: última voz} }`.
 
 `load()` completa los campos que falten en plantillas antiguas. Datos dañados se respaldan
-en `<clave>.respaldo`. No hay login.
+en `<clave>.respaldo`.
 
 **`sessionStorage` `matesLeveling.voz`**: voz que el estudio deja para que la diga el inicio.
 
 ### Perfil (nombre y foto)
 
 - El avatar de `index.html` es un botón (lápiz en la esquina) que abre un `<dialog>` nativo:
-  vista previa con el marco del rango, `Nombre`, subir/cambiar/quitar foto, Cancelar y
-  Guardar. Nada se escribe hasta pulsar Guardar.
-- La foto se recorta centrada a **256×256** y se guarda como data URL **WebP** (JPEG si el
-  navegador no codifica WebP), calidad 0.82. Pesa unos pocos KB.
-- Todo se guarda con `saveIdentity()` de `storage.js` (nombre de 24 caracteres como mucho).
-  Con Supabase, `avatarDataUrl` pasará a ser la URL de Storage: cambiar `saveIdentity` e
-  `isAvatar`, que hoy solo admite data URL.
-- Nombre vacío → saludo «¡Hola!». `avatarDataUrl: null` → icono por defecto.
+  vista previa con el marco del rango, `Nombre` (de 1 a 24 caracteres), subir/cambiar/quitar
+  foto, Cancelar, Guardar y Cerrar sesión. Nada se escribe hasta pulsar Guardar.
+- La foto se recorta centrada a **256×256**, en **WebP** (JPEG si el navegador no lo codifica) y
+  siempre por debajo de los 200 KB del bucket privado `avatars`.
+- `saveProfile()` sube el archivo nuevo (`<id>/<uuid>.webp`), llama a `update_my_profile()` y borra
+  el anterior, en ese orden. Se muestra con URL firmada de 5 minutos; sin foto, el icono.
 
 ## Reglas implementadas
 
@@ -126,9 +154,10 @@ en `<clave>.respaldo`. No hay login.
 operación (sumar numeradores y denominadores, operación contraria) y cercanos (signo,
 inversión, ±1, ±2). Con respuesta de texto hacen falta 3 distractores del autor.
 
-### SRS (por plantilla)
+### SRS (por alumno y tarjeta)
 
-- Cola: falladas, luego vencidas y luego nuevas. Sin límite de nuevas.
+- Cola: falladas, luego vencidas y luego nuevas, hasta el tope diario (10 si no se indica otro). El
+  resto queda para la sesión extendida.
 - `Bien`: intervalo 1 día, 3 días y después `intervalo × easeFactor` (máx. 365); vence a
   medianoche local.
 - `Otra vez`: vence ya. Si venía de `review`: `lapses + 1` y `easeFactor − 0.2` (mín. 1.3).
@@ -141,17 +170,20 @@ inversión, ±1, ±2). Con respuesta de texto hacen falta 3 distractores del aut
 
 | Situación | Puntos |
 |---|---|
-| Acierto al primer intento | +10 |
-| Acierto tras `almost` | +8 |
-| Acierto de una fallada en la sesión | +4 |
-| Autoevaluación `Bien` (también tras `Otra vez`) | +2 |
+| Acierto al primer intento | +3 |
+| Acierto tras `almost` | +2 |
+| Acierto de una fallada en la sesión | +1 |
+| Autoevaluación `Bien` (también tras `Otra vez`) | +1 |
 | Fallo | 0 (sin penalización) |
 
-- **Perfect**: +1 al vaciar la cola sin ningún fallo, con al menos una tarjeta evaluable
+Los valores están en la tabla `point_rules` y el profesor los puede cambiar.
+
+- **Perfect**: +1 al terminar la sesión diaria sin ningún fallo, con al menos una tarjeta evaluable
   (teclado u opción múltiple; nunca solo autoevaluación) y **máximo uno por día**.
-- Anti-farmeo: solo puntúan tarjetas vencidas; se relee el almacenamiento al calificar
-  (dos pestañas no puntúan doble); los fallos del día persisten en `openSession`, así que
-  salir y volver no recupera el Perfect ni los +10.
+- El inicio separa los Perfects de la app de los que da el profesor en clase; al atajo semanal
+  solo llegan los de la app.
+- Anti-farmeo: solo puntúan tarjetas pendientes, una vez cada una; los fallos del día están en el
+  servidor, así que salir y volver no recupera el Perfect ni los +3.
 
 ### Estrellas semanales (`WEEK` en `gamification.js`)
 
@@ -167,7 +199,11 @@ app, y solo cuentan los días de **lunes a viernes**.
   puede dejar menos de 5 días posibles.
 - El inicio muestra `Esta semana: X / 2` y los sellos `L M X J V`.
 
-### Rangos del Grimorio Arcano (`RANKS` y `THEMES`, mismo orden)
+### Rangos del Grimorio Arcano
+
+Nombre (con género; sin especificar, el masculino), umbral y colores vienen de la base. El
+**dibujo se elige por `theme_key`** (`THEME_KEYS` en `ranks-theme.js`), nunca por el número de
+rango; `data-rank` en el CSS es la posición del dibujo. Un tema desconocido usa el primero.
 
 | # | Puntos | Rango | Color | Emblema · barra y marco |
 |---|---|---|---|---|
@@ -187,10 +223,11 @@ y el avance se mide desde su borde (`--cover`), así que no queda hueco y un por
 se ve. `--rank-progress` va de **0 a 1**, no en porcentaje.
 
 **Vista previa**: `index.html?rank=0…7` (y `&progress=0…100`, 65 por defecto) muestra
-cualquier rango con el aviso «Vista previa de rango», sin escribir en `localStorage` (salvo
-que se guarde el perfil a propósito).
+cualquier rango con datos de ejemplo y el aviso «Vista previa de rango»; `&gender=female` usa los
+nombres femeninos. No pide sesión, no consulta Supabase y no guarda nada.
 
-**Subida de rango**: el resumen de la sesión la celebra una sola vez (`rankSeen`).
+**Subida de rango**: el resumen de la sesión la celebra una sola vez; `complete_session()` la
+indica y anota `celebrated_rank_id`.
 
 ## Voces (`assets/audio/`, `audio.js`)
 
@@ -201,7 +238,7 @@ que se guarde el perfil a propósito).
 | `card/almost/` + `simplify/` o `format/` | «Casi»: 70 % la del motivo, 30 % la general |
 | `card/incorrect/` | Fallo («Otra vez» usa solo `ups`) |
 | `session/retry/` | **No es un resultado**: segundo fallo seguido de una tarjeta, o salir a medias |
-| `session/perfect/` | Fin: sin fallos y con alguna evaluable |
+| `session/perfect/` | Fin de la diaria: sin fallos y con alguna evaluable |
 | `session/comeback/` | Fin: dos o más corregidos, o ninguno a la primera y todo corregido |
 | `session/good/` | Fin: mayoría bien al primer intento |
 | `session/ok/` | Fin: el resto |
@@ -233,17 +270,21 @@ en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no
 - Al tocar interfaz usar las skills `frontend-design`, `impeccable` (modo herramienta) y
   `design:accessibility-review`.
 - Verificar en **360 px, 390 px y 1280 px** y auditar con axe: **0 infracciones WCAG 2.2 AA**
-  en `index.html`, `study.html` y `admin.html`, sin errores propios en consola.
-- **No añadir enlaces visibles a `admin.html` desde `index.html`.**
+  en `login.html`, `index.html`, `study.html`, `cards.html` y `admin.html`, sin errores propios en
+  consola.
+- **No añadir enlaces visibles a `admin.html` desde las páginas del alumno.**
+- No dejar usuarios ni filas de prueba en el proyecto real de Supabase.
 
 ## Pendientes y notas
 
 - `supabase/`: leer `DESIGN.md` antes de tocar el esquema. La migración inicial ya está aplicada
   en el proyecto real: los cambios van en migraciones nuevas. Las reglas de repaso y premios
   están repetidas en SQL: si cambian `srs.js`, `gamification.js` o los rangos, cambiar ambos
-  lados. A propósito, la base ya tiene puntajes 3 / 2 / 1 / 1 y tope diario; la app los tomará al
-  conectarse.
+  lados (`parity` lo comprueba).
+- **Tanda 2**: conectar `admin.html` (tarjetas, asignaciones, alumnos, premios y paquetes) y quitar
+  de `storage.js` el perfil del alumno.
 - Algunos mensajes de `math-engine.js` dicen «Bloque» aunque la interfaz dice «Variables».
-- No hay `favicon.ico`; las tres páginas declaran `star.webp` como icono.
-- `admin.html` no tiene acceso protegido y comparte `localStorage` con el alumno.
-- Las pruebas del repositorio solo cubren la elección de voz (`tests/audio.test.mjs`).
+- No hay `favicon.ico`; todas las páginas declaran `star.webp` como icono.
+- `admin.html` no tiene acceso protegido: solo muestra lo guardado en ese navegador.
+- `node --test` cubre la elección de voz, la regla de usuario, los errores, los datos del alumno y
+  la cola de envíos. La interfaz contra Supabase no tiene pruebas en el repositorio.
