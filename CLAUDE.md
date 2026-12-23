@@ -13,8 +13,9 @@ su inicio en `index.html` y repasa en `study.html`.
 - KaTeX 0.19.1 y math.js 15.3.0 por CDN (jsDelivr, con `integrity`).
 - **Prohibido `eval()` y `new Function()`**: las expresiones pasan por el parser propio de
   `math-engine.js`.
-- Objetivo futuro: **Vercel + Supabase** (todavía no conectado). Todo acceso a datos pasa
-  por `storage.js`; la interfaz no toca `localStorage` directamente. Mantenerlo así.
+- Objetivo futuro: **Vercel + Supabase** (el proyecto ya existe; la app todavía no lo usa).
+  Todo acceso a datos pasa por `storage.js`; la interfaz no toca `localStorage` directamente.
+  Mantenerlo así.
 
 ## Mapa del proyecto
 
@@ -36,7 +37,7 @@ su inicio en `index.html` y repasa en `study.html`.
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Mazos y sub-mazos `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
-| `supabase/` | Base de datos, **sin conectar**: `DESIGN.md`, migración, semilla y `tests/` (`npm install && npm test` ahí dentro) |
+| `supabase/` | Base de datos, **sin conectar a la app**: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js` y `decks.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
@@ -237,9 +238,11 @@ en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no
 
 ## Pendientes y notas
 
-- `supabase/`: leer `DESIGN.md` antes de tocar el esquema. Las reglas de repaso y premios están
-  repetidas en SQL: si cambian `srs.js`, `gamification.js` o los rangos, cambiar ambos lados. A propósito, la base
-  ya tiene puntajes 3 / 2 / 1 / 1 y tope diario; la app los tomará al conectarse.
+- `supabase/`: leer `DESIGN.md` antes de tocar el esquema. La migración inicial ya está aplicada
+  en el proyecto real: los cambios van en migraciones nuevas. Las reglas de repaso y premios
+  están repetidas en SQL: si cambian `srs.js`, `gamification.js` o los rangos, cambiar ambos
+  lados. A propósito, la base ya tiene puntajes 3 / 2 / 1 / 1 y tope diario; la app los tomará al
+  conectarse.
 - Algunos mensajes de `math-engine.js` dicen «Bloque» aunque la interfaz dice «Variables».
 - No hay `favicon.ico`; las tres páginas declaran `star.webp` como icono.
 - `admin.html` no tiene acceso protegido y comparte `localStorage` con el alumno.

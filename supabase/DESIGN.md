@@ -3,10 +3,15 @@
 Esquema para Supabase (PostgreSQL 17) en tercera forma normal. **Todavía no está conectado a
 la app**: hoy todo sigue en `localStorage`.
 
+La migración inicial y la semilla **ya están aplicadas en el proyecto real**: un cambio de
+esquema va en una migración nueva, no editando la primera.
+
 | Archivo | Qué es |
 |---|---|
 | `migrations/20261222120000_esquema_inicial.sql` | Tablas, reglas, funciones, RLS, permisos y bucket |
 | `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano |
+| `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
+| `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
 | `tests/` | Pruebas en un PostgreSQL 17 temporal (`npm install && npm test` dentro de esa carpeta) |
 
 ## 1. Decisiones principales
@@ -484,12 +489,13 @@ diario y el vencimiento de los paquetes; nunca se usa
 ### Usuario y contraseña sin correo
 
 Supabase Auth pide un correo, así que se le da uno interno que nadie ve:
-`ana.lopez` → `ana.lopez@alumnos.mateslevelling.invalid`. La terminación `.invalid` está
+`ana.lopez` → `ana.lopez@alumnos.matesleveling.invalid`. La terminación `.invalid` está
 reservada y nunca puede recibir mensajes. El formulario pide «Usuario» y arma el correo.
 
 - **Normalización**, igual al dar de alta y al entrar: sin espacios alrededor, minúsculas, sin
   acentos y `ñ` → `n`. La base solo admite ese formato (3 a 20 letras o números, con `.`, `-` o
-  `_` en medio), por eso basta un `UNIQUE`: «Ana» y «ana» no pueden coexistir.
+  `_` en medio), por eso basta un `UNIQUE`: «Ana» y «ana» no pueden coexistir. La regla y el
+  dominio están en `functions/_shared/username.ts`.
 - El usuario de un alumno dado de baja sigue reservado.
 
 **Ajustes obligatorios del proyecto** (Authentication):
@@ -524,10 +530,10 @@ que el navegador no tiene permiso de ejecutar.
 
 ### Operaciones del servidor
 
-Recomiendo **una Edge Function de Supabase** en lugar de Vercel: la llave secreta ya está ahí y
-no hay que copiarla a otro servicio. Primero valida el token de quien llama y que esté en
-`admins`. La llave (`service_role`, o *secret key* en los proyectos nuevos) **nunca** va al
-navegador ni a git.
+Las hace la Edge Function **`admin-students`**: está en Supabase y no en Vercel porque la llave
+secreta ya está ahí y no hay que copiarla a otro servicio. Primero valida el token de quien
+llama y que esté en `admins` (sin sesión, 401; otra cuenta, 403). La llave (`service_role`, o
+*secret key* en los proyectos nuevos) **nunca** va al navegador ni a git.
 
 - **Alta**: `createUser({ email, password, email_confirm: true })` y luego la fila en
   `students`. Si la segunda falla, borra el usuario recién creado.
@@ -538,6 +544,47 @@ navegador ni a git.
   los datos **al instante**, aunque la sesión siga viva. Reactivar es deshacer ambos.
 - **Borrado definitivo**, por ejemplo si lo pide su familia: borrar sus fotos, su fila de
   `students` (arrastra todo su historial) y su usuario de Auth, en ese orden.
+
+Se llama con `POST /functions/v1/admin-students`, la sesión del profesor en `Authorization` y
+un cuerpo JSON:
+
+| `action` | Campos | Responde |
+|---|---|---|
+| `create` | `username`, `password`, `display_name`; opcionales `gender`, `daily_card_limit` | 201 `{ student }` |
+| `reset_password` | `id`, `password` | 200 `{ id }` |
+| `change_username` | `id`, `username` | 200 `{ student }` |
+| `deactivate`, `reactivate` | `id` | 200 `{ student }` |
+| `delete` | `id` | 200 `{ deleted }` |
+
+- Los errores llegan como `{ error, message }`, con un mensaje en español para mostrar.
+- La contraseña va de 6 caracteres a 72 bytes.
+- Solo actúa sobre alumnos: con el id de cualquier otra cuenta responde 404.
+- `half_done` significa que quedó a medias; el mensaje dice cómo terminar, casi siempre
+  repitiendo la acción.
+- La llave secreta se usa para la API de Auth y para lo que la sesión del profesor no puede
+  escribir en `students` (alta, `username`, `deactivated_at` y borrado). Las lecturas y las
+  fotos van con su sesión, bajo RLS.
+- Lee `SUPABASE_SERVICE_ROLE_KEY` y `SUPABASE_ANON_KEY`; si faltan, la llave `default` de
+  `SUPABASE_SECRET_KEYS` y `SUPABASE_PUBLISHABLE_KEYS`. Supabase retirará las dos primeras:
+  antes de desactivarlas, invertir ese orden en `apiKey()`.
+- **CORS**: admite Live Server (`localhost` y `127.0.0.1`, puerto 5501). Otros orígenes, como el
+  dominio de Vercel, van en el secreto `ALLOWED_ORIGINS`, separados por comas.
+
+Desplegar y comprobar, desde la raíz del repositorio (el `ref` son las 20 letras de la URL del
+proyecto):
+
+```bash
+npx supabase@3.8.0 login
+npx supabase@3.8.0 link --project-ref <ref>
+npx supabase@3.8.0 functions deploy admin-students --use-api
+node supabase/verify-live.mjs
+
+# cuando haya dominio
+npx supabase@3.8.0 secrets set ALLOWED_ORIGINS=https://<dominio>
+```
+
+`--use-api` empaqueta en los servidores de Supabase, sin Docker. `verify-live.mjs` pide la URL,
+la llave **pública** y la cuenta del profesor; crea un alumno de prueba y lo borra al terminar.
 
 ### Row Level Security
 
@@ -582,6 +629,8 @@ ahora.
 
 - `storage.js` es el único módulo de datos, pero sus funciones pasarán a ser asíncronas:
   `home.js`, `study.js` y `admin.js` tendrán que esperarlas.
+- El formulario de entrada tiene que normalizar el usuario y armar el correo igual que
+  `functions/_shared/username.ts`.
 - Los puntos y premios los calculará el servidor. `srs.js` y `gamification.js` quedan para
   pintar; al cambiar una regla, cambiarla en ambos lados.
 - **Una tarjeta rota impide cerrar la sesión.** Hoy la app la omite; el servidor la sigue viendo
@@ -618,6 +667,7 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `limits` | Tope, sesión extendida, medianoche en México y farmeo | 35 |
 | `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
 | `docs` | Las consultas de este documento | 5 |
+| `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 87 |
 | `parity` | Alumnos simulados 4 semanas en el JavaScript de la app y en el SQL: 0 diferencias | miles |
 | `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s | — |
 
@@ -625,9 +675,14 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 JavaScript y la anterior en la base), y usa un tope que nadie alcanza, porque la app no tiene
 ninguno de los dos cambios. El tope se prueba en `limits`.
 
-**Sin probar**: un proyecto de Supabase de verdad. Faltan ahí el inicio de sesión, la API, las
-URL firmadas y los límites del bucket. El comportamiento de contraseñas y bloqueos se leyó en el
-código fuente de Supabase Auth, no se ejecutó.
+En `functions`, Auth y Storage son imitados (`tests/mock-supabase.mjs`); las consultas sí
+llegan a PostgreSQL con los permisos y RLS de la migración. Necesita Deno: sin él avisa y se
+omite.
+
+**Sin probar contra un proyecto de Supabase de verdad**: el despliegue, el inicio de sesión, la
+API, Storage, las URL firmadas y los límites del bucket. El comportamiento de contraseñas y
+bloqueos se leyó en el código fuente de Supabase Auth, no se ejecutó. `verify-live.mjs` cubre lo
+de la función.
 
 ## 9. Decisiones confirmadas
 
