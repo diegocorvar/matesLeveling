@@ -35,6 +35,8 @@ create type public.assignment_access as enum ('included', 'excluded');
 create type public.srs_status       as enum ('learning', 'review', 'relearning');
 -- Cómo se respondió de verdad («auto» ya está resuelto).
 create type public.used_answer_mode as enum ('input', 'multiple_choice', 'self_grade');
+-- daily: hasta el tope del día. extended: «Seguir estudiando».
+create type public.session_kind     as enum ('daily', 'extended');
 create type public.answer_outcome   as enum ('correct', 'almost', 'incorrect');
 -- Lo que da puntos en la app.
 create type public.achievement      as enum ('first_try', 'after_almost', 'corrected', 'self_graded');
@@ -92,6 +94,14 @@ create table public.rank_names (
     primary key (rank_id, gender)
 );
 
+-- Ajustes generales. Siempre una sola fila: la llave solo admite true.
+create table public.app_settings (
+    id               boolean primary key default true check (id),
+    -- Tarjetas por día para quien no tenga un tope propio.
+    daily_card_limit smallint not null default 10 check (daily_card_limit between 1 and 100)
+);
+insert into public.app_settings default values;
+
 create table public.students (
     id                 uuid primary key references auth.users (id) on delete restrict,
     -- Ya normalizado (minúsculas, sin acentos ni espacios): por eso basta un UNIQUE simple.
@@ -106,6 +116,9 @@ create table public.students (
     avatar_path        text unique
                        check (avatar_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(webp|jpg)$'
                               and split_part(avatar_path, '/', 1) = id::text),
+    -- Tope propio de tarjetas por día. null = el general de app_settings; copiarlo aquí haría
+    -- que cambiar el general no sirviera para nadie.
+    daily_card_limit   smallint check (daily_card_limit between 1 and 100),
     -- Último rango cuya subida ya se celebró. No es el rango actual, que se calcula.
     celebrated_rank_id smallint references public.ranks (id) on delete set null,
     created_at         timestamptz not null default now(),
@@ -363,6 +376,7 @@ create table public.point_rules (
 create table public.study_sessions (
     id           uuid primary key default gen_random_uuid(),
     student_id   uuid not null references public.students (id) on delete cascade,
+    kind         public.session_kind not null default 'daily',
     started_at   timestamptz not null default now(),
     completed_at timestamptz check (completed_at >= started_at),
     study_date   date not null
@@ -370,8 +384,8 @@ create table public.study_sessions (
     -- Destino de la llave foránea compuesta de perfect_awards.
     unique (id, student_id, study_date)
 );
--- Como mucho una sesión abierta por alumno y día, aunque haya dos pestañas.
-create unique index study_sessions_one_open_key on public.study_sessions (student_id, study_date)
+-- Como mucho una sesión abierta de cada tipo por alumno y día, aunque haya dos pestañas.
+create unique index study_sessions_one_open_key on public.study_sessions (student_id, study_date, kind)
     where completed_at is null;
 create index study_sessions_student_date_idx on public.study_sessions (student_id, study_date);
 
@@ -565,6 +579,7 @@ create view public.session_results with (security_invoker = true) as
 select s.id as session_id,
        s.student_id,
        s.study_date,
+       s.kind,
        s.completed_at is not null as completed,
        count(a.id) filter (where a.outcome <> 'almost') as graded,
        count(a.id) filter (where a.outcome <> 'almost' and a.answer_mode <> 'self_grade') as evaluable,
@@ -753,41 +768,61 @@ as $$
     select m.id from mine m
 $$;
 
--- Cola del día, en el orden de buildQueue(): falladas, vencidas y nuevas.
+-- Pendientes de hoy, en el orden de buildQueue(): falladas, vencidas y nuevas. Las primeras
+-- son de la sesión diaria, hasta completar el tope; el resto, de «Seguir estudiando». Una
+-- fallada vuelve al principio, así que conserva su lugar en la diaria.
 create function private.study_queue(p_student_id uuid, p_today date)
 returns table (
-    queue_position integer, card_id uuid, status text, repetitions integer, lapses integer,
-    interval_days smallint, ease_factor numeric, due_on date, last_instance_signature text
+    queue_position integer, card_id uuid, session_kind public.session_kind, status text,
+    repetitions integer, lapses integer, interval_days smallint, ease_factor numeric,
+    due_on date, last_instance_signature text
 )
 language sql stable security definer
 set search_path = ''
 as $$
-    select (row_number() over (
-                order by case when p.card_id is null then 2 when p.status = 'review' then 1 else 0 end,
-                         p.due_on,
-                         -- entre falladas, primero la que se falló antes
-                         case when p.repetitions = 0 then last_answer.answered_at end,
-                         c.created_at, c.id))::integer,
-           c.id,
-           coalesce(p.status::text, 'new'),
-           coalesce(p.repetitions, 0),
-           coalesce(p.lapses, 0),
-           coalesce(p.interval_days, 0::smallint),
-           coalesce(p.ease_factor, 2.5),
-           p.due_on,
-           last_answer.instance_signature
-    from private.effective_cards(p_student_id) e
-    join public.cards c on c.id = e.card_id
-    left join public.card_progress p on p.card_id = c.id and p.student_id = p_student_id
-    left join lateral (
-        select a.instance_signature, a.answered_at
-        from public.study_answers a
-        join public.study_sessions s on s.id = a.session_id
-        where a.card_id = c.id and s.student_id = p_student_id
-        order by a.answered_at desc
-        limit 1
-    ) last_answer on true
-    where p.card_id is null or p.due_on <= p_today
+    with quota as (
+        -- lo que falta para el tope: cuentan las resueltas hoy en la sesión diaria
+        select coalesce(st.daily_card_limit, cfg.daily_card_limit) - (
+                   select count(*)
+                   from public.study_answers a join public.study_sessions s on s.id = a.session_id
+                   where s.student_id = st.id and s.study_date = p_today
+                     and s.kind = 'daily' and a.outcome = 'correct'
+               ) as cards_left
+        from public.students st cross join public.app_settings cfg
+        where st.id = p_student_id
+    ),
+    pending as (
+        select (row_number() over (
+                    order by case when p.card_id is null then 2 when p.status = 'review' then 1 else 0 end,
+                             p.due_on,
+                             -- entre falladas, primero la que se falló antes
+                             case when p.repetitions = 0 then last_answer.answered_at end,
+                             c.created_at, c.id))::integer as queue_position,
+               c.id as card_id,
+               coalesce(p.status::text, 'new') as status,
+               coalesce(p.repetitions, 0) as repetitions,
+               coalesce(p.lapses, 0) as lapses,
+               coalesce(p.interval_days, 0::smallint) as interval_days,
+               coalesce(p.ease_factor, 2.5) as ease_factor,
+               p.due_on,
+               last_answer.instance_signature
+        from private.effective_cards(p_student_id) e
+        join public.cards c on c.id = e.card_id
+        left join public.card_progress p on p.card_id = c.id and p.student_id = p_student_id
+        left join lateral (
+            select a.instance_signature, a.answered_at
+            from public.study_answers a
+            join public.study_sessions s on s.id = a.session_id
+            where a.card_id = c.id and s.student_id = p_student_id
+            order by a.answered_at desc
+            limit 1
+        ) last_answer on true
+        where p.card_id is null or p.due_on <= p_today
+    )
+    select n.queue_position, n.card_id,
+           case when n.queue_position <= q.cards_left then 'daily'::public.session_kind else 'extended' end,
+           n.status, n.repetitions, n.lapses, n.interval_days, n.ease_factor, n.due_on, n.instance_signature
+    from pending n cross join quota q
 $$;
 
 -- Bloquea la fila del alumno: todo lo que le suma algo pasa de uno en uno, así que un doble
@@ -857,6 +892,7 @@ declare
     v_today    date := private.local_date(p_at);
     v_card     public.cards;
     v_old      public.card_progress;
+    v_kind     public.session_kind;
     v_session  uuid;
     v_owner    uuid;
     v_failed   boolean;
@@ -886,18 +922,21 @@ begin
     end if;
     points := 0;
 
-    -- Solo cuentan tarjetas asignadas y pendientes hoy.
-    select c.* into v_card from public.cards c
-    where c.id = p_card_id
-      and c.id in (select e.card_id from private.effective_cards(p_student_id) e);
+    -- Solo cuentan tarjetas asignadas y pendientes hoy, en cualquiera de las dos sesiones.
+    select q.session_kind into v_kind from private.study_queue(p_student_id, v_today) q
+    where q.card_id = p_card_id;
     if not found then
         return;
     end if;
-    select p.* into v_old from public.card_progress p
-    where p.student_id = p_student_id and p.card_id = p_card_id;
-    if v_old.due_on > v_today then
+    -- La extendida empieza cuando no queda nada de la diaria.
+    if v_kind = 'extended' and exists (
+        select 1 from private.study_queue(p_student_id, v_today) q where q.session_kind = 'daily'
+    ) then
         return;
     end if;
+    select c.* into v_card from public.cards c where c.id = p_card_id;
+    select p.* into v_old from public.card_progress p
+    where p.student_id = p_student_id and p.card_id = p_card_id;
 
     -- Que nadie cobre como evaluable una tarjeta de autoevaluación, que vale menos.
     if (p_answer_mode <> 'self_grade'
@@ -907,16 +946,21 @@ begin
         raise exception 'Esa tarjeta no se responde así.' using errcode = 'invalid_parameter_value';
     end if;
 
+    -- Si siguió estudiando sin que la diaria llegara a cerrarse, sus premios no se pierden.
+    if v_kind = 'extended' then
+        perform private.finish_session(p_student_id, p_at);
+    end if;
     select s.id into v_session from public.study_sessions s
-    where s.student_id = p_student_id and s.study_date = v_today and s.completed_at is null;
+    where s.student_id = p_student_id and s.study_date = v_today and s.kind = v_kind and s.completed_at is null;
     if not found then
-        insert into public.study_sessions (student_id, started_at) values (p_student_id, p_at)
+        insert into public.study_sessions (student_id, kind, started_at) values (p_student_id, v_kind, p_at)
         returning id into v_session;
     end if;
 
     select coalesce(bool_or(a.outcome = 'incorrect'), false), coalesce(bool_or(a.outcome = 'almost'), false)
     into v_failed, v_almost
-    from public.study_answers a where a.session_id = v_session and a.card_id = p_card_id;
+    from public.study_answers a join public.study_sessions s on s.id = a.session_id
+    where s.student_id = p_student_id and s.study_date = v_today and a.card_id = p_card_id;
 
     if p_outcome = 'correct' then
         select r.points into points from public.point_rules r
@@ -972,10 +1016,14 @@ begin
 end;
 $$;
 
--- Cierra la sesión de hoy si de verdad no queda nada pendiente, y reparte los premios.
+-- Cierra la sesión de hoy si de verdad no queda nada pendiente en ella, y reparte los premios.
+-- Primero la diaria. La extendida da puntos, pero no Perfect: si no, quien falla en la diaria
+-- tendría una segunda oportunidad.
 create function private.finish_session(
     p_student_id uuid, p_at timestamptz,
-    out completed boolean, out pending_cards integer, out session_id uuid,
+    out completed boolean, out kind public.session_kind, out session_id uuid,
+    -- Lo que falta en esa sesión, y lo que queda para «Seguir estudiando».
+    out pending_cards integer, out extended_cards integer,
     out graded integer, out evaluable integer, out first_try integer, out corrected integer,
     out points integer, out stars integer, out flawless boolean, out perfect boolean,
     -- null si no subió de rango.
@@ -991,22 +1039,25 @@ declare
     v_rank      public.ranks;
     v_celebrated integer;
     v_rows      integer;
+    v_daily     integer;
 begin
     completed := false; graded := 0; evaluable := 0; first_try := 0; corrected := 0;
     points := 0; stars := 0; flawless := false; perfect := false;
     perform private.lock_active_student(p_student_id);
 
-    select count(*) into pending_cards from private.study_queue(p_student_id, v_today);
-    select s.id, s.started_at into session_id, v_started from public.study_sessions s
-    where s.student_id = p_student_id and s.study_date = v_today and s.completed_at is null;
+    select count(*) filter (where q.session_kind = 'daily'), count(*) filter (where q.session_kind = 'extended')
+    into v_daily, extended_cards from private.study_queue(p_student_id, v_today) q;
+    -- Con solo un «casi» no hay nada que cerrar todavía.
+    select s.id, s.started_at, s.kind into session_id, v_started, kind from public.study_sessions s
+    where s.student_id = p_student_id and s.study_date = v_today and s.completed_at is null
+      and exists (select 1 from public.study_answers a where a.session_id = s.id and a.outcome <> 'almost')
+    order by s.kind limit 1;
+    pending_cards := v_daily + case when finish_session.kind = 'extended' then extended_cards else 0 end;
     if session_id is null or pending_cards > 0 then
         return;
     end if;
 
     select r.* into v_result from public.session_results r where r.session_id = finish_session.session_id;
-    if v_result.graded = 0 then
-        return;
-    end if;
 
     update public.study_sessions s set completed_at = p_at where s.id = finish_session.session_id;
     completed := true;
@@ -1019,7 +1070,7 @@ begin
 
     insert into public.study_days (student_id, study_date) values (p_student_id, v_today)
     on conflict do nothing;
-    if flawless and evaluable > 0 then
+    if finish_session.kind = 'daily' and flawless and evaluable > 0 then
         insert into public.perfect_awards (student_id, study_date, session_id)
         values (p_student_id, v_today, finish_session.session_id)
         on conflict do nothing;
@@ -1054,8 +1105,9 @@ $$;
 
 create function public.get_study_queue()
 returns table (
-    queue_position integer, card_id uuid, status text, repetitions integer, lapses integer,
-    interval_days smallint, ease_factor numeric, due_on date, last_instance_signature text
+    queue_position integer, card_id uuid, session_kind public.session_kind, status text,
+    repetitions integer, lapses integer, interval_days smallint, ease_factor numeric,
+    due_on date, last_instance_signature text
 )
 language sql stable security definer
 set search_path = ''
@@ -1075,7 +1127,9 @@ as $$
 $$;
 
 create function public.complete_session(
-    out completed boolean, out pending_cards integer, out session_id uuid,
+    out completed boolean, out kind public.session_kind, out session_id uuid,
+    -- Lo que falta en esa sesión, y lo que queda para «Seguir estudiando».
+    out pending_cards integer, out extended_cards integer,
     out graded integer, out evaluable integer, out first_try integer, out corrected integer,
     out points integer, out stars integer, out flawless boolean, out perfect boolean,
     out rank_up_id smallint
@@ -1283,6 +1337,7 @@ alter table public.rank_themes         enable row level security;
 alter table public.ranks               enable row level security;
 alter table public.rank_names          enable row level security;
 alter table public.students            enable row level security;
+alter table public.app_settings        enable row level security;
 alter table public.decks               enable row level security;
 alter table public.cards               enable row level security;
 alter table public.card_variables      enable row level security;
@@ -1344,6 +1399,9 @@ create policy admin_all on public.class_stamps for all to authenticated
 create policy admin_update on public.point_rules for update to authenticated
     using ((select private.is_admin())) with check ((select private.is_admin()));
 
+create policy admin_update on public.app_settings for update to authenticated
+    using ((select private.is_admin())) with check ((select private.is_admin()));
+
 -- Alumnos: leer y editar. Alta, usuario y baja tocan Auth: van por el servidor.
 create policy admin_read on public.students for select to authenticated
     using ((select private.is_admin()));
@@ -1380,7 +1438,8 @@ create policy admin_delete on public.prize_redemptions for delete to authenticat
 create policy student_read_self on public.students for select to authenticated
     using (id = (select private.my_student_id()));
 
--- Rangos y puntajes no tienen datos de nadie.
+-- Rangos, puntajes y ajustes no tienen datos de nadie.
+create policy anyone_reads on public.app_settings for select to authenticated using (true);
 create policy anyone_reads on public.point_rules for select to authenticated using (true);
 create policy anyone_reads on public.rank_themes for select to authenticated using (true);
 create policy anyone_reads on public.ranks for select to authenticated using (true);
@@ -1451,8 +1510,9 @@ grant insert, update, delete on
     public.class_packs, public.class_stamps
 to authenticated;
 -- Por columnas: ni usuario ni baja se cambian desde el navegador.
-grant update (display_name, gender, avatar_path) on public.students to authenticated;
+grant update (display_name, gender, avatar_path, daily_card_limit) on public.students to authenticated;
 grant update (points) on public.point_rules to authenticated;
+grant update (daily_card_limit) on public.app_settings to authenticated;
 -- De una estrella solo se puede tocar la entrega, no de quién es ni cuándo se ganó.
 grant update (delivered_at) on public.weekly_star_awards to authenticated;
 grant delete on public.prize_redemptions to authenticated;

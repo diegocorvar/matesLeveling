@@ -4,7 +4,8 @@
  *
  * La app usa todavía los puntajes 10 / 8 / 4 / 2 y la base ya tiene 3 / 2 / 1 / 1. Se igualan
  * solo aquí, por los dos lados: «app» pone la escala de la app en la base, y «base» la de la
- * base en la app. Al conectar Supabase se quita esto.
+ * base en la app. Al conectar Supabase se quita esto. La app tampoco tiene tope diario, así que
+ * aquí se pone uno que nadie alcanza.
  */
 import { randomUUID } from 'node:crypto';
 import * as mathjs from 'mathjs';
@@ -40,7 +41,7 @@ const deck = (await q("insert into decks(name) values ('Mazo') returning id"))[0
 for (let s = 0; s < ALUMNOS; s++) {
     const id = randomUUID();
     await q('insert into auth.users(id) values ($1)', [id]);
-    await q("insert into students(id, username, display_name) values ($1,$2,'A')", [id, 'alumno' + s]);
+    await q("insert into students(id, username, display_name, daily_card_limit) values ($1,$2,'A',100)", [id, 'alumno' + s]);
     const n = 1 + rnd(14);
     const cards = [];
     const skill = 0.55 + Math.random() * 0.45;
