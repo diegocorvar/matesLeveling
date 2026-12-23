@@ -5,6 +5,8 @@
 
 const KEY = 'matesLeveling.admin';
 const VERSION = 1;
+/** El perfil del alumno va aparte de las plantillas: en la base de datos será otra tabla. */
+const STUDENT_KEY = 'matesLeveling.student';
 const DEFAULT_DECKS = ['Aritmética', 'Fracciones', 'Álgebra'];
 export const ANSWER_MODES = ['auto', 'input', 'multiple_choice', 'self_grade'];
 
@@ -77,6 +79,52 @@ export function load() {
 export function save(data) {
     try {
         localStorage.setItem(KEY, JSON.stringify(data));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function newProfile() {
+    return {
+        version: VERSION,
+        name: '',
+        points: 0,
+        stars: 0,
+        perfects: 0,
+        lastSessionDate: null,
+        dailyStarAwardedOn: null,
+        sessions: [],
+        openSession: null,
+    };
+}
+
+const counter = (value) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+
+/** Devuelve { profile, warning }, con la misma protección que load(). */
+export function loadProfile() {
+    let raw = null;
+    try {
+        raw = localStorage.getItem(STUDENT_KEY);
+        if (raw === null) return { profile: newProfile(), warning: null };
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== 'object') throw new Error('formato');
+        const profile = { ...newProfile(), ...data };
+        profile.name = typeof profile.name === 'string' ? profile.name : '';
+        for (const key of ['points', 'stars', 'perfects']) profile[key] = counter(profile[key]);
+        if (!Array.isArray(profile.sessions)) profile.sessions = [];
+        return { profile, warning: null };
+    } catch {
+        if (raw !== null) {
+            try { localStorage.setItem(`${STUDENT_KEY}.respaldo`, raw); } catch { /* sin espacio */ }
+        }
+        return { profile: newProfile(), warning: 'No se pudo leer tu progreso guardado.' };
+    }
+}
+
+export function saveProfile(profile) {
+    try {
+        localStorage.setItem(STUDENT_KEY, JSON.stringify(profile));
         return true;
     } catch {
         return false;
