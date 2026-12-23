@@ -36,7 +36,7 @@ su inicio en `index.html` y repasa en `study.html`.
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Mazos y sub-mazos `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
-| `supabase/` | Diseño de la base de datos, **sin conectar**: `DESIGN.md`, migración y semilla de rangos |
+| `supabase/` | Base de datos, **sin conectar**: `DESIGN.md`, migración, semilla y `tests/` (`npm install && npm test` ahí dentro) |
 
 `srs.js`, `gamification.js`, `answer-checker.js` y `decks.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
@@ -238,7 +238,8 @@ en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no
 ## Pendientes y notas
 
 - `supabase/`: leer `DESIGN.md` antes de tocar el esquema. Las reglas de repaso y premios están
-  repetidas en SQL: si cambian `srs.js`, `gamification.js` o los rangos, cambiar ambos lados.
+  repetidas en SQL: si cambian `srs.js`, `gamification.js` o los rangos, cambiar ambos lados. A propósito, la base
+  ya tiene puntajes 3 / 2 / 1 / 1 y tope diario; la app los tomará al conectarse.
 - Algunos mensajes de `math-engine.js` dicen «Bloque» aunque la interfaz dice «Variables».
 - No hay `favicon.ico`; las tres páginas declaran `star.webp` como icono.
 - `admin.html` no tiene acceso protegido y comparte `localStorage` con el alumno.
