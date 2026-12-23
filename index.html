@@ -6,7 +6,9 @@
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#191919">
     <title>Inicio del alumno</title>
+    <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
     <link rel="stylesheet" href="./assets/css/styles.css">
+    <script type="module" src="./assets/js/home.js"></script>
 </head>
 <body>
     <main class="student-home">
@@ -14,10 +16,10 @@
             <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="Foto de perfil" width="512" height="512">
         </div>
         <div class="welcome-message-container">
-            <h1>¡Hola, [User Name]!</h1>
+            <h1 id="greeting">¡Hola!</h1>
         </div>
         <div class="study-session-container">
-            <p class="pending-cards">Hoy tienes [0] tarjetas pendientes</p>
+            <p class="pending-cards" id="pending-cards">Hoy tienes 0 tarjetas pendientes</p>
             <button type="button" id="start-study-session-btn">EMPEZAR A ESTUDIAR</button>
         </div>
         <hr class="section-divider">
@@ -25,11 +27,11 @@
             <h2>Rango</h2>
             <div class="rank-card">
                 <p class="rank-name" id="rank-name">Principiante</p>
-                <div class="rank-progress" id="rank-progress-bar" role="progressbar" aria-label="Progreso al siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35" style="--rank-progress: 35%;">
+                <div class="rank-progress" id="rank-progress-bar" role="progressbar" aria-label="Progreso al siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="--rank-progress: 0%;">
                     <span class="rank-progress-fill"></span>
                 </div>
-                <p class="points-to-next">Faltan <span id="points-to-next-rank">[0]</span> puntos</p>
-                <p class="next-rank">Siguiente rango: <span id="next-rank-name">[Siguiente]</span></p>
+                <p class="points-to-next" id="points-to-next">Faltan 100 puntos</p>
+                <p class="next-rank" id="next-rank">Siguiente rango: <span id="next-rank-name">Aprendiz</span></p>
             </div>
         </section>
         <div class="stats-grid">
