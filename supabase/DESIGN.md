@@ -56,8 +56,8 @@ erDiagram
     study_sessions ||--o| perfect_awards : "gana"
     students ||--o{ weekly_star_awards : "gana"
     students ||--o{ manual_rewards : "recibe"
-    admins ||--o{ manual_rewards : "otorga"
     manual_rewards ||--o| manual_reward_notes : "nota"
+    students ||--o{ prize_redemptions : "canjea"
 
     students {
         uuid id PK
@@ -141,6 +141,7 @@ erDiagram
         date week_start PK "generada"
         star_milestone milestone PK
         timestamptz awarded_at
+        timestamptz delivered_at
     }
     manual_rewards {
         uuid id PK
@@ -149,7 +150,13 @@ erDiagram
         int amount
         manual_origin origin
         date awarded_on
-        uuid granted_by FK
+    }
+    prize_redemptions {
+        uuid id PK
+        uuid student_id FK
+        smallint stars_spent
+        text prize
+        date redeemed_on
     }
 ```
 
@@ -177,9 +184,10 @@ erDiagram
 | `study_answers` | `id` | Una respuesta por fila | Llave simple | Sin `student_id`: depende de la sesión; ver excepción 3 |
 | `study_days` | alumno + día | Sí | Es solo llave | Sin más columnas |
 | `perfect_awards` | alumno + día (`session_id` también) | Sí | La sesión identifica por sí sola | Todo determinante es llave; ver excepción 4 |
-| `weekly_star_awards` | alumno + semana + hito | Sí | La hora es de esa estrella | Ver excepción 1 |
+| `weekly_star_awards` | alumno + semana + hito | Sí | Obtención y entrega son de esa estrella | Ver excepción 1 |
 | `manual_rewards` | `id` | Un premio por fila | Llave simple | `awarded_on` es independiente de `created_at` (se puede capturar después) |
 | `manual_reward_notes` | premio | Sí | Llave simple | Solo la nota |
+| `prize_redemptions` | `id` | Un canje por fila | Llave simple | Sin saldo: se calcula |
 
 ### Excepciones, y cómo sería la versión pura
 
@@ -251,6 +259,22 @@ Los premios manuales no se editan ni se borran: un error se corrige con otro mov
 `reward_history` los muestra juntos y `student_totals` los suma. La nota va en su propia tabla
 porque RLS protege filas, no columnas: el alumno ve el premio, **no la nota**.
 
+### Tarjetita física y canjes
+
+`student_totals.stars` es todo lo ganado y nunca baja al canjear. La vista `star_cards` dice lo
+que hay en la tarjetita:
+
+**en la tarjetita = ganadas − por entregar − canjeadas**
+
+- **Estrellas de la app**: nacen *por entregar*. En clase, el profesor las marca como entregadas
+  (`delivered_at`); se puede deshacer.
+- **Estrellas de clase**: se pegan en el momento, así que cuentan de inmediato.
+- **Canje**: `redeem_prize()` descuenta 10 (o las que se indiquen) y anota el premio. No deja
+  canjear más de las que hay, ni dos veces por doble clic. Un canje mal capturado se borra y las
+  estrellas vuelven.
+- **Al empezar**: las estrellas que cada alumno ya tenga en papel se cargan una vez con
+  `grant_reward()` y la nota «saldo inicial».
+
 ### Rangos
 
 El rango actual se calcula desde los puntos (`student_ranks`). Agregar, renombrar, mover
@@ -268,7 +292,7 @@ por `America/Mexico_City` (`private.local_date()` y las columnas generadas); nun
 ### Doble clic y pestañas simultáneas
 
 1. Cada función bloquea la fila del alumno: sus premios pasan de uno en uno.
-2. Respuestas y premios manuales llevan un `id` creado por el navegador: reenviarlos no
+2. Respuestas, premios manuales y canjes llevan un `id` creado por el navegador: reenviarlos no
    duplica, tampoco si se cortó la conexión.
 3. Si lo anterior fallara, quedan las llaves únicas.
 
@@ -296,7 +320,7 @@ reservada y nunca puede recibir mensajes. El formulario pide «Usuario» y arma 
 Aun con el registro abierto por error, una cuenta sin fila en `students` no ve nada salvo los
 nombres de los rangos.
 
-**Primer profesor**: crear su usuario en el panel de Supabase con correo real y ejecutar una vez
+**El profesor** es uno solo, y un índice único impide agregar un segundo por error. Crear su usuario en el panel de Supabase con correo real y ejecutar una vez
 `insert into public.admins (id, display_name) values ('<uuid>', 'Profe');`.
 
 ### Qué se hace en cada lugar
@@ -305,7 +329,8 @@ nombres de los rangos.
 |---|---|---|
 | Ver lo propio | Consulta directa | RLS filtra |
 | `get_study_queue`, `submit_answer`, `complete_session`, `update_my_profile` | RPC `SECURITY DEFINER` | El alumno no puede escribir tablas. Ninguna acepta un id de alumno: lo toman de la sesión |
-| `grant_reward` | RPC `SECURITY DEFINER` | Comprueba que llama el profesor y bloquea al alumno |
+| `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
+| Marcar estrellas entregadas, borrar un canje | Consulta directa del profesor | RLS y permiso solo sobre esa columna |
 | `save_card` | RPC normal | Guarda la tarjeta completa o nada; decide RLS |
 | Mazos, asignaciones, rangos, género y nombre | Consulta directa del profesor | RLS solo se lo permite a él |
 | Alta, cambio de usuario, contraseña, baja y borrado | **Servidor** | Usan la API de administración de Auth |
@@ -339,7 +364,8 @@ navegador ni a git.
 | Mazos | — | Lee los de sus tarjetas | Todo |
 | Etiquetas y asignaciones | — | — | Todo |
 | `students` | — | Lee su fila | Lee; edita nombre, género y foto |
-| Repaso, sesiones, respuestas y premios | — | Lee lo suyo | Lee |
+| Repaso, sesiones, respuestas y premios | — | Lee lo suyo | Lee; marca entregas |
+| Canjes | — | Lee los suyos | Lee y borra |
 | Notas de premios | — | — | Lee |
 
 Sin política, está prohibido. Los permisos se conceden uno por uno, porque los proyectos nuevos
@@ -379,9 +405,6 @@ ahora.
 
 ## 7. Más adelante, sin tablas todavía
 
-- **Canjes**: `student_totals.stars` es el total ganado, no el saldo. Bastaría una tabla
-  `prize_redemptions` (alumno, estrellas gastadas, premio, fecha). No conviene restar con
-  `adjustment`: se confundiría un canje con una corrección.
 - **Ranking semanal**: los datos ya están. Haría falta un apodo y una casilla para participar en
   `students`, y una función que devuelva solo el Top 3 y la posición propia.
 - **Asistencia**: una tabla alumno + fecha.
@@ -398,28 +421,28 @@ imitados y la migración ejecutada sin superusuario:
   puntos, estrellas, Perfects, repaso y rango: 0 diferencias.
 - **RLS, permisos y fotos**: 90 comprobaciones, incluidos los intentos de escritura desde DevTools.
 - **Asignación, integridad y premios**: 56.
+- **Entregas y canjes**: 25, incluidos 12 canjes a la vez.
 - **Concurrencia**: 6, con 12 conexiones simultáneas.
-- **Velocidad** con 40 alumnos y 200 000 respuestas: 43 ms el inicio del alumno y 121 ms la lista
-  del profesor.
+- **Velocidad** con 40 alumnos y 200 000 respuestas: menos de 50 ms el inicio del alumno y
+  unos 0,1 s la lista del profesor.
 
 **Sin probar**: un proyecto de Supabase de verdad. Faltan ahí el inicio de sesión, la API, las
 URL firmadas y los límites del bucket. El comportamiento de contraseñas y bloqueos se leyó en el
 código fuente de Supabase Auth, no se ejecutó.
 
-## 9. Por confirmar
+## 9. Decisiones confirmadas
 
-Lo que ya hace el esquema mientras no se decida otra cosa:
+Confirmadas por el profesor el 22 de diciembre de 2026.
 
-| # | Pregunta | Hoy |
-|---|---|---|
-| 1 | ¿Los Perfects de clase cuentan para el atajo de 4 días? | No, solo los de la app |
-| 2 | ¿Las tarjetas nuevas de un mazo asignado aparecen solas? | Sí |
-| 3 | ¿El alumno puede cambiar su nombre visible? | Sí, como ahora; tú siempre ves su usuario |
-| 4 | ¿Puede cambiar su foto sin que la apruebes? | Sí |
-| 5 | ¿Qué nombre de rango lleva «no especificado»? | El masculino |
-| 6 | ¿El alumno puede leer la nota de un premio? | No |
-| 7 | ¿Las estrellas de la app se entregan en la tarjetita física? | Se suman todas; no se registra la entrega |
-| 8 | ¿Quieres registrar los canjes? | No |
-| 9 | Un día sin tarjetas pendientes no puede ser activo, y con pocas tarjetas quizá no haya 5 días posibles. ¿Está bien? | Igual que la app |
-| 10 | ¿Habrá más de un profesor? | Se puede; todos verían a todos los alumnos |
-| 11 | ¿Cuánto tiempo se guardan los datos de quien deja el taller? | Hasta que los borres |
+1. Los Perfects de clase **no** cuentan para el atajo de 4 días: solo los de la app.
+2. Las tarjetas nuevas de un mazo asignado aparecen solas.
+3. El alumno puede cambiar su nombre visible y su foto sin aprobación. El profesor siempre ve su
+   usuario.
+4. Con género «no especificado» se usa el nombre de rango masculino.
+5. El alumno no puede leer la nota de un premio.
+6. Las estrellas de la app van a la tarjetita física, y se registran entregas y canjes.
+7. Un día sin tarjetas pendientes no puede ser activo, aunque con pocas tarjetas no haya 5 días
+   posibles en la semana.
+8. Hay un solo profesor. Si algún día hay más, basta quitar el índice `admins_single_key`; todos
+   verían a todos los alumnos.
+9. Los datos de quien deja el taller se guardan hasta que el profesor los borre.

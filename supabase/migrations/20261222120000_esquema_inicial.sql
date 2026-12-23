@@ -8,7 +8,7 @@
 --   3. Contenido: mazos, tarjetas, etiquetas
 --   4. Asignación por alumno
 --   5. Estudio: repetición espaciada, sesiones, respuestas
---   6. Premios: Perfects, estrellas y ajustes manuales
+--   6. Premios: Perfects, estrellas, ajustes manuales y canjes
 --   7. Vistas de lectura
 --   8. Funciones internas (esquema private, fuera de la API)
 --   9. Funciones públicas (RPC)
@@ -59,6 +59,8 @@ create table public.admins (
     display_name text not null check (display_name = btrim(display_name) and display_name <> ''),
     created_at   timestamptz not null default now()
 );
+-- Hay un solo profesor: una segunda fila, aunque sea por error, no entra.
+create unique index admins_single_key on public.admins ((true));
 
 -- Paletas de los rangos. «key» enlaza con el dibujo (emblema y marco) de ranks-theme.js.
 create table public.rank_themes (
@@ -415,6 +417,8 @@ create table public.weekly_star_awards (
     student_id uuid not null references public.students (id) on delete cascade,
     milestone  public.star_milestone not null,
     awarded_at timestamptz not null default now(),
+    -- Cuándo se puso en la tarjetita física; null = el profesor todavía la debe.
+    delivered_at timestamptz check (delivered_at >= awarded_at),
     -- Lunes de esa semana.
     week_start date not null
                generated always as (date_trunc('week', awarded_at at time zone 'America/Mexico_City')::date) stored,
@@ -434,18 +438,28 @@ create table public.manual_rewards (
     origin     public.manual_origin not null,
     -- Día al que corresponde; puede ser anterior a cuando se capturó.
     awarded_on date not null,
-    granted_by uuid not null references public.admins (id) on delete restrict,
     created_at timestamptz not null default now(),
     check (origin = 'adjustment' or amount > 0)
 );
 create index manual_rewards_student_idx on public.manual_rewards (student_id, awarded_on);
-create index manual_rewards_granted_by_idx on public.manual_rewards (granted_by);
 
 -- La nota va aparte porque RLS protege filas, no columnas: el alumno ve su premio, no la nota.
 create table public.manual_reward_notes (
     reward_id uuid primary key references public.manual_rewards (id) on delete cascade,
     note      text not null check (btrim(note) <> '' and char_length(note) <= 500)
 );
+
+-- Tarjetita llena cambiada por un premio. Un canje no resta estrellas ganadas: es otro hecho.
+create table public.prize_redemptions (
+    -- Lo genera el panel: un doble clic no canjea dos veces.
+    id          uuid primary key,
+    student_id  uuid not null references public.students (id) on delete cascade,
+    stars_spent smallint not null default 10 check (stars_spent > 0),
+    prize       text not null check (prize = btrim(prize) and char_length(prize) between 1 and 80),
+    redeemed_on date not null,
+    created_at  timestamptz not null default now()
+);
+create index prize_redemptions_student_idx on public.prize_redemptions (student_id, redeemed_on);
 
 
 -- =============================================================================
@@ -513,6 +527,23 @@ left join (
            sum(amount) filter (where kind = 'perfects') as perfects
     from public.manual_rewards group by student_id
 ) m on m.student_id = st.id;
+
+-- La tarjetita física. Las estrellas dadas en clase se pegan en el momento; las de la app
+-- cuentan en ella cuando el profesor las marca como entregadas.
+create view public.star_cards with (security_invoker = true) as
+select t.student_id,
+       t.stars as earned,
+       coalesce(w.pending, 0) as pending_delivery,
+       coalesce(c.spent, 0) as spent,
+       t.stars - coalesce(w.pending, 0) - coalesce(c.spent, 0) as on_card
+from public.student_totals t
+left join (
+    select student_id, count(*) as pending from public.weekly_star_awards
+    where delivered_at is null group by student_id
+) w on w.student_id = t.student_id
+left join (
+    select student_id, sum(stars_spent) as spent from public.prize_redemptions group by student_id
+) c on c.student_id = t.student_id;
 
 -- Rango actual con el nombre según el género, y a cuántos puntos está el siguiente.
 create view public.student_ranks with (security_invoker = true) as
@@ -1002,8 +1033,8 @@ begin
         raise exception 'Ese alumno no existe.' using errcode = 'invalid_parameter_value';
     end if;
 
-    insert into public.manual_rewards (id, student_id, kind, amount, origin, awarded_on, granted_by)
-    values (p_reward_id, p_student_id, p_kind, p_amount, p_origin, coalesce(p_awarded_on, v_today), auth.uid())
+    insert into public.manual_rewards (id, student_id, kind, amount, origin, awarded_on)
+    values (p_reward_id, p_student_id, p_kind, p_amount, p_origin, coalesce(p_awarded_on, v_today))
     on conflict (id) do nothing;
     if found and btrim(p_note) <> '' then
         insert into public.manual_reward_notes (reward_id, note) values (p_reward_id, btrim(p_note));
@@ -1014,7 +1045,49 @@ begin
     if v_total < 0 then
         raise exception 'El ajuste dejaría el total en negativo.' using errcode = 'check_violation';
     end if;
+    -- No se puede quitar una estrella que ya se canjeó o que todavía no se entrega.
+    if p_kind = 'stars' and p_amount < 0
+       and (select s.on_card from public.star_cards s where s.student_id = p_student_id) < 0 then
+        raise exception 'La tarjetita no tiene tantas estrellas.' using errcode = 'check_violation';
+    end if;
     return v_total;
+end;
+$$;
+
+-- Cambia estrellas de la tarjetita por un premio. Devuelve cuántas le quedan en ella.
+create function public.redeem_prize(
+    p_redemption_id uuid, p_student_id uuid, p_prize text,
+    p_stars_spent integer default 10, p_redeemed_on date default null
+)
+returns bigint
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+    v_today date := private.local_date(now());
+    v_left  bigint;
+begin
+    if not private.is_admin() then
+        raise exception 'Solo el profesor puede registrar canjes.' using errcode = 'insufficient_privilege';
+    end if;
+    if p_redeemed_on > v_today then
+        raise exception 'La fecha no puede ser futura.' using errcode = 'invalid_parameter_value';
+    end if;
+    perform 1 from public.students s where s.id = p_student_id for no key update;
+    if not found then
+        raise exception 'Ese alumno no existe.' using errcode = 'invalid_parameter_value';
+    end if;
+
+    insert into public.prize_redemptions (id, student_id, stars_spent, prize, redeemed_on)
+    values (p_redemption_id, p_student_id, p_stars_spent, btrim(p_prize), coalesce(p_redeemed_on, v_today))
+    on conflict (id) do nothing;
+
+    select s.on_card into v_left from public.star_cards s where s.student_id = p_student_id;
+    if v_left < 0 then
+        raise exception 'No le alcanzan las estrellas de la tarjetita. Revisa si falta marcar alguna como entregada.'
+            using errcode = 'check_violation';
+    end if;
+    return v_left;
 end;
 $$;
 
@@ -1123,6 +1196,7 @@ alter table public.perfect_awards      enable row level security;
 alter table public.weekly_star_awards  enable row level security;
 alter table public.manual_rewards      enable row level security;
 alter table public.manual_reward_notes enable row level security;
+alter table public.prize_redemptions   enable row level security;
 
 -- ---------- Profesor ----------
 
@@ -1178,6 +1252,13 @@ create policy admin_read on public.manual_rewards for select to authenticated
     using ((select private.is_admin()));
 create policy admin_read on public.manual_reward_notes for select to authenticated
     using ((select private.is_admin()));
+create policy admin_read on public.prize_redemptions for select to authenticated
+    using ((select private.is_admin()));
+-- Marcar estrellas como entregadas (o deshacerlo) y borrar un canje mal capturado.
+create policy admin_deliver on public.weekly_star_awards for update to authenticated
+    using ((select private.is_admin())) with check ((select private.is_admin()));
+create policy admin_delete on public.prize_redemptions for delete to authenticated
+    using ((select private.is_admin()));
 
 -- ---------- Alumno: solo lectura, y solo de lo suyo ----------
 
@@ -1215,6 +1296,8 @@ create policy student_read_own on public.weekly_star_awards for select to authen
     using (student_id = (select private.my_student_id()));
 create policy student_read_own on public.manual_rewards for select to authenticated
     using (student_id = (select private.my_student_id()));
+create policy student_read_own on public.prize_redemptions for select to authenticated
+    using (student_id = (select private.my_student_id()));
 
 
 -- =============================================================================
@@ -1232,6 +1315,7 @@ revoke all on function
     public.complete_session(),
     public.update_my_profile(text, text),
     public.grant_reward(uuid, uuid, public.reward_kind, integer, public.manual_origin, text, date),
+    public.redeem_prize(uuid, uuid, text, integer, date),
     public.save_card(jsonb)
 from public, anon;
 
@@ -1246,6 +1330,9 @@ grant insert, update, delete on
 to authenticated;
 -- Por columnas: ni usuario ni baja se cambian desde el navegador.
 grant update (display_name, gender, avatar_path) on public.students to authenticated;
+-- De una estrella solo se puede tocar la entrega, no de quién es ni cuándo se ganó.
+grant update (delivered_at) on public.weekly_star_awards to authenticated;
+grant delete on public.prize_redemptions to authenticated;
 
 grant execute on function
     public.get_study_queue(),
@@ -1253,6 +1340,7 @@ grant execute on function
     public.complete_session(),
     public.update_my_profile(text, text),
     public.grant_reward(uuid, uuid, public.reward_kind, integer, public.manual_origin, text, date),
+    public.redeem_prize(uuid, uuid, text, integer, date),
     public.save_card(jsonb)
 to authenticated;
 
