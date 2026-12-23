@@ -1,0 +1,345 @@
+/*
+ * Todo lo que el alumno lee y pide a Supabase. No escribe en ninguna tabla: lo hacen las
+ * funciones del servidor, que deciden puntos, repaso y premios. RLS ya filtra lo de cada quien.
+ * Los nombres de tablas, vistas y funciones son los de supabase/migrations/.
+ */
+
+import { getClient, run } from './supabase-client.js';
+import { uuid } from './outbox.js';
+import { mexicoDay } from './srs.js';
+import { weekDays } from './gamification.js';
+
+const AVATARS = 'avatars';
+/** Segundos que sirve el enlace a la foto: lo justo para que la página la cargue. */
+const PHOTO_LINK_SECONDS = 300;
+/** Ids por consulta: van en la URL y no debe crecer sin límite. */
+const CARDS_PER_REQUEST = 60;
+
+const db = () => getClient();
+const rpc = (name, args) => run(db().rpc(name, args));
+
+/* ---------- Rango, totales y semana ---------- */
+
+/** Rangos de menor a mayor, con sus nombres y colores. */
+async function getRanks() {
+    return run(db().from('ranks')
+        .select('min_points, theme_key, rank_names(gender, name), rank_themes(*)')
+        .order('min_points'));
+}
+
+const nameFor = (names, gender) => (names.find((n) => n.gender === gender) ?? names.find((n) => n.gender === 'male'))?.name ?? '';
+
+/** Junta la fila de student_ranks con el catálogo, que es quien sabe cómo se llama el siguiente. */
+export function rankState(row, ranks, gender) {
+    const points = row.points;
+    const next = ranks.find((rank) => rank.min_points === row.next_min_points) ?? null;
+    const span = next ? next.min_points - row.min_points : 0;
+    return {
+        name: row.rank_name,
+        themeKey: row.theme_key,
+        next: next && { name: nameFor(next.rank_names, gender) },
+        missing: next ? next.min_points - points : 0,
+        progress: next ? Math.max(0, Math.floor(((points - row.min_points) / span) * 100)) : 100,
+    };
+}
+
+/** Rango actual y paletas de todos, para vestir el inicio o la subida de rango. */
+export async function getRank(gender) {
+    const [row, ranks] = await Promise.all([
+        run(db().from('student_ranks').select('*').single()),
+        getRanks(),
+    ]);
+    return { rank: rankState(row, ranks, gender), themes: ranks.map((rank) => rank.rank_themes) };
+}
+
+/** Días activos, Perfects de la app y estrellas de la semana en curso. */
+export async function getWeek(today = mexicoDay()) {
+    const [monday] = weekDays(today);
+    const [days, perfects, stars] = await Promise.all([
+        run(db().from('study_days').select('study_date').gte('study_date', monday)),
+        run(db().from('perfect_awards').select('study_date').gte('study_date', monday)),
+        run(db().from('weekly_star_awards').select('milestone').eq('week_start', monday)),
+    ]);
+    return {
+        active: days.map((row) => row.study_date),
+        perfect: perfects.map((row) => row.study_date),
+        stars: stars.length,
+    };
+}
+
+const getStarCard = () => run(db().from('star_cards').select('earned, pending_delivery, spent, on_card').single());
+
+/* ---------- Inicio ---------- */
+
+export async function getHome(gender) {
+    const [ranked, totals, starCard, week, queue, open, anyCard] = await Promise.all([
+        getRank(gender),
+        run(db().from('student_totals').select('points, stars, perfects, app_perfects, manual_perfects').single()),
+        getStarCard(),
+        getWeek(),
+        getQueue(),
+        // respondida pero sin cerrar: se cerró la página justo después de la última tarjeta
+        run(db().from('session_results').select('kind').eq('study_date', mexicoDay()).is('completed', false).gt('graded', 0)),
+        run(db().from('cards').select('id').limit(1)),
+    ]);
+    const daily = queue.filter((row) => row.session_kind === 'daily').length;
+    const extended = queue.filter((row) => row.session_kind === 'extended');
+    return {
+        ...ranked,
+        totals,
+        starCard,
+        week,
+        study: {
+            daily,
+            extended: extended.length,
+            extendedNew: extended.filter((row) => row.status === 'new').length,
+            unclosed: daily === 0 && open.some((row) => row.kind === 'daily' || extended.length === 0),
+            hasCards: anyCard.length > 0,
+        },
+    };
+}
+
+/* ---------- Estudio ---------- */
+
+/** Pendientes de hoy en orden, con su session_kind. */
+export async function getQueue() {
+    const rows = await rpc('get_study_queue');
+    return rows.sort((a, b) => a.queue_position - b.queue_position);
+}
+
+/** Una fila de cards con sus hijas, en la forma que entienden math-engine y answer-checker. */
+export function toTemplate(row, { deck = '', signature = null } = {}) {
+    const ordered = (list) => [...(list ?? [])].sort((a, b) => a.position - b.position);
+    return {
+        id: row.id,
+        type: row.card_type,
+        deck,
+        front: row.front,
+        backMode: row.back_mode,
+        back: row.back ?? '',
+        showDecimalHint: row.show_decimal_hint,
+        variables: ordered(row.card_variables).map((v) => ({
+            name: v.name,
+            type: v.var_type,
+            excludeZero: v.exclude_zero,
+            min: v.min_value,
+            max: v.max_value,
+            step: v.step ?? 1,
+            decimals: v.decimals,
+            numMin: v.num_min,
+            numMax: v.num_max,
+            denMin: v.den_min,
+            denMax: v.den_max,
+            expr: v.expression,
+        })),
+        constraints: ordered(row.card_constraints).map((c) => c.expression).join('\n'),
+        requireIntegerResult: row.require_integer_result,
+        answerMode: row.answer_mode,
+        answerValue: row.answer_value ?? '',
+        requireSimplified: row.require_simplified,
+        distractors: ordered(row.card_distractors).map((d) => d.content).join('\n'),
+        srs: { lastInstanceSignature: signature },
+    };
+}
+
+/** Las plantillas de esas filas de la cola: Map de id → plantilla. */
+export async function getTemplates(queue) {
+    const batches = [];
+    for (let i = 0; i < queue.length; i += CARDS_PER_REQUEST) batches.push(queue.slice(i, i + CARDS_PER_REQUEST));
+    const [paths, ...cards] = await Promise.all([
+        run(db().from('deck_paths').select('deck_id, path')),
+        ...batches.map((batch) => run(db().from('cards')
+            .select('*, card_variables(*), card_constraints(*), card_distractors(*)')
+            .in('id', batch.map((row) => row.card_id)))),
+    ]);
+    const pathOf = new Map(paths.map((row) => [row.deck_id, row.path]));
+    const signatureOf = new Map(queue.map((row) => [row.card_id, row.last_instance_signature]));
+    return new Map(cards.flat().map((row) => [
+        row.id,
+        toTemplate(row, { deck: pathOf.get(row.deck_id), signature: signatureOf.get(row.id) }),
+    ]));
+}
+
+/** Cómo va hoy cada tarjeta: 'failed' o 'almost'. Las acertadas o sin responder no están. */
+export async function getMarks() {
+    const rows = await run(db().from('study_answers')
+        .select('card_id, outcome, study_sessions!inner(study_date)')
+        .eq('study_sessions.study_date', mexicoDay())
+        .order('answered_at'));
+    const marks = new Map();
+    for (const row of rows) applyMark(marks, row.card_id, row.outcome);
+    return marks;
+}
+
+export function applyMark(marks, cardId, outcome) {
+    if (outcome === 'correct') marks.delete(cardId);
+    else if (outcome === 'incorrect') marks.set(cardId, 'failed');
+    else if (!marks.has(cardId)) marks.set(cardId, 'almost');
+}
+
+/** Puntos de cada logro: { first_try, after_almost, corrected, self_graded }. */
+export async function getPointRules() {
+    const rows = await run(db().from('point_rules').select('achievement, points'));
+    return Object.fromEntries(rows.map((row) => [row.achievement, row.points]));
+}
+
+/**
+ * Envía una respuesta. «id» lo pone la cola de envíos y se conserva al reintentar. accepted =
+ * false: la tarjeta ya no estaba pendiente (otra pestaña, o el profesor la quitó o cambió).
+ */
+export async function submitAnswer({ id, cardId, outcome, mode, signature, response = null }) {
+    try {
+        const [row] = [await rpc('submit_answer', {
+            p_answer_id: id,
+            p_card_id: cardId,
+            p_outcome: outcome,
+            p_answer_mode: mode,
+            p_instance_signature: signature.slice(0, 1000),
+            p_response: response?.slice(0, 200) ?? null,
+        })].flat();
+        return row;
+    } catch (error) {
+        // el profesor cambió cómo se responde mientras estaba en pantalla: reintentar no sirve
+        if (error.code === '22023') return { accepted: false, points: 0, stars: 0, day_active: false };
+        throw error;
+    }
+}
+
+/** Si la última sesión sí se cerró pero la respuesta se perdió en el camino, la recupera. */
+async function lastClosed(kind) {
+    const [session] = await run(db().from('study_sessions').select('id')
+        .eq('study_date', mexicoDay())
+        .eq('kind', kind)
+        .not('completed_at', 'is', null)
+        .order('completed_at', { ascending: false })
+        .limit(1));
+    if (!session) return null;
+    const [result, perfects] = await Promise.all([
+        run(db().from('session_results').select('*').eq('session_id', session.id).single()),
+        run(db().from('perfect_awards').select('session_id').eq('session_id', session.id)),
+    ]);
+    return { ...result, completed: true, stars: 0, flawless: result.failures === 0, perfect: perfects.length > 0, rank_up_id: null };
+}
+
+/**
+ * Cierra la sesión de hoy si no queda nada pendiente en ella. «retryOf» es el tipo de sesión
+ * que se estaba cerrando cuando falló el intento anterior.
+ */
+export async function completeSession({ retryOf = null } = {}) {
+    let [row] = [await rpc('complete_session')].flat();
+    if (!row.completed && retryOf && row.pending_cards === 0) {
+        const closed = await lastClosed(retryOf);
+        if (closed) row = { ...closed, extended_cards: row.extended_cards, pending_cards: 0 };
+    }
+    return {
+        completed: row.completed,
+        kind: row.kind,
+        pendingCards: row.pending_cards,
+        extendedCards: row.extended_cards,
+        graded: row.graded,
+        evaluable: row.evaluable,
+        firstTry: row.first_try,
+        corrected: row.corrected,
+        points: row.points,
+        stars: row.stars,
+        flawless: row.flawless,
+        perfect: row.perfect,
+        rankUp: row.rank_up_id !== null,
+    };
+}
+
+export async function hasCards() {
+    return (await run(db().from('cards').select('id').limit(1))).length > 0;
+}
+
+/* ---------- Perfil ---------- */
+
+/** Enlace temporal a una foto del bucket privado, o null si no hay o no se pudo. */
+export async function getPhotoUrl(path) {
+    if (!path) return null;
+    try {
+        const { signedUrl } = await run(db().storage.from(AVATARS).createSignedUrl(path, PHOTO_LINK_SECONDS));
+        return signedUrl;
+    } catch (error) {
+        console.warn(`Sin foto: ${error.message}`);
+        return null;
+    }
+}
+
+async function removePhoto(path) {
+    try {
+        await run(db().storage.from(AVATARS).remove([path]));
+    } catch (error) {
+        // queda un archivo suelto en su carpeta: no cambia nada para el alumno
+        console.warn(`No se borró la foto anterior: ${error.message}`);
+    }
+}
+
+/**
+ * Guarda nombre y foto: sube el archivo nuevo, actualiza el perfil y borra el anterior.
+ * photo: undefined = la misma, null = ninguna, { blob } = nueva. Devuelve al alumno al día.
+ */
+export async function saveProfile(student, { name, photo }) {
+    const before = student.avatar_path;
+    let path = photo === undefined ? before : null;
+    if (photo) {
+        // el mismo archivo si se reintenta: quizá la vez anterior sí llegó
+        photo.path ??= `${student.id}/${uuid()}.${photo.blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
+        path = photo.path;
+        if (!photo.uploaded) await uploadPhoto(path, photo.blob);
+        photo.uploaded = true;
+    }
+    try {
+        await rpc('update_my_profile', { p_display_name: name, p_avatar_path: path });
+    } catch (error) {
+        // sin internet no se sabe si se guardó: borrarla podría dejar el perfil sin foto
+        if (photo && error.kind !== 'network') {
+            await removePhoto(path);
+            photo.path = null;
+            photo.uploaded = false;
+        }
+        throw error;
+    }
+    if (before && before !== path) await removePhoto(before);
+    return { ...student, display_name: name, avatar_path: path };
+}
+
+async function uploadPhoto(path, blob) {
+    try {
+        await run(db().storage.from(AVATARS).upload(path, blob, { contentType: blob.type, upsert: false }));
+    } catch (error) {
+        const status = String(error.cause?.statusCode ?? error.cause?.status);
+        if (status !== '409') throw error; // 409: ya estaba subida de un intento anterior
+    }
+}
+
+/* ---------- Mis tarjetas ---------- */
+
+export async function getCardsPage() {
+    const [starCard, redemptions, packs, stamps] = await Promise.all([
+        getStarCard(),
+        run(db().from('prize_redemptions').select('id, prize, stars_spent, redeemed_on')
+            .order('redeemed_on', { ascending: false })
+            .order('created_at', { ascending: false })),
+        run(db().from('class_pack_status').select('pack_id, starts_on, expires_on, used, remaining, status')),
+        run(db().from('class_stamps').select('pack_id, slot, attended_on, note').order('slot')),
+    ]);
+    return {
+        starCard,
+        redemptions,
+        packs: sortPacks(packs).map((pack) => ({
+            ...pack,
+            stamps: stamps.filter((stamp) => stamp.pack_id === pack.pack_id),
+        })),
+    };
+}
+
+/** Las activas primero, la que vence antes arriba; después el historial, de reciente a antigua. */
+export function sortPacks(packs) {
+    const active = packs.filter((pack) => pack.status === 'activa');
+    const past = packs.filter((pack) => pack.status !== 'activa');
+    return [
+        ...active.sort((a, b) => a.expires_on.localeCompare(b.expires_on)),
+        ...past.sort((a, b) => b.starts_on.localeCompare(a.starts_on)),
+    ];
+}
