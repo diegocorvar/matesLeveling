@@ -1,0 +1,176 @@
+/*
+ * Alumnos del panel: cuenta, asignaciones, premios y paquetes de clases. Lo que toca la cuenta
+ * (alta, usuario, contraseña, baja y borrado) lo hace la Edge Function «admin-students».
+ */
+
+import { ApiError } from './supabase-client.js';
+import { all, db, query, rpc } from './admin-client.js';
+
+const STUDENT = 'id, username, display_name, gender, avatar_path, daily_card_limit, created_at, deactivated_at';
+/** Más que en las consultas: la función puede tardar en despertar y hace varios pasos. */
+const FUNCTION_TIMEOUT_MS = 30000;
+
+/* ---------- Lista ---------- */
+
+/** Todos los alumnos (o solo uno) con su rango, su tarjetita y cuántos paquetes tienen activos. */
+export async function getStudents(id = null) {
+    const only = (request, column) => (id ? request.eq(column, id) : request);
+    const [students, ranks, cards, packs] = await Promise.all([
+        all(() => only(db().from('students').select(STUDENT), 'id').order('id')),
+        all(() => only(db().from('student_ranks').select('student_id, rank_name, theme_key'), 'student_id').order('student_id')),
+        all(() => only(db().from('star_cards').select('student_id, pending_delivery, on_card'), 'student_id').order('student_id')),
+        all(() => only(db().from('class_pack_status').select('pack_id, student_id').eq('status', 'activa'), 'student_id').order('pack_id')),
+    ]);
+    const rankOf = new Map(ranks.map((row) => [row.student_id, row]));
+    const cardOf = new Map(cards.map((row) => [row.student_id, row]));
+    return students.map((student) => ({
+        ...student,
+        rank_name: rankOf.get(student.id)?.rank_name ?? '',
+        on_card: cardOf.get(student.id)?.on_card ?? 0,
+        pending_delivery: cardOf.get(student.id)?.pending_delivery ?? 0,
+        active_packs: packs.filter((pack) => pack.student_id === student.id).length,
+    })).sort((a, b) => a.display_name.localeCompare(b.display_name, 'es') || a.username.localeCompare(b.username));
+}
+
+/* ---------- Cuenta ---------- */
+
+const UNREACHABLE = 'No se pudo llamar a la función admin-students. Revisa tu internet; si todo lo demás carga, '
+    + 'falta desplegarla o agregar esta dirección a ALLOWED_ORIGINS (supabase/DESIGN.md).';
+
+async function callFunction(action, fields) {
+    const { data, error } = await db().functions.invoke('admin-students', {
+        body: { action, ...fields }, timeout: FUNCTION_TIMEOUT_MS,
+    });
+    if (!error) return data;
+    // sin respuesta: sin internet, o el navegador la bloqueó por el origen
+    if (!error.context?.json) throw new ApiError('network', { message: UNREACHABLE, cause: error });
+    const { status } = error.context;
+    const body = await error.context.json().catch(() => ({}));
+    if (status === 401) throw new ApiError('session', { cause: error });
+    if (!body.error && status === 404) throw new ApiError('server', { message: UNREACHABLE, code: 'not_deployed', cause: error });
+    throw new ApiError('server', { message: body.error && body.message, code: body.error, cause: error });
+}
+
+/** { username, password, display_name, gender, daily_card_limit } → fila de students */
+export const createStudent = async (fields) => (await callFunction('create', fields)).student;
+export const changeUsername = (id, username) => callFunction('change_username', { id, username });
+export const resetPassword = (id, password) => callFunction('reset_password', { id, password });
+export const setActive = (id, active) => callFunction(active ? 'reactivate' : 'deactivate', { id });
+export const deleteStudent = (id) => callFunction('delete', { id });
+
+/** Nombre visible, género y tope propio (null = el general). */
+export const updateStudent = (id, changes) => query(db().from('students').update(changes).eq('id', id).select('id').single());
+
+/* ---------- Asignaciones ---------- */
+
+/** Reglas propias del alumno, como Map de id → 'included' | 'excluded'. */
+export async function getAssignments(id) {
+    const [decks, cards] = await Promise.all([
+        all(() => db().from('deck_assignments').select('deck_id, access').eq('student_id', id).order('deck_id')),
+        all(() => db().from('card_assignments').select('card_id, access').eq('student_id', id).order('card_id')),
+    ]);
+    return {
+        decks: new Map(decks.map((row) => [row.deck_id, row.access])),
+        cards: new Map(cards.map((row) => [row.card_id, row.access])),
+    };
+}
+
+/** kind: 'deck' o 'card'. access null = borrar la regla y volver a heredar. */
+export function setAssignment(kind, studentId, targetId, access) {
+    const table = db().from(`${kind}_assignments`);
+    const target = `${kind}_id`;
+    return query(access
+        ? table.upsert({ student_id: studentId, [target]: targetId, access }, { onConflict: `student_id,${target}` })
+        : table.delete().eq('student_id', studentId).eq(target, targetId));
+}
+
+/* ---------- Premios ---------- */
+
+export async function getRewards(id, historyLimit) {
+    const mine = (view, columns) => db().from(view).select(columns).eq('student_id', id);
+    const [totals, card, stars, redemptions, history] = await Promise.all([
+        query(mine('student_totals', 'points, stars, app_perfects, manual_perfects').single()),
+        query(mine('star_cards', 'earned, pending_delivery, spent, on_card').single()),
+        query(mine('weekly_star_awards', 'week_start, milestone, awarded_at, delivered_at')
+            .order('awarded_at', { ascending: false }).limit(200)),
+        query(mine('prize_redemptions', 'id, stars_spent, prize, redeemed_on')
+            .order('redeemed_on', { ascending: false }).order('created_at', { ascending: false }).limit(200)),
+        // uno de más, para saber si hay otra página
+        query(mine('reward_history', 'awarded_on, kind, amount, origin, manual_reward_id')
+            .order('awarded_on', { ascending: false }).order('origin').order('kind').limit(historyLimit + 1)),
+    ]);
+    const manual = history.map((row) => row.manual_reward_id).filter(Boolean);
+    const notes = manual.length
+        ? await query(db().from('manual_reward_notes').select('reward_id, note').in('reward_id', manual)) : [];
+    const noteOf = new Map(notes.map((row) => [row.reward_id, row.note]));
+    return {
+        totals,
+        card,
+        stars,
+        redemptions,
+        history: history.slice(0, historyLimit).map((row) => ({ ...row, note: noteOf.get(row.manual_reward_id) ?? '' })),
+        hasMore: history.length > historyLimit,
+    };
+}
+
+/** Marca una estrella semanal como puesta en la tarjetita, o lo deshace. */
+export function setDelivered(id, star, delivered) {
+    // con el reloj de esta computadora atrasado, la entrega quedaría antes de haberla ganado
+    const at = new Date(Math.max(Date.now(), Date.parse(star.awarded_at) + 1000)).toISOString();
+    return query(db().from('weekly_star_awards').update({ delivered_at: delivered ? at : null })
+        .eq('student_id', id).eq('week_start', star.week_start).eq('milestone', star.milestone)
+        .select('milestone').single());
+}
+
+export const grantReward = (rewardId, studentId, { kind, amount, origin, note, date }) => rpc('grant_reward', {
+    p_reward_id: rewardId, p_student_id: studentId, p_kind: kind, p_amount: amount,
+    p_origin: origin, p_note: note || null, p_awarded_on: date,
+});
+
+/** Devuelve cuántas estrellas le quedan en la tarjetita. */
+export const redeemPrize = (redemptionId, studentId, { prize, stars, date }) => rpc('redeem_prize', {
+    p_redemption_id: redemptionId, p_student_id: studentId, p_prize: prize, p_stars_spent: stars, p_redeemed_on: date,
+});
+
+export const deleteRedemption = (redemptionId) => query(db().from('prize_redemptions').delete().eq('id', redemptionId));
+
+/* ---------- Paquetes de 8 clases ---------- */
+
+export async function getPacks(id) {
+    const [packs, stamps] = await Promise.all([
+        query(db().from('class_pack_status').select('pack_id, starts_on, expires_on, used, remaining, status').eq('student_id', id)),
+        all(() => db().from('class_stamps').select('pack_id, slot, attended_on, note, class_packs!inner(student_id)')
+            .eq('class_packs.student_id', id).order('pack_id').order('slot')),
+    ]);
+    return packs.map((pack) => ({ ...pack, stamps: stamps.filter((stamp) => stamp.pack_id === pack.pack_id) }));
+}
+
+export async function createPack(packId, studentId, { startsOn, expiresOn }) {
+    try {
+        await query(db().from('class_packs').insert({ id: packId, student_id: studentId, starts_on: startsOn, expires_on: expiresOn }));
+    } catch (error) {
+        // el mismo id: la vez anterior sí se guardó, aunque no llegara la respuesta
+        if (error.code !== '23505') throw error;
+    }
+}
+
+export const setPackExpiry = (packId, expiresOn) => query(db().from('class_packs').update({ expires_on: expiresOn })
+    .eq('id', packId).select('id').single());
+
+export const deletePack = (packId) => query(db().from('class_packs').delete().eq('id', packId));
+
+/** date y note pueden ser null. «isNew» distingue sellar una libre de corregir una sellada. */
+export async function saveStamp(packId, slot, { date, note }, isNew) {
+    const row = { attended_on: date || null, note: note || null };
+    const table = db().from('class_stamps');
+    try {
+        await query(isNew
+            ? table.insert({ pack_id: packId, slot, ...row })
+            : table.update(row).eq('pack_id', packId).eq('slot', slot).select('slot').single());
+    } catch (error) {
+        if (error.code === '23505') throw new ApiError('server', { code: 'stamped', message: 'Esa casilla ya estaba sellada.' });
+        throw error;
+    }
+}
+
+export const removeStamp = (packId, slot) => query(db().from('class_stamps').delete().eq('pack_id', packId).eq('slot', slot));

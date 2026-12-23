@@ -5,7 +5,8 @@
 
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './supabase-config.js';
 
-const SESSION_KEY = 'matesLeveling.auth';
+/** Dónde queda la sesión en este navegador: la del alumno, salvo que la página diga otra. */
+let sessionKey = 'matesLeveling.auth';
 /** Con mala señal, mejor avisar y dejar reintentar que esperar para siempre. */
 const TIMEOUT_MS = 12000;
 
@@ -68,6 +69,11 @@ const withTimeout = (input, init = {}) => fetch(input, {
 
 let client = null;
 
+/** Antes de pedir el cliente. El panel usa la suya, para no cerrar la del alumno ni al revés. */
+export function useSessionKey(key) {
+    sessionKey = key;
+}
+
 /** Se crea al pedirlo: la vista previa de rangos no llega a tocar la sesión. */
 export function getClient() {
     if (client) return client;
@@ -77,7 +83,7 @@ export function getClient() {
     if (!globalThis.supabase?.createClient) throw new ApiError('network');
     client = globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
         auth: {
-            storageKey: SESSION_KEY,
+            storageKey: sessionKey,
             persistSession: true,
             autoRefreshToken: true,
             // no hay enlaces de correo que devuelvan un token en la URL
@@ -91,7 +97,7 @@ export function getClient() {
 /** Olvida la sesión en este dispositivo aunque no haya internet para avisar al servidor. */
 export function forgetSession() {
     try {
-        localStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem(sessionKey);
     } catch { /* sin almacenamiento no había sesión guardada */ }
 }
 
