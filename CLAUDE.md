@@ -31,6 +31,8 @@ su inicio en `index.html` y repasa en `study.html`.
 | `assets/js/gamification.js` | Rangos, puntos, semana y estrellas, Perfects, sesión abierta |
 | `assets/js/ranks-theme.js` + `assets/css/ranks.css` | Aspecto de los rangos: paleta, emblema, marco, barra y subida |
 | `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio |
+| `assets/js/profile.js` | Diálogo de nombre y foto del inicio |
+| `tests/` | Pruebas sin dependencias: `node --test` |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Mazos y sub-mazos `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
@@ -63,7 +65,7 @@ requireSimplified (true), distractors (texto separado por comas), tags, createdA
 srs { status ('new'|'learning'|'review'|'relearning'), intervalDays, easeFactor,
 repetitions, lapses, dueAt (ISO), lastInstanceSignature }`.
 
-**`matesLeveling.student`**: `{ version, name, points, stars, perfects, lastSessionDate,
+**`matesLeveling.student`**: `{ version, name, avatarDataUrl, points, stars, perfects, lastSessionDate,
 week: {id (lunes), days: {fecha: {solved, active, perfect}}, stars} | null, rankSeen,
 sessions: [últimas 60 {date, graded, evaluable, firstTry, corrected, points, stars,
 flawless, perfect, rankUp}], openSession: {date, cards: {id: 'almost'|'failed'}, hadFail,
@@ -76,7 +78,21 @@ arma con su historial.
 **`matesLeveling.audio`**: `{ muted, last: {contexto: última voz} }`.
 
 `load()` completa los campos que falten en plantillas antiguas. Datos dañados se respaldan
-en `<clave>.respaldo`. No hay interfaz para escribir `name` (sin login a propósito).
+en `<clave>.respaldo`. No hay login.
+
+**`sessionStorage` `matesLeveling.voz`**: voz que el estudio deja para que la diga el inicio.
+
+### Perfil (nombre y foto)
+
+- El avatar de `index.html` es un botón (lápiz en la esquina) que abre un `<dialog>` nativo:
+  vista previa con el marco del rango, `Nombre`, subir/cambiar/quitar foto, Cancelar y
+  Guardar. Nada se escribe hasta pulsar Guardar.
+- La foto se recorta centrada a **256×256** y se guarda como data URL **WebP** (JPEG si el
+  navegador no codifica WebP), calidad 0.82. Pesa unos pocos KB.
+- Todo se guarda con `saveIdentity()` de `storage.js` (nombre de 24 caracteres como mucho).
+  Con Supabase, `avatarDataUrl` pasará a ser la URL de Storage: cambiar `saveIdentity` e
+  `isAvatar`, que hoy solo admite data URL.
+- Nombre vacío → saludo «¡Hola!». `avatarDataUrl: null` → icono por defecto.
 
 ## Reglas implementadas
 
@@ -164,8 +180,13 @@ app, y solo cuentan los días de **lunes a viernes**.
 
 En el rango 7 la barra va al 100 % y dice «Rango máximo alcanzado».
 
+**Unión emblema–barra**: el riel empieza bajo el centro del emblema (`z-index` por encima)
+y el avance se mide desde su borde (`--cover`), así que no queda hueco y un porcentaje bajo
+se ve. `--rank-progress` va de **0 a 1**, no en porcentaje.
+
 **Vista previa**: `index.html?rank=0…7` (y `&progress=0…100`, 65 por defecto) muestra
-cualquier rango con el aviso «Vista previa», sin escribir en `localStorage`.
+cualquier rango con el aviso «Vista previa de rango», sin escribir en `localStorage` (salvo
+que se guarde el perfil a propósito).
 
 **Subida de rango**: el resumen de la sesión la celebra una sola vez (`rankSeen`).
 
@@ -177,14 +198,21 @@ cualquier rango con el aviso «Vista previa», sin escribir en `localStorage`.
 | `card/corrected/` | Acierto de una tarjeta que hoy fue fallo o «casi» |
 | `card/almost/` + `simplify/` o `format/` | «Casi»: 70 % la del motivo, 30 % la general |
 | `card/incorrect/` | Fallo («Otra vez» usa solo `ups`) |
-| `session/retry/` | Ninguna tarjeta acertada al primer intento |
-| `session/perfect/` | Sin fallos y con alguna evaluable |
-| `session/comeback/` | Dos o más fallos corregidos |
-| `session/good/` | Mayoría bien al primer intento |
-| `session/ok/` | El resto |
+| `session/retry/` | **No es un resultado**: segundo fallo seguido de una tarjeta, o salir a medias |
+| `session/perfect/` | Fin: sin fallos y con alguna evaluable |
+| `session/comeback/` | Fin: dos o más corregidos, o ninguno a la primera y todo corregido |
+| `session/good/` | Fin: mayoría bien al primer intento |
+| `session/ok/` | Fin: el resto |
 | `milestone/rank_up/`, `milestone/star/` | Subida de rango y estrella, después del resultado |
 
-- Las carpetas de sesión se evalúan en ese orden (`sessionPool`).
+- Los resultados (`perfect`, `comeback`, `good`, `ok`) se evalúan en ese orden
+  (`sessionPool`). Una sesión terminada tiene todo corregido: **nunca** suena `retry`.
+- **Racha de fallos** (`verdictPool`): desde el segundo fallo seguido de la misma tarjeta,
+  `session/retry` **sustituye** a la voz de error (también con «Otra vez»). Acertarla o
+  cambiar de día reinicia la racha; fallar tarjetas distintas no cuenta.
+- **Abandono**: al pulsar `← Salir` con un fallo sin corregir se encarga una voz de `retry`
+  y la dice `index.html` (la navegación la cortaría). Si el navegador no permite
+  reproducirla, no pasa nada.
 - Nunca dos voces a la vez: la de una tarjeta corta a la anterior; las del final se
   encadenan con 320 ms de pausa. No se repite la última voz de cada contexto.
 - Web Audio con caché en memoria (tarjetas primero) y `<audio>` de reserva. Si algo falla,
@@ -211,4 +239,4 @@ en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no
 - Algunos mensajes de `math-engine.js` dicen «Bloque» aunque la interfaz dice «Variables».
 - No hay `favicon.ico`; las tres páginas declaran `star.webp` como icono.
 - `admin.html` no tiene acceso protegido y comparte `localStorage` con el alumno.
-- No hay pruebas automatizadas dentro del repositorio.
+- Las pruebas del repositorio solo cubren la elección de voz (`tests/audio.test.mjs`).
