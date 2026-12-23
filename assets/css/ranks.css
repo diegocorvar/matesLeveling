@@ -55,7 +55,13 @@
 
 /* ---------- Barra ---------- */
 
+/*
+ * El riel empieza bajo el centro del emblema, así ningún contorno deja un hueco. Ese
+ * tramo tapado mide --cover y no cuenta como avance.
+ */
 .rank-bar {
+    --emblem: 3.75rem;
+    --cover: 1.625rem;
     display: flex;
     align-items: center;
     margin-block: var(--space-2);
@@ -65,9 +71,9 @@
     position: relative;
     z-index: 2;
     flex: none;
-    width: 3.75rem;
-    height: 3.75rem;
-    margin-right: -0.375rem;
+    width: var(--emblem);
+    height: var(--emblem);
+    margin-right: calc(var(--emblem) / -2);
     overflow: visible;
 }
 
@@ -99,7 +105,7 @@
 .rank-progress-well {
     display: block;
     height: 100%;
-    padding-left: 0.375rem;
+    overflow: hidden;
     border-radius: var(--round, 0.25rem);
     background: var(--well, var(--color-track));
     clip-path: var(--shape, none);
@@ -108,7 +114,11 @@
 .rank-progress-fill {
     position: relative;
     display: block;
-    width: var(--rank-progress, 0%);
+    /* --rank-progress va de 0 a 1; en 0 no asoma nada */
+    width: calc(
+        var(--cover) * min(1, var(--rank-progress, 0) * 1000)
+        + (100% - var(--cover)) * var(--rank-progress, 0)
+    );
     max-width: 100%;
     height: 100%;
     overflow: hidden;
@@ -119,9 +129,9 @@
 .rank-threads {
     position: absolute;
     top: 0;
-    right: 0.625rem;
-    left: 0;
-    width: calc(100% - 0.625rem);
+    /* nacen bajo el emblema y quedan centrados con la gema clave */
+    left: calc(var(--cover) - 0.625rem);
+    width: calc(100% - var(--cover) + 0.625rem);
     height: 100%;
     overflow: visible;
 }
@@ -141,7 +151,8 @@
 .rank-foot {
     position: absolute;
     z-index: 2;
-    left: calc(50% - 0.3125rem);
+    /* centrados en el tramo visible de la barra */
+    left: calc(50% - 0.3125rem + var(--cover) / 2);
     width: 4rem;
     overflow: visible;
     transform: translateX(-50%);
@@ -160,6 +171,7 @@
 .rank-particle {
     position: absolute;
     z-index: 3;
+    left: calc(var(--cover) + (100% - var(--cover)) * var(--x));
     width: 3px;
     height: 3px;
     border-radius: 50%;
@@ -200,7 +212,7 @@
 [data-rank='2'] .rank-progress-well::after {
     content: '';
     position: absolute;
-    inset: 0 0 0 0.375rem;
+    inset: 0 0 0 var(--cover);
     background:
         linear-gradient(90deg, transparent calc(100% - 2px), rgb(0 0 0 / 0.6) 0) 0 0 / 12.5% 45% repeat-x,
         linear-gradient(90deg, transparent calc(100% - 2px), rgb(255 255 255 / 0.35) 0) 0 100% / 12.5% 30% repeat-x;

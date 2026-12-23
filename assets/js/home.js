@@ -60,7 +60,7 @@ function renderRank({ index, current, next, progress, missing }) {
     const bar = $('#rank-progress-bar');
     bar.setAttribute('aria-valuenow', progress);
     bar.setAttribute('aria-valuetext', `${progress} %. ${message}`);
-    bar.style.setProperty('--rank-progress', `${progress}%`);
+    bar.style.setProperty('--rank-progress', progress / 100);
 
     applyTheme($('#rank-card'), index);
     decorateBar($('#rank-bar'), index);

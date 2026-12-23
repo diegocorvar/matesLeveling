@@ -366,7 +366,7 @@ export function decorateBar(bar, index) {
     if (KEYSTONES[index]) html.push(svg('rank-keystone', '0 0 64 24', KEYSTONES[index](theme, `clave${++serial}`), ' data-ornament'));
     if (FOOTS[index]) html.push(svg('rank-foot', '0 0 64 16', FOOTS[index](theme), ' data-ornament'));
     for (const [x, y, delay] of PARTICLES[index] ?? []) {
-        html.push(`<i class="rank-particle" data-ornament style="left:${x}%;top:${y}%;animation-delay:-${delay}s"></i>`);
+        html.push(`<i class="rank-particle" data-ornament style="--x:${x / 100};top:${y}%;animation-delay:-${delay}s"></i>`);
     }
     track.insertAdjacentHTML('beforeend', html.join(''));
 
