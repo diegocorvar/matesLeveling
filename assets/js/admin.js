@@ -1,6 +1,6 @@
 /* Navegación y vistas del creador: «Mazos», «Agregar» y «Explorar». */
 
-import { load, save, createTemplate, newId, newSrs, examples } from './storage.js';
+import { load, save, syncSrs, createTemplate, newId, newSrs, examples } from './storage.js';
 import {
     SEPARATOR, addDeck, deckNames, deckRows, isInDeck, normalizeName, removeDeck, renameDeck,
 } from './decks.js';
@@ -16,6 +16,7 @@ let tab = 'mazos';
 
 /** Aplica un cambio y lo guarda; si no se puede guardar, lo deshace. */
 function commit(mutate) {
+    syncSrs(data);
     const backup = structuredClone(data);
     mutate();
     if (save(data)) return true;

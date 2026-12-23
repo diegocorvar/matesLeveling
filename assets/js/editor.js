@@ -8,6 +8,7 @@ import {
     renameInField, renameInExpression,
 } from './math-engine.js';
 import { createTemplate } from './storage.js';
+import { resolveAnswer } from './answer-checker.js';
 import { addDeck, deckNames, isInDeck } from './decks.js';
 
 export function el(tag, attributes = {}, ...children) {
@@ -56,7 +57,21 @@ function disarm(button) {
     button.textContent = button.dataset.label;
 }
 
-const plain = (tex) => tex.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2').replace(/\\sqrt\{([^}]*)\}/g, '√$1');
+const plain = (tex) => tex.replace(/\\sqrt\{([^}]*)\}/g, '√$1').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
+    .replace(/\\pm ?/g, '±').replace(/\\(left|right)/g, '');
+
+const MODE_NAMES = { input: 'Teclado matemático', multiple_choice: 'Opción múltiple', self_grade: 'Autoevaluación' };
+
+/** Por qué el modo elegido no se puede usar con esta instancia; '' si no hay problema. */
+function modeProblem(wanted, plan) {
+    if (wanted === 'input' && plan.mode !== 'input') {
+        return '«Teclado matemático» necesita un número: escribe «Valor a validar».';
+    }
+    if (wanted === 'multiple_choice' && plan.mode !== 'multiple_choice') {
+        return 'No se pueden armar 4 opciones: escribe 3 distractores distintos de la respuesta.';
+    }
+    return '';
+}
 
 export function createEditor(root, { kind, data, commit, onSaved }) {
     root.append(document.getElementById('editor-template').content.cloneNode(true));
@@ -79,6 +94,22 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
     function say(message, isError = false) {
         ui.status.textContent = message;
         ui.status.classList.toggle('is-error', isError);
+    }
+
+    const isSelfGraded = () => form.answerMode === 'self_grade'
+        || (form.answerMode === 'auto' && form.type === 'static');
+
+    /** Una línea para el profesor: cómo se responderá la tarjeta y qué se valida. */
+    function answerSummary(instance) {
+        const plan = resolveAnswer(form, instance);
+        const problem = modeProblem(form.answerMode, plan);
+        if (problem) return problem;
+        const notes = [`Se responde con: ${MODE_NAMES[plan.mode]}.`];
+        if (plan.mode !== 'self_grade' && instance.solution.tex) notes.push(`Valida: ${plain(instance.solution.tex)}.`);
+        else if (plan.mode === 'self_grade' && !isSelfGraded()) {
+            notes.push('Para que se corrija sola, escribe «Valor a validar».');
+        }
+        return notes.join(' ');
     }
 
     function touch() {
@@ -119,6 +150,7 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         syncDivisors();
         ui.previewError.hidden = true;
         ui.previewInfo.textContent = '';
+        ui.answerInfo.textContent = '';
         const empty = !form.front.trim();
         ui.previewFront.classList.toggle('is-placeholder', empty);
 
@@ -132,6 +164,7 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
             lastSignature = instance.signature;
             paint(ui.previewFront, instance.front);
             paint(ui.previewBack, instance.back);
+            ui.answerInfo.textContent = answerSummary(instance);
             const notes = [];
             if (instance.values.length) {
                 notes.push(`Valores: ${instance.values.map((v) => `${v.name} = ${plain(v.tex)}`).join(', ')}.`);
@@ -307,6 +340,9 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         form.front = ui.front.value = renameInField(form.front, from, to);
         form.back = ui.back.value = renameInField(form.back, from, to);
         form.constraints = ui.constraints.value = renameInExpression(form.constraints, from, to);
+        const renameValue = form.answerValue.includes('{{') ? renameInField : renameInExpression;
+        form.answerValue = ui.answerValue.value = renameValue(form.answerValue, from, to);
+        form.distractors = ui.distractors.value = renameInField(form.distractors, from, to);
         for (const v of form.variables) if (v.type === 'expr') v.expr = renameInExpression(v.expr, from, to);
         renderVariables();
         touch();
@@ -336,6 +372,8 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
 
     function insertMath(before, after = '') {
         const field = activeField;
+        // el valor a validar y los distractores ya son matemáticas: sin $…$
+        if (field === ui.answerValue || field === ui.distractors) return replaceSelection(before, after);
         const { inMath, inCalc } = cursorContext(field.value, field.selectionStart);
         // un campo que ya es pura operación no necesita $…$
         const pureMath = !field.value.includes('$') && field.value.trim() !== '' && looksLikeMath(field.value);
@@ -425,6 +463,11 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         ui.autoNote.hidden = manual;
         ui.decimalField.hidden = manual;
         if (!manual && activeField === ui.back) activeField = ui.front;
+
+        const self = isSelfGraded();
+        ui.selfNote.hidden = !self;
+        ui.answerFields.hidden = self;
+        if (self && (activeField === ui.answerValue || activeField === ui.distractors)) activeField = ui.front;
     }
 
     function setCollapsed(section, collapsed) {
@@ -441,6 +484,11 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         ui.constraints.value = form.constraints;
         ui.integerOnly.checked = form.requireIntegerResult;
         ui.advanced.open = false;
+        ui.answerMode.value = form.answerMode;
+        ui.answerValue.value = form.answerValue;
+        ui.requireSimplified.checked = form.requireSimplified;
+        ui.distractors.value = form.distractors;
+        ui.distractorsBox.open = form.answerMode === 'multiple_choice';
         ui.tagInput.value = '';
         activeField = ui.front;
         zeroChosen.clear();
@@ -480,7 +528,11 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         if (manual && !form.back.trim()) return fail('Falta el Reverso.');
         try {
             // varias semillas, para no guardar una plantilla que falla a veces
-            for (let i = 1; i <= 25; i++) generate(form, { seed: seed + i * 7919 });
+            for (let i = 1; i <= 25; i++) {
+                const instance = generate(form, { seed: seed + i * 7919 });
+                const problem = modeProblem(form.answerMode, resolveAnswer(form, instance));
+                if (problem) throw new Error(problem);
+            }
         } catch (error) {
             renderPreview();
             return fail(`No se guardó: ${error.message}`);
@@ -496,7 +548,8 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         const saved = commit(() => {
             addDeck(data, template.deck);
             const index = data.templates.findIndex((t) => t.id === editingId);
-            if (index >= 0) data.templates[index] = template;
+            // el estado de repaso es del alumno: editar el texto no lo pisa
+            if (index >= 0) data.templates[index] = { ...template, srs: data.templates[index].srs };
             else data.templates.push(template);
         });
         if (!saved) return fail('No se pudo guardar en este navegador.');
@@ -531,6 +584,13 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
     bind(ui.decimalHint, 'change', 'showDecimalHint', (node) => node.checked);
     bind(ui.constraints, 'input', 'constraints');
     bind(ui.integerOnly, 'change', 'requireIntegerResult', (node) => node.checked);
+    bind(ui.answerMode, 'change', 'answerMode');
+    bind(ui.answerValue, 'input', 'answerValue');
+    bind(ui.requireSimplified, 'change', 'requireSimplified', (node) => node.checked);
+    bind(ui.distractors, 'input', 'distractors');
+    ui.answerMode.addEventListener('change', () => {
+        if (form.answerMode === 'multiple_choice') ui.distractorsBox.open = true;
+    });
     ui.deck.addEventListener('change', () => {
         form.deck = ui.deck.value;
         // en «Agregar» elegir mazo no es contenido por perder
@@ -538,7 +598,9 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         say('');
     });
 
-    for (const field of [ui.front, ui.back]) field.addEventListener('focus', () => { activeField = field; });
+    for (const field of [ui.front, ui.back, ui.answerValue, ui.distractors]) {
+        field.addEventListener('focus', () => { activeField = field; });
+    }
 
     root.querySelectorAll('[data-snippet]').forEach((button) => {
         button.addEventListener('click', () => insertSnippet(button.dataset.snippet));

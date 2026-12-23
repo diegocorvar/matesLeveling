@@ -159,6 +159,38 @@
                     </div>
                 </section>
 
+                <section class="section" data-section="answer">
+                    <div class="section-head">
+                        <button type="button" class="section-toggle" aria-expanded="true">Modo de respuesta</button>
+                        <div class="section-tools">
+                            <select class="slim" data-el="answerMode" aria-label="Modo de respuesta">
+                                <option value="auto">Automático</option>
+                                <option value="input">Teclado matemático</option>
+                                <option value="multiple_choice">Opción múltiple</option>
+                                <option value="self_grade">Autoevaluación</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="section-body">
+                        <p class="auto-note" data-el="selfNote">El alumno ve la respuesta y elige «Otra vez» o «Bien».</p>
+                        <div data-el="answerFields">
+                            <div class="answer-row">
+                                <label class="answer-value"><span>Valor a validar</span>
+                                    <input type="text" class="code" data-el="answerValue" maxlength="200" spellcheck="false"
+                                        autocomplete="off" placeholder="Opcional: {{= x}}">
+                                </label>
+                                <label class="check"><input type="checkbox" data-el="requireSimplified"> Exigir fracción simplificada</label>
+                            </div>
+                            <details class="advanced" data-el="distractorsBox">
+                                <summary>Distractores opcionales</summary>
+                                <input type="text" class="code" data-el="distractors" maxlength="300" spellcheck="false"
+                                    autocomplete="off" aria-label="Distractores separados por coma"
+                                    placeholder="{{= -x}}, {{= x + 1}}, 0">
+                            </details>
+                        </div>
+                    </div>
+                </section>
+
                 <section class="section" data-section="variables" data-dynamic>
                     <div class="section-head">
                         <button type="button" class="section-toggle" aria-expanded="true">Variables random</button>
@@ -203,6 +235,7 @@
                         <div class="face" data-el="previewFront"></div>
                         <div class="face face-back" data-el="previewBack" hidden></div>
                     </div>
+                    <p class="preview-info" data-el="answerInfo"></p>
                     <p class="preview-info" data-el="previewInfo"></p>
                 </div>
             </section>

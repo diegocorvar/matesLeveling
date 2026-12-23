@@ -131,6 +131,12 @@ export function saveProfile(profile) {
     }
 }
 
+/** Trae el repaso que la vista de estudio haya guardado desde otra pestaña. */
+export function syncSrs(data) {
+    const stored = new Map(load().data.templates.map((t) => [t.id, t.srs]));
+    for (const template of data.templates) template.srs = stored.get(template.id) ?? template.srs;
+}
+
 const int = (name, min, max, excludeZero = false) => (
     { name, type: 'int', min, max, step: 1, excludeZero }
 );

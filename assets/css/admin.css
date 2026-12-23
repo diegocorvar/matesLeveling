@@ -803,6 +803,33 @@ button.twisty:hover {
     width: auto;
 }
 
+/* Modo de respuesta */
+.answer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+}
+
+.answer-value {
+    display: flex;
+    flex: 1 1 15rem;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+
+.admin .answer-value input {
+    flex: 1;
+}
+
+.admin .advanced > input[type="text"] {
+    margin-top: 0.25rem;
+}
+
 /* Etiquetas */
 .tags {
     display: flex;
