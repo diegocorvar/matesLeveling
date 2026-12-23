@@ -1,0 +1,5 @@
+# Solo hace falta el sitio: lo demás no se publica
+supabase/
+tests/
+scripts/
+CLAUDE.md
