@@ -1,15 +1,19 @@
 /*
  * Aspecto de los rangos del Grimorio Arcano: paleta, emblema, marco del avatar y
  * adornos de la barra. Todo es SVG generado aquí, sin imágenes; lo que se anima y la
- * forma de cada barra están en ranks.css. Los nombres y umbrales son de gamification.js
- * y el índice es el mismo.
+ * forma de cada barra están en ranks.css. Cada dibujo se pide por su theme_key de la base
+ * ('zero', 'tracer'…) o por su posición en THEME_KEYS, nunca por el número de rango: así el
+ * profesor puede agregar o mover rangos sin que cambien de aspecto.
  */
+
+/** Dibujos disponibles. Su posición es el «data-rank» que usa ranks.css. */
+export const THEME_KEYS = ['zero', 'tracer', 'weaver', 'oracle', 'guardian', 'arcane', 'astral', 'archmage'];
 
 /**
  * base: color del rango · light: brillo y texto · deep: interior oscuro ·
  * metal y shade: el engaste · accent: segundo color de los rangos altos.
  */
-export const THEMES = [
+const THEMES = [
     { base: '#94a3b8', light: '#cbd5e1', deep: '#1e232b', metal: '#6b7280', shade: '#3b424d', accent: '#94a3b8' },
     { base: '#38bdf8', light: '#bae6fd', deep: '#0b2836', metal: '#b98552', shade: '#6e4a2a', accent: '#67e8f9' },
     { base: '#34d399', light: '#a7f3d0', deep: '#0a2b20', metal: '#d3d9c4', shade: '#7d8670', accent: '#d9c27a' },
@@ -19,6 +23,24 @@ export const THEMES = [
     { base: '#fbbf24', light: '#fde7a3', deep: '#2b1a28', metal: '#f6cf7a', shade: '#b0675f', accent: '#f4a29b' },
     { base: '#fcd34d', light: '#fff4c2', deep: '#0b1b30', metal: '#fcd34d', shade: '#a87d10', accent: '#22d3ee' },
 ];
+
+/** Colores de rank_themes, por theme_key. Sin ellos se usan los de arriba. */
+const palettes = new Map();
+
+const COLORS = ['base', 'light', 'deep', 'metal', 'shade', 'accent'];
+
+/** Usa los colores de la base (filas de rank_themes) en todo lo que se dibuje después. */
+export function setPalettes(rows) {
+    for (const row of rows) {
+        const colors = COLORS.map((name) => [name, row[`${name}_color`]]);
+        // van dentro de SVG: solo entra un color hexadecimal
+        if (colors.every(([, color]) => /^#[0-9a-f]{6}$/i.test(color))) palettes.set(row.key, Object.fromEntries(colors));
+    }
+}
+
+/** Posición del dibujo. Un tema que este código no conoce se ve como el primero, con sus colores. */
+const drawingOf = (theme) => (typeof theme === 'number' ? theme : Math.max(0, THEME_KEYS.indexOf(theme)));
+const colorsOf = (theme) => palettes.get(typeof theme === 'number' ? THEME_KEYS[theme] : theme) ?? THEMES[drawingOf(theme)];
 
 const WHITE = '#f8fbff';
 /** Para que los degradados de dos dibujos en la misma página no compartan id. */
@@ -336,42 +358,43 @@ const PARTICLES = {
 
 /* ---------- Uso ---------- */
 
-export const emblemSvg = (index) => (
-    svg('rank-emblem', '0 0 64 64', EMBLEMS[index](THEMES[index], `emblema${++serial}`))
+export const emblemSvg = (theme) => (
+    svg('rank-emblem', '0 0 64 64', EMBLEMS[drawingOf(theme)](colorsOf(theme), `emblema${++serial}`))
 );
 
-export const frameSvg = (index) => (
-    svg('avatar-frame', '0 0 200 200', FRAMES[index](THEMES[index], `marco${++serial}`))
+export const frameSvg = (theme) => (
+    svg('avatar-frame', '0 0 200 200', FRAMES[drawingOf(theme)](colorsOf(theme), `marco${++serial}`))
 );
 
-/** Deja en el elemento el rango y sus colores, que usa ranks.css. */
-export function applyTheme(element, index) {
-    element.dataset.rank = index;
-    for (const [name, color] of Object.entries(THEMES[index])) element.style.setProperty(`--rank-${name}`, color);
+/** Deja en el elemento el dibujo y sus colores, que usa ranks.css. */
+export function applyTheme(element, theme) {
+    element.dataset.rank = drawingOf(theme);
+    for (const [name, color] of Object.entries(colorsOf(theme))) element.style.setProperty(`--rank-${name}`, color);
 }
 
 /**
  * Viste la barra: «bar» contiene un .rank-track con la barra de progreso dentro. El
  * emblema va a la izquierda y los adornos alrededor de la barra.
  */
-export function decorateBar(bar, index) {
-    const theme = THEMES[index];
+export function decorateBar(bar, theme) {
+    const index = drawingOf(theme);
+    const colors = colorsOf(theme);
     const track = bar.querySelector('.rank-track');
     for (const old of bar.querySelectorAll('[data-ornament]')) old.remove();
-    applyTheme(bar, index);
+    applyTheme(bar, theme);
 
     const html = [];
-    if (THREADS[index]) html.push(svg('rank-threads', '0 0 200 60', THREADS[index](theme), ' preserveAspectRatio="none" data-ornament'));
-    if (CAPS[index]) html.push(svg('rank-cap', '0 0 24 40', CAPS[index](theme, `remate${++serial}`), ' data-ornament'));
-    if (KEYSTONES[index]) html.push(svg('rank-keystone', '0 0 64 24', KEYSTONES[index](theme, `clave${++serial}`), ' data-ornament'));
-    if (FOOTS[index]) html.push(svg('rank-foot', '0 0 64 16', FOOTS[index](theme), ' data-ornament'));
+    if (THREADS[index]) html.push(svg('rank-threads', '0 0 200 60', THREADS[index](colors), ' preserveAspectRatio="none" data-ornament'));
+    if (CAPS[index]) html.push(svg('rank-cap', '0 0 24 40', CAPS[index](colors, `remate${++serial}`), ' data-ornament'));
+    if (KEYSTONES[index]) html.push(svg('rank-keystone', '0 0 64 24', KEYSTONES[index](colors, `clave${++serial}`), ' data-ornament'));
+    if (FOOTS[index]) html.push(svg('rank-foot', '0 0 64 16', FOOTS[index](colors), ' data-ornament'));
     for (const [x, y, delay] of PARTICLES[index] ?? []) {
         html.push(`<i class="rank-particle" data-ornament style="--x:${x / 100};top:${y}%;animation-delay:-${delay}s"></i>`);
     }
     track.insertAdjacentHTML('beforeend', html.join(''));
 
     const holder = document.createElement('template');
-    holder.innerHTML = emblemSvg(index);
+    holder.innerHTML = emblemSvg(theme);
     holder.content.firstElementChild.setAttribute('data-ornament', '');
     bar.prepend(holder.content);
 }
