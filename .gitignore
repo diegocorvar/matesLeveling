@@ -14,6 +14,7 @@ desktop.ini
 *.tmp
 .impeccable/
 node_modules/
+tests/arnes/bin/
 
 # Supabase CLI y secretos
 supabase/.temp/

@@ -1,0 +1,10 @@
+{
+  "name": "mates-leveling-arnes",
+  "private": true,
+  "type": "module",
+  "description": "Navegador y axe para las pruebas de pantalla. La app no depende de nada de esto.",
+  "dependencies": {
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.66.1"
+  }
+}
