@@ -4,48 +4,127 @@
 
 Estudio entre semana, tipo Anki pero dinámico, para un taller de matemáticas. Alumnos de
 12 a 14 años, **mobile-first**. El profesor crea plantillas en `admin.html`; el alumno ve
-su inicio en `index.html` y repasa.
+su inicio en `index.html` y repasa en `study.html`.
 
 ## Stack
 
 - HTML, CSS y JS puro (módulos ES), **sin build ni dependencias instaladas**. Se sirve con
   Live Server (puerto 5501, ver `.vscode/settings.json`, no versionado).
-- KaTeX y math.js por CDN (jsDelivr, con `integrity`).
+- KaTeX 0.19.1 y math.js 15.3.0 por CDN (jsDelivr, con `integrity`).
 - **Prohibido `eval()` y `new Function()`**: las expresiones pasan por el parser propio de
   `math-engine.js`.
 - Objetivo futuro: **Vercel + Supabase** (todavía no conectado). Todo acceso a datos pasa
-  por `storage.js`; la interfaz no toca `localStorage` directamente.
+  por `storage.js`; la interfaz no toca `localStorage` directamente. Mantenerlo así.
 
 ## Mapa del proyecto
 
 | Archivo | Responsabilidad |
 |---|---|
-| `index.html` | Inicio del alumno (datos todavía de maqueta) |
-| `admin.html` | Creador de tarjetas: pestañas Mazos, Agregar, Explorar |
-| `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
-| `assets/css/admin.css` | Estilos del creador (plano, tipo Anki) |
-| `assets/js/storage.js` | Persistencia en `localStorage`, esquema de plantilla, ejemplos |
-| `assets/js/math-engine.js` | Parser, fracciones exactas, render a TeX, generación de instancias |
-| `assets/js/decks.js` | Mazos y sub-mazos `Padre::Hijo` (funciones puras) |
+| `index.html` + `assets/js/home.js` | Inicio del alumno: pendientes, rango y totales |
+| `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
+| `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Creador de tarjetas: Mazos, Agregar, Explorar |
 | `assets/js/editor.js` | Editor de una tarjeta (se monta en Agregar y en Explorar) |
-| `assets/js/admin.js` | Navegación y vistas del creador |
-| `assets/fonts/SuperMario256.ttf` | Fuente de los números grandes |
-| `assets/icons/` | `star.webp`, `user-profile-photo.webp` |
+| `assets/js/storage.js` | Persistencia, esquema de plantilla y de perfil, ejemplos |
+| `assets/js/math-engine.js` | Parser, fracciones exactas, render a TeX, instancias, valor de la respuesta |
+| `assets/js/answer-checker.js` | Validar respuestas, elegir el modo, generar las 4 opciones |
+| `assets/js/srs.js` | Repetición espaciada, cola del día y reencolado |
+| `assets/js/gamification.js` | Rangos, puntos, estrellas, Perfects, sesión abierta |
+| `assets/js/decks.js` | Mazos y sub-mazos `Padre::Hijo` (funciones puras) |
+| `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
+
+`srs.js`, `gamification.js`, `answer-checker.js` y `decks.js` no tocan DOM ni almacenamiento.
 
 ## Sistema de diseño
 
 - Modo oscuro plano: fondo `#191919`, superficie `#242424`, acento `#7c8bff`.
-- Ámbar `#ffc629` para estrellas (y foco); esmeralda `#3ee6a8` para `Perfects`.
-- `SuperMario256` solo en los contadores y títulos donde ya se usa.
+- Botón principal `#333bac` con sombra `#1f246b` (inicio y estudio).
+- Ámbar `#ffc629` para estrellas, foco y «casi»; esmeralda `#3ee6a8` para aciertos y
+  `Perfects`; `#ff8a8a` para errores.
+- `SuperMario256` solo en contadores (números del inicio y del resumen).
 - Sin cajas anidadas.
 - `admin.html`: utilitario, estilo Anki. Pantallas del alumno: limpias y mobile-first.
+- En el estudio las fórmulas usan `\displaystyle` (fracciones a tamaño completo).
+  KaTeX 0.19 nombra sus bloques `.katex-base`, no `.base`.
 
 ## Datos (`localStorage`)
 
-Clave `matesLeveling.admin`: `{ version, decks: [], templates: [] }`. Cada plantilla:
+**`matesLeveling.admin`**: `{ version, decks: [], templates: [] }`. Cada plantilla:
 `id, type ('dynamic'|'static'), deck, front, backMode ('auto'|'manual'), back,
-showDecimalHint, variables, constraints, requireIntegerResult, tags, createdAt,
-srs { status, intervalDays, easeFactor, repetitions, lapses, dueAt, lastInstanceSignature }`.
+showDecimalHint, variables, constraints, requireIntegerResult,
+answerMode ('auto'|'input'|'multiple_choice'|'self_grade'), answerValue,
+requireSimplified (true), distractors (texto separado por comas), tags, createdAt,
+srs { status ('new'|'learning'|'review'|'relearning'), intervalDays, easeFactor,
+repetitions, lapses, dueAt (ISO), lastInstanceSignature }`.
+
+**`matesLeveling.student`**: `{ version, name, points, stars, perfects, lastSessionDate,
+dailyStarAwardedOn, sessions: [últimas 60 {date, graded, firstTry, corrected, points,
+star, perfect}], openSession: {date, cards: {id: 'almost'|'failed'}, hadFail, graded,
+firstTry, corrected, points} | null }`.
+
+`load()` completa los campos que falten en plantillas antiguas. Datos dañados se respaldan
+en `<clave>.respaldo`. No hay interfaz para escribir `name` (sin login a propósito).
+
+## Reglas implementadas
+
+### Modo de respuesta (`resolveAnswer`)
+
+- `auto`: estática → autoevaluación. Entero, decimal, negativo o fracción exacta → teclado.
+  Raíz no exacta, `±`, expresión algebraica → opción múltiple. Sin valor comprobable →
+  autoevaluación.
+- Modo explícito imposible: teclado → opción múltiple → autoevaluación. El editor no deja
+  guardar una tarjeta cuyo modo explícito no se pueda usar.
+- Valor que se valida: `answerValue` si existe (`{{= x}}`, `x`, `2/3`, `x = {{= x}}`); si
+  no, el cálculo automático; si el reverso es manual, solo cuando dice **un único**
+  resultado (número, o `símbolo = número`).
+
+### Validación (`checkAnswer`), comparación exacta
+
+- `correct`: mismo valor y bien escrito.
+- `almost`: mismo valor, pero fracción sin reducir, entero escrito como fracción, decimal
+  cuando la respuesta es fracción, raíz sin simplificar, signos dobles o en el
+  denominador, decimales dentro de una fracción, o la operación sin calcular (`7-3`).
+- `requireSimplified = false` acepta fracciones, raíces y signos sin simplificar; el
+  decimal por fracción y la operación sin calcular siguen siendo `almost`.
+- `incorrect`: otro valor. Si no se entiende (`3/`, `1/0`) viene con `invalid: true` y la
+  interfaz pide corregir **sin contarlo como fallo**.
+
+### Opción múltiple
+
+4 opciones únicas y barajadas: la correcta, distractores del autor, errores de la
+operación (sumar numeradores y denominadores, operación contraria) y cercanos (signo,
+inversión, ±1, ±2). Con respuesta de texto hacen falta 3 distractores del autor.
+
+### SRS (por plantilla)
+
+- Cola: falladas, luego vencidas y luego nuevas. Sin límite de nuevas.
+- `Bien`: intervalo 1 día, 3 días y después `intervalo × easeFactor` (máx. 365); vence a
+  medianoche local.
+- `Otra vez`: vence ya. Si venía de `review`: `lapses + 1` y `easeFactor − 0.2` (mín. 1.3).
+- La fallada vuelve 3 tarjetas después (o a continuación si no quedan otras), sin límite
+  de repeticiones.
+- Cada instancia evita `lastInstanceSignature` (hasta 100 intentos; si solo hay una
+  combinación, se repite).
+
+### Puntos y premios
+
+| Situación | Puntos |
+|---|---|
+| Acierto al primer intento | +10 |
+| Acierto tras `almost` | +8 |
+| Acierto de una fallada en la sesión | +4 |
+| Autoevaluación `Bien` (también tras `Otra vez`) | +2 |
+| Fallo | 0 (sin penalización) |
+
+- Al vaciar la cola: **+1 estrella, máximo una al día**, y **+1 Perfect** por sesión sin
+  ningún fallo. Exige al menos una tarjeta calificada (vale la autoevaluación).
+- Anti-farmeo: solo puntúan tarjetas vencidas; se relee el almacenamiento al calificar
+  (dos pestañas no puntúan doble); los fallos del día persisten en `openSession`, así que
+  salir y volver no recupera el Perfect ni los +10.
+
+### Rangos (`RANKS` en `gamification.js`)
+
+Principiante 0 · Aprendiz 100 · Explorador 250 · Calculista 500 · Estratega 900 ·
+Experto 1500 · Maestro 2300 · Leyenda 3500.
 
 ## Convenciones
 
@@ -55,10 +134,12 @@ srs { status, intervalDays, easeFactor, repetitions, lapses, dueAt, lastInstance
 - Al tocar interfaz usar las skills `frontend-design`, `impeccable` (modo herramienta) y
   `design:accessibility-review`.
 - Verificar en **360 px, 390 px y 1280 px** y auditar con axe: **0 infracciones WCAG 2.2 AA**
-  en todas las pantallas, sin errores propios en consola.
+  en `index.html`, `study.html` y `admin.html`, sin errores propios en consola.
 - **No añadir enlaces visibles a `admin.html` desde `index.html`.**
 
 ## Pendientes y notas
 
 - Algunos mensajes de `math-engine.js` dicen «Bloque» aunque la interfaz dice «Variables».
-- No hay `favicon.ico`.
+- No hay `favicon.ico`; las tres páginas declaran `star.webp` como icono.
+- `admin.html` no tiene acceso protegido y comparte `localStorage` con el alumno.
+- No hay pruebas automatizadas dentro del repositorio.
