@@ -6,5 +6,5 @@
  * Los dos son públicos: lo que protege los datos es RLS, no esconderlos.
  * NUNCA pongas aquí una llave «secret» (sb_secret_…) ni «service_role».
  */
-export const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co';
-export const SUPABASE_PUBLISHABLE_KEY = 'PEGA-AQUI-TU-LLAVE-PUBLICA';
+export const SUPABASE_URL = 'https://jipxodfcuohjwrffpgit.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_NsLdIbxyXUXWMTjaM856hw_3fOX6_0v';
