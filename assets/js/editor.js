@@ -1,61 +1,15 @@
 /*
  * Editor de una tarjeta. Se monta dos veces: en «Agregar» y en el panel de «Explorar».
- * La matemática vive en math-engine.js y los datos en storage.js.
+ * La matemática vive en math-engine.js; guardar es cosa de quien lo monta (saveCard).
  */
 
 import {
     generate, findDivisors, isValidName, looksLikeMath,
     renameInField, renameInExpression,
 } from './math-engine.js';
-import { createTemplate } from './storage.js';
+import { createTemplate } from './templates.js';
 import { resolveAnswer } from './answer-checker.js';
-import { addDeck, deckNames, isInDeck } from './decks.js';
-
-export function el(tag, attributes = {}, ...children) {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(attributes)) {
-        if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-        else if (key === 'class') node.className = value;
-        else if (value !== false && value !== undefined) node.setAttribute(key, value === true ? '' : value);
-    }
-    node.append(...children);
-    return node;
-}
-
-const ICONS = {
-    insert: 'M13 3v4.5H4.5M7 4.5l-3 3 3 3',
-    close: 'M4 4l8 8M12 4l-8 8',
-};
-
-export function icon(name) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 16 16');
-    svg.setAttribute('class', 'icon');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(svg.namespaceURI, 'path');
-    path.setAttribute('d', ICONS[name]);
-    svg.append(path);
-    return svg;
-}
-
-/** Primer clic pide confirmación en el mismo botón; el segundo ejecuta. */
-export function confirmClick(button, question, action) {
-    if (button.dataset.armed) {
-        disarm(button);
-        action();
-        return;
-    }
-    button.dataset.label = button.textContent;
-    button.textContent = question;
-    button.dataset.armed = setTimeout(() => disarm(button), 3500);
-}
-
-function disarm(button) {
-    if (!button.dataset.armed) return;
-    clearTimeout(Number(button.dataset.armed));
-    delete button.dataset.armed;
-    button.textContent = button.dataset.label;
-}
+import { confirmClick, el, failed, icon } from './admin-ui.js';
 
 const plain = (tex) => tex.replace(/\\sqrt\{([^}]*)\}/g, '√$1').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
     .replace(/\\pm ?/g, '±').replace(/\\(left|right)/g, '');
@@ -73,7 +27,11 @@ function modeProblem(wanted, plan) {
     return '';
 }
 
-export function createEditor(root, { kind, data, commit, onSaved }) {
+/**
+ * decks() da los mazos elegibles [{ id, path }]; saveCard(template) guarda y lanza si no pudo;
+ * onSaved(template) avisa cuando ya quedó.
+ */
+export function createEditor(root, { kind, decks, saveCard, onSaved }) {
     root.append(document.getElementById('editor-template').content.cloneNode(true));
     root.querySelectorAll(`[data-for]:not([data-for="${kind}"])`).forEach((node) => node.remove());
 
@@ -81,9 +39,10 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
     root.querySelectorAll('[data-el]').forEach((node) => { ui[node.dataset.el] = node; });
     ui.save.textContent = kind === 'add' ? 'Agregar' : 'Guardar cambios';
 
-    let form = createTemplate({ deck: data.decks[0] ?? deckNames(data)[0] });
+    let form = createTemplate();
     let editingId = null;
     let dirty = false;
+    let saving = false;
     let activeField = ui.front;
     let seed = 1;
     let lastSignature = null;
@@ -421,9 +380,11 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
     /* ---------- Mazos y etiquetas ---------- */
 
     function renderDecks() {
-        const names = deckNames(data);
-        if (!names.includes(form.deck)) form.deck = names[0];
-        ui.deck.replaceChildren(...names.map((deck) => el('option', { value: deck, selected: deck === form.deck }, deck)));
+        const list = decks(form.deckId);
+        if (!list.some((deck) => deck.id === form.deckId)) form.deckId = list[0]?.id ?? null;
+        ui.deck.replaceChildren(...list.map((deck) => el('option', { value: deck.id, selected: deck.id === form.deckId },
+            deck.archived ? `${deck.path} (archivado)` : deck.path)));
+        if (!list.length) ui.deck.append(el('option', { value: '' }, 'Todavía no hay mazos'));
     }
 
     function renderTags() {
@@ -504,7 +465,7 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
 
     /** Formulario en blanco que conserva tipo y mazo (y etiquetas, como en Anki, al agregar). */
     function reset({ keepTags = false } = {}) {
-        form = createTemplate({ type: form.type, deck: form.deck, tags: keepTags ? form.tags : [] });
+        form = createTemplate({ type: form.type, deckId: form.deckId, tags: keepTags ? form.tags : [] });
         editingId = null;
         dirty = false;
         fillForm();
@@ -515,17 +476,16 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         editingId = template.id;
         dirty = false;
         say('');
-        disarm(ui.remove ?? ui.save);
+        if (ui.archive) ui.archive.textContent = form.archivedAt ? 'Restaurar' : 'Archivar';
         fillForm();
     }
 
-    function save() {
-        if (ui.save.disabled) return;
-        commitTag();
-        const fail = (message) => say(message, true);
+    /** Por qué no se puede guardar; '' si está lista. */
+    function formProblem() {
         const manual = form.type === 'static' || form.backMode === 'manual';
-        if (!form.front.trim()) return fail('Falta el Anverso.');
-        if (manual && !form.back.trim()) return fail('Falta el Reverso.');
+        if (!form.deckId) return 'Crea primero un mazo en «Mazos».';
+        if (!form.front.trim()) return 'Falta el Anverso.';
+        if (manual && !form.back.trim()) return 'Falta el Reverso.';
         try {
             // varias semillas, para no guardar una plantilla que falla a veces
             for (let i = 1; i <= 25; i++) {
@@ -535,31 +495,42 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
             }
         } catch (error) {
             renderPreview();
-            return fail(`No se guardó: ${error.message}`);
+            return `No se guardó: ${error.message}`;
         }
+        return '';
+    }
 
-        const template = createTemplate({
-            ...form,
-            back: manual ? form.back : '',
-            backMode: form.type === 'static' ? 'manual' : form.backMode,
-            variables: form.type === 'static' ? [] : form.variables,
-            constraints: form.type === 'static' ? '' : form.constraints,
-        });
-        const saved = commit(() => {
-            addDeck(data, template.deck);
-            const index = data.templates.findIndex((t) => t.id === editingId);
-            // el estado de repaso es del alumno: editar el texto no lo pisa
-            if (index >= 0) data.templates[index] = { ...template, srs: data.templates[index].srs };
-            else data.templates.push(template);
-        });
-        if (!saved) return fail('No se pudo guardar en este navegador.');
+    /** Mientras se guarda no se puede escribir: lo que se tecleara entonces se perdería. */
+    function setSaving(value) {
+        saving = value;
+        root.inert = value;
+        root.setAttribute('aria-busy', String(value));
+    }
+
+    async function save() {
+        if (saving) return;
+        commitTag();
+        const problem = formProblem();
+        if (problem) return say(problem, true);
+
+        const focused = document.activeElement;
+        const template = createTemplate(form);
+        say('Guardando…');
+        setSaving(true);
+        try {
+            await saveCard(template);
+        } catch (error) {
+            return failed(error, say);
+        } finally {
+            setSaving(false);
+            if (root.contains(focused)) focused.focus();
+        }
 
         if (kind === 'add') {
             reset({ keepTags: true });
-            say(`Tarjeta agregada a «${template.deck}».`);
+            say(`Tarjeta agregada a «${decks().find((deck) => deck.id === template.deckId)?.path}».`);
             ui.front.focus();
         } else {
-            form = createTemplate(template);
             dirty = false;
             say('Cambios guardados.');
         }
@@ -592,7 +563,7 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
         if (form.answerMode === 'multiple_choice') ui.distractorsBox.open = true;
     });
     ui.deck.addEventListener('change', () => {
-        form.deck = ui.deck.value;
+        form.deckId = ui.deck.value || null;
         // en «Agregar» elegir mazo no es contenido por perder
         if (kind === 'browse') dirty = true;
         say('');
@@ -644,26 +615,20 @@ export function createEditor(root, { kind, data, commit, onSaved }) {
     return {
         get dirty() { return dirty || Boolean(ui.tagInput.value.trim()); },
         get id() { return editingId; },
-        get deck() { return form.deck; },
-        buttons: { duplicate: ui.duplicate, remove: ui.remove, examples: ui.examples },
+        buttons: { duplicate: ui.duplicate, archive: ui.archive, remove: ui.remove, examples: ui.examples },
         open,
         save,
         say,
         focus: () => ui.front.focus(),
         renderDecks,
-        setDeck(deck) {
-            form.deck = deck;
+        setDeck(deckId) {
+            form.deckId = deckId;
             renderDecks();
-        },
-        /** Un mazo se renombró (to) o se eliminó (to = null). */
-        deckMoved(from, to) {
-            if (!isInDeck(form.deck, from)) return;
-            form.deck = to === null ? null : to + form.deck.slice(from.length);
         },
         close() {
             editingId = null;
             dirty = false;
-            form = createTemplate({ deck: deckNames(data)[0] });
+            form = createTemplate();
             say('');
             fillForm();
         },

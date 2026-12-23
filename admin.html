@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#191919">
     <meta name="robots" content="noindex">
-    <title>Creador de tarjetas</title>
+    <title>Panel del profesor</title>
     <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
         integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
@@ -16,18 +16,44 @@
         integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/mathjs@15.3.0/lib/browser/math.js"
         integrity="sha384-qtAdBaDwtTIu+MqA2/KmdKO8QZsTcH/aH3PMA6yXY+87YNAFQ6OlnRj7VgrvS+QN" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
     <script type="module" src="./assets/js/admin.js"></script>
 </head>
 <body class="admin">
+    <!-- Acceso: se ve hasta que la sesión sea la del profesor -->
+    <main class="gate" id="gate">
+        <h1>Panel del profesor</h1>
+        <!-- «post» para que la contraseña nunca acabe en la dirección si el script no carga -->
+        <form id="gate-form" method="post" novalidate hidden>
+            <label class="field"><span>Correo</span>
+                <input type="email" id="gate-email" name="email" autocomplete="username" spellcheck="false">
+            </label>
+            <label class="field"><span>Contraseña</span>
+                <input type="password" id="gate-password" name="password" autocomplete="current-password">
+            </label>
+            <button type="submit" class="btn btn-primary" id="gate-submit">Entrar</button>
+        </form>
+        <p class="status" id="gate-status" role="status"></p>
+        <button type="button" class="btn btn-solid" id="gate-signout" hidden>Cerrar sesión</button>
+        <button type="button" class="btn btn-solid" id="gate-retry" hidden>Reintentar</button>
+    </main>
+
+    <div class="panel" id="panel" hidden>
     <header class="appbar">
+        <h1>Panel del profesor</h1>
         <nav class="tabs" aria-label="Secciones">
             <a href="#mazos" data-tab="mazos">Mazos</a>
             <a href="#agregar" data-tab="agregar">Agregar</a>
             <a href="#explorar" data-tab="explorar">Explorar</a>
+            <a href="#alumnos" data-tab="alumnos">Alumnos</a>
+            <a href="#ajustes" data-tab="ajustes">Ajustes</a>
         </nav>
-        <a class="exit" href="./index.html">Vista alumno</a>
+        <div class="exits">
+            <a class="exit" href="./index.html">Vista alumno</a>
+            <button type="button" class="exit" data-signout>Cerrar sesión</button>
+        </div>
     </header>
-    <p class="banner" id="banner" role="alert" hidden></p>
 
     <main class="views">
         <!-- Mazos -->
@@ -45,14 +71,16 @@
                     </thead>
                     <tbody id="deck-rows"></tbody>
                 </table>
+                <p class="empty" id="decks-empty" hidden>Todavía no hay mazos. Crea el primero o carga los ejemplos.</p>
                 <div class="decks-foot">
                     <button type="button" class="btn" id="new-deck-btn">+ Nuevo mazo</button>
                     <form class="new-deck" id="new-deck-form" hidden>
-                        <input type="text" id="new-deck-name" maxlength="80" autocomplete="off"
+                        <input type="text" id="new-deck-name" maxlength="250" autocomplete="off"
                             placeholder="Nombre, o Padre::Hijo" aria-label="Nombre del nuevo mazo">
                         <button type="submit" class="btn btn-solid">Crear</button>
                         <button type="button" class="btn" id="new-deck-cancel">Cancelar</button>
                     </form>
+                    <label class="check"><input type="checkbox" id="show-archived"> Ver archivados</label>
                     <button type="button" class="btn btn-quiet" id="deck-examples" data-examples hidden>Cargar ejemplos</button>
                 </div>
                 <p class="status" id="deck-status" role="status"></p>
@@ -70,6 +98,10 @@
                 <p class="crumbs" id="crumbs" hidden></p>
                 <input type="search" id="search" placeholder="Buscar texto, #etiqueta o mazo" aria-label="Buscar tarjetas" autocomplete="off">
                 <select id="deck-filter" aria-label="Filtrar por mazo"></select>
+                <select id="state-filter" aria-label="Activas o archivadas">
+                    <option value="active">Activas</option>
+                    <option value="archived">Archivadas</option>
+                </select>
                 <p class="count" id="card-count" role="status"></p>
             </div>
             <div class="split" id="split">
@@ -95,7 +127,107 @@
                 </div>
             </div>
         </section>
+
+        <!-- Alumnos -->
+        <section class="view view-browse" data-view="alumnos" aria-label="Alumnos" hidden>
+            <div class="browse-bar">
+                <input type="search" id="student-search" placeholder="Buscar nombre o usuario" aria-label="Buscar alumnos" autocomplete="off">
+                <select id="student-state" aria-label="Qué alumnos se ven">
+                    <option value="active">Activos</option>
+                    <option value="inactive">Dados de baja</option>
+                    <option value="all">Todos</option>
+                </select>
+                <button type="button" class="btn btn-solid" id="new-student">+ Nuevo alumno</button>
+                <p class="count" id="student-count" role="status"></p>
+            </div>
+            <p class="status list-status" id="students-status" role="status"></p>
+            <div class="split" id="student-split">
+                <div class="list-pane">
+                    <table class="grid card-table student-table" role="grid" aria-label="Alumnos" hidden>
+                        <thead>
+                            <tr>
+                                <th scope="col" class="col-student">Alumno</th>
+                                <th scope="col" class="col-rank">Rango</th>
+                                <th scope="col" class="num" aria-label="En tarjetita"><span class="long">En tarjetita</span><span class="short" title="Estrellas en la tarjetita">Tarj.</span></th>
+                                <th scope="col" class="num" aria-label="Por entregar"><span class="long">Por entregar</span><span class="short" title="Estrellas por entregar">Entr.</span></th>
+                                <th scope="col" class="num" aria-label="Paquetes activos"><span class="long">Paquetes</span><span class="short" title="Paquetes activos">Paq.</span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="student-rows"></tbody>
+                    </table>
+                    <p class="empty" id="students-empty" hidden></p>
+                </div>
+                <div class="divider" role="separator" tabindex="0" aria-orientation="vertical"
+                    aria-label="Ancho de la lista" aria-valuemin="28" aria-valuemax="70" aria-valuenow="48" hidden></div>
+                <div class="edit-pane" hidden>
+                    <button type="button" class="btn back-to-list" id="back-to-students">← Volver</button>
+                    <div class="student-detail" id="student-detail"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Ajustes -->
+        <section class="view view-decks" data-view="ajustes" aria-label="Ajustes" hidden>
+            <div class="decks settings">
+                <p class="auto-note" id="settings-loading">Cargando ajustes…</p>
+                <div id="settings-body" hidden>
+                    <form id="general-form" novalidate>
+                        <h2>General</h2>
+                        <label class="setting"><span>Tarjetas por día <small>Tope de quien no tenga uno propio.</small></span>
+                            <input type="number" id="set-limit" min="1" max="100" step="1"></label>
+                        <label class="setting"><span>Días que dura un paquete <small>Se propone al crear uno nuevo.</small></span>
+                            <input type="number" id="set-days" min="1" max="365" step="1"></label>
+                        <div class="setting-actions">
+                            <p class="status" id="settings-status" role="status"></p>
+                            <button type="submit" class="btn btn-solid">Guardar general</button>
+                        </div>
+                    </form>
+
+                    <form id="points-form" novalidate>
+                        <h2>Puntos por respuesta</h2>
+                        <p class="auto-note">Un cambio solo afecta a las respuestas futuras: los puntos ya ganados se quedan como están.</p>
+                        <label class="setting"><span>Acierto al primer intento</span>
+                            <input type="number" id="rule-first_try" min="0" max="100" step="1"></label>
+                        <label class="setting"><span>Acierto después de un «casi»</span>
+                            <input type="number" id="rule-after_almost" min="0" max="100" step="1"></label>
+                        <label class="setting"><span>Acierto de una que había fallado</span>
+                            <input type="number" id="rule-corrected" min="0" max="100" step="1"></label>
+                        <label class="setting"><span>Autoevaluación «Bien»</span>
+                            <input type="number" id="rule-self_graded" min="0" max="100" step="1"></label>
+                        <div class="setting-actions">
+                            <p class="status" id="points-status" role="status"></p>
+                            <button type="submit" class="btn btn-solid">Guardar puntos</button>
+                        </div>
+                    </form>
+
+                    <form id="extend-form" novalidate>
+                        <h2>Clase cancelada</h2>
+                        <p class="auto-note">Recorre el último día de todos los paquetes activos, también los comprados por adelantado. Hazlo antes o el mismo día de la clase: los que ya vencieron no cambian.</p>
+                        <label class="setting"><span>Días que se recorren <small>De 1 a 90.</small></span>
+                            <input type="number" id="extend-days" min="1" max="90" step="1" value="7"></label>
+                        <label class="setting is-wide"><span>Motivo <small>Opcional.</small></span>
+                            <input type="text" id="extend-reason" maxlength="200" autocomplete="off"></label>
+                        <div class="setting-actions">
+                            <p class="status" id="extend-status" role="status"></p>
+                            <button type="submit" class="btn btn-solid">Recorrer paquetes…</button>
+                        </div>
+                        <h3>Recorridos anteriores</h3>
+                        <ul class="lines" id="extensions"></ul>
+                    </form>
+
+                    <div class="session-row">
+                        <h2>Sesión</h2>
+                        <p id="account-name"></p>
+                        <div>
+                            <a class="btn" href="./index.html">Vista alumno</a>
+                            <button type="button" class="btn" data-signout>Cerrar sesión</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
     </main>
+    </div>
 
     <!-- Se clona una vez para «Agregar» y otra para el panel de «Explorar» -->
     <template id="editor-template">
@@ -247,6 +379,7 @@
             <button type="button" class="btn btn-quiet" data-el="examples" data-examples data-for="add">Cargar ejemplos</button>
             <button type="button" class="btn" data-el="clear" data-for="add">Limpiar</button>
             <button type="button" class="btn btn-quiet btn-danger" data-el="remove" data-for="browse">Eliminar</button>
+            <button type="button" class="btn" data-el="archive" data-for="browse">Archivar</button>
             <button type="button" class="btn" data-el="duplicate" data-for="browse">Duplicar</button>
             <button type="button" class="btn btn-primary" data-el="save" title="Ctrl + Enter"></button>
         </div>
@@ -269,15 +402,19 @@
 
     <div class="popover menu" id="deck-menu" popover>
         <button type="button" data-action="add">Agregar tarjeta aquí</button>
-        <button type="button" data-action="rename">Renombrar</button>
+        <button type="button" data-action="rename">Renombrar o mover</button>
+        <button type="button" data-action="archive">Archivar mazo</button>
+        <button type="button" data-action="restore">Restaurar mazo</button>
         <button type="button" data-action="delete" class="danger">Eliminar mazo</button>
     </div>
 
     <dialog class="confirm" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
         <h2 id="confirm-title"></h2>
-        <p id="confirm-body"></p>
+        <div id="confirm-body"></div>
         <form method="dialog">
-            <button class="btn" value="cancel" id="confirm-cancel">Cancelar</button>
+            <label id="confirm-typed" hidden><span>Escribe <b id="confirm-expected"></b> para confirmar</span>
+                <input type="text" class="code" id="confirm-input" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <button class="btn" value="cancel" id="confirm-cancel" type="button">Cancelar</button>
             <button class="btn btn-solid" value="ok" id="confirm-ok"></button>
         </form>
     </dialog>
