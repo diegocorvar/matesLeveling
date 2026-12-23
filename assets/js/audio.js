@@ -27,7 +27,7 @@ export const POOLS = {
 export const clipsOf = (folder) => POOLS[folder].map((name) => `${folder}/${name}`);
 
 /** Pausa entre dos voces encadenadas. */
-export const GAP_MS = 300;
+export const GAP_MS = 320;
 /** En un «casi», cuántas veces suena la voz del motivo en lugar de la general. */
 const REASON_SHARE = 0.7;
 /** Motivos de «casi» que son de simplificar; el resto son de forma. */
