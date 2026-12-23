@@ -64,6 +64,8 @@ erDiagram
 
     students ||--o{ class_packs : "compra"
     class_packs ||--o{ class_stamps : "sella"
+    pack_extensions ||--o{ pack_extension_packs : "alcanza"
+    class_packs ||--o{ pack_extension_packs : ""
 
     students {
         uuid id PK
@@ -170,7 +172,17 @@ erDiagram
         uuid id PK
         uuid student_id FK
         date starts_on
-        date expires_on
+        date expires_on "propuesto: inicio + 42 días"
+    }
+    pack_extensions {
+        uuid id PK
+        smallint days
+        text reason
+        timestamptz created_at
+    }
+    pack_extension_packs {
+        uuid extension_id PK, FK
+        uuid pack_id PK, FK
     }
     class_stamps {
         uuid pack_id PK, FK
@@ -185,6 +197,7 @@ erDiagram
     app_settings {
         boolean id PK "siempre true"
         smallint daily_card_limit
+        smallint class_pack_days
     }
 ```
 
@@ -218,6 +231,8 @@ erDiagram
 | `prize_redemptions` | `id` | Un canje por fila | Llave simple | Sin saldo: se calcula |
 | `class_packs` | `id` | Los sellos van aparte, no en 8 columnas | Llave simple | Sin estado ni clases restantes: dependen de los sellos y de la fecha de hoy |
 | `class_stamps` | paquete + casilla | Un sello por fila | La fecha es de *esa* casilla de *ese* paquete | La nota no depende de la fecha; el alumno se deduce del paquete |
+| `pack_extensions` | `id` | Un recorrido por fila | Llave simple | Días y motivo son de la operación, no de cada paquete; no se guarda a cuántos alcanzó |
+| `pack_extension_packs` | recorrido + paquete | Un paquete por fila | Es solo llave | Sin más columnas |
 | `point_rules` | logro | Un puntaje por fila, no cuatro columnas | Llave simple | Una sola columna aparte de la llave |
 | `app_settings` | `id` (una sola fila) | Sí | Llave simple | Cada ajuste es independiente |
 
@@ -244,7 +259,10 @@ erDiagram
 5. **Fórmulas como texto** (`front`, `expression`…). `{{a}}x + {{b}}` es un valor en el
    lenguaje de `math-engine.js`; la base no mira dentro. *Pura*: una tabla de nodos por
    fórmula, imposible de editar y sin ninguna ventaja aquí.
-6. **`username` y el correo interno de Auth** dicen lo mismo en dos sistemas. Es el precio de
+6. **`expires_on`**. Es inicio más vigencia más los recorridos, pero se guarda porque se puede
+   editar a mano. Es la fecha pactada de *ese* paquete, y cambiar la vigencia general no la mueve.
+   *Pura*: guardar solo ajustes y sumarlos en cada consulta, con la edición manual como otro ajuste.
+7. **`username` y el correo interno de Auth** dicen lo mismo en dos sistemas. Es el precio de
    entrar sin correo; solo el servidor cambia ambos (sección 5).
 
 **No hay `JSONB` guardado** ni totales en caché. `save_card()` recibe un JSON, pero solo como
@@ -380,6 +398,28 @@ paquete siempre cuesta lo mismo y guardarlo no ayuda a identificarlo.
 - **Varios paquetes**: cada compra es una fila nueva y las anteriores quedan de historial. Se
   permite comprar el siguiente antes de terminar el actual.
 
+#### Vigencia
+
+- **Por defecto, 6 semanas**: sin indicar `expires_on`, es `starts_on + 42 días`; sin indicar
+  `starts_on`, es hoy en México. El último día cuenta.
+- La duración está en `app_settings.class_pack_days` y el profesor la puede cambiar. Los paquetes
+  ya creados conservan su fecha.
+- **Excepciones**: el profesor edita `expires_on` de un paquete. No se puede dejar fuera un sello.
+
+#### Cancelar una clase
+
+`extend_active_packs(id, días, motivo)` recorre de una vez el vencimiento de todos los paquetes
+`activa`. Los `agotada` y `vencida` no cambian. Devuelve a cuántos alcanzó.
+
+- Solo suma: de 1 a 90 días. El motivo es opcional.
+- El `id` lo genera el panel: un doble clic o un reintento no suma dos veces.
+- **Se guarda** el recorrido y a qué paquetes alcanzó, porque quién estaba activo ese día no se
+  puede reconstruir después.
+- **Hay que hacerlo antes o el mismo día**: un paquete que venció entretanto ya no está activo.
+- También alcanza a los comprados por adelantado, que cuentan como activos.
+- No hay deshacer: un número equivocado se corrige paquete por paquete, así que el panel debe
+  pedir confirmación.
+
 ### Consultas para «Mis tarjetas»
 
 La tarjetita de estrellas. `on_card` son las disponibles para canjear:
@@ -473,9 +513,10 @@ nombres de los rangos.
 | Ver lo propio | Consulta directa | RLS filtra |
 | `get_study_queue`, `submit_answer`, `complete_session`, `update_my_profile` | RPC `SECURITY DEFINER` | El alumno no puede escribir tablas. Ninguna acepta un id de alumno: lo toman de la sesión |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
+| `extend_active_packs` | RPC `SECURITY DEFINER` | Comprueba que llama el profesor y bloquea los paquetes |
 | Marcar estrellas entregadas, borrar un canje | Consulta directa del profesor | RLS y permiso solo sobre esa columna |
 | `save_card` | RPC normal | Guarda la tarjeta completa o nada; decide RLS |
-| Mazos, asignaciones, rangos, puntajes, topes, paquetes, sellos, género y nombre | Consulta directa del profesor | RLS solo se lo permite a él |
+| Mazos, asignaciones, rangos, puntajes, topes, vigencia, paquetes, sellos, género y nombre | Consulta directa del profesor | RLS solo se lo permite a él |
 | Alta, cambio de usuario, contraseña, baja y borrado | **Servidor** | Usan la API de administración de Auth |
 
 Las funciones que sí reciben un alumno están en el esquema `private`, que la API no publica y
@@ -511,6 +552,7 @@ navegador ni a git.
 | Repaso, sesiones, respuestas y premios | — | Lee lo suyo | Lee; marca entregas |
 | Canjes | — | Lee los suyos | Lee y borra |
 | Paquetes de clases y sellos | — | Lee los suyos | Todo |
+| Historial de recorridos | — | — | Lee |
 | Notas de premios | — | — | Lee |
 
 Sin política, está prohibido. Los permisos se conceden uno por uno, porque los proyectos nuevos
@@ -571,7 +613,7 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `rls` | Lo que cada quien puede leer y escribir, también desde DevTools; fotos | 90 |
 | `rules` | Asignación, integridad, semana y 12 conexiones simultáneas | 61 |
 | `prizes` | Entregas y canjes | 25 |
-| `packs` | Casillas, vigencia, estado y permisos de los paquetes | 32 |
+| `packs` | Casillas, vigencia por defecto y editada, recorrido del grupo, estado y permisos | 66 |
 | `points` | Los cuatro puntajes, cambiarlos y quién puede | 16 |
 | `limits` | Tope, sesión extendida, medianoche en México y farmeo | 35 |
 | `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
@@ -589,7 +631,7 @@ código fuente de Supabase Auth, no se ejecutó.
 
 ## 9. Decisiones confirmadas
 
-Confirmadas por el profesor el 22 de diciembre de 2026.
+Confirmadas por el profesor: de la 1 a la 9 el 22 de diciembre de 2026; el resto, el 23.
 
 1. Los Perfects de clase **no** cuentan para el atajo de 4 días: solo los de la app.
 2. Las tarjetas nuevas de un mazo asignado aparecen solas.
@@ -603,12 +645,8 @@ Confirmadas por el profesor el 22 de diciembre de 2026.
 8. Hay un solo profesor. Si algún día hay más, basta quitar el índice `admins_single_key`; todos
    verían a todos los alumnos.
 9. Los datos de quien deja el taller se guardan hasta que el profesor los borre.
-
-### Supuestos añadidos con los paquetes y el tope
-
-Sin confirmar todavía; así funciona hoy:
-
-1. La sesión extendida no da Perfect.
-2. «Seguir estudiando» incluye tarjetas nuevas, no solo repasos vencidos.
-3. El alumno ve la nota de los sellos.
-4. Todo paquete tiene fecha de vencimiento, y la escribe el profesor al crearlo.
+10. La sesión extendida no da Perfect.
+11. «Seguir estudiando» incluye las tarjetas nuevas pendientes.
+12. El alumno puede leer la nota de los sellos.
+13. Un paquete dura 6 semanas (42 días) si no se indica otra cosa, y el vencimiento de cada uno se
+    puede editar. Al cancelar una clase se recorre el de todos los activos.
