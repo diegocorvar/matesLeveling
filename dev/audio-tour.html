@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex">
+    <title>Recorrido de audios</title>
+    <link rel="icon" href="../assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="./audio-tour.css">
+    <script type="module" src="./audio-tour.js"></script>
+</head>
+<body class="tour">
+    <!-- Herramienta local: no se publica (.vercelignore) ni se enlaza desde la app -->
+    <main>
+        <h1>Recorrido de audios</h1>
+        <p class="lead">Suenan con el mismo código que la sesión de estudio. Marca los que fallen y copia el reporte.</p>
+
+        <div class="bar" role="group" aria-label="Controles del recorrido">
+            <button type="button" class="main" id="auto">Recorrido automático</button>
+            <label class="pause">Pausa <input type="number" id="pause" min="0" max="10000" step="100" value="800"> ms</label>
+            <button type="button" id="mute" aria-pressed="false">Silenciar</button>
+            <button type="button" id="copy">Copiar reporte</button>
+            <p id="status" role="status"></p>
+        </div>
+        <textarea id="report" aria-label="Reporte para copiar a mano" readonly hidden></textarea>
+
+        <section aria-labelledby="sequences-title">
+            <h2 id="sequences-title">Secuencias de una sesión</h2>
+            <p class="lead">Cada una llama a las mismas funciones que la pantalla de estudio y comprueba qué carpetas sonaron.</p>
+            <ol class="sequences" id="sequences"></ol>
+        </section>
+
+        <section aria-labelledby="clips-title">
+            <h2 id="clips-title">Los <span id="total"></span> audios</h2>
+            <div id="groups"></div>
+        </section>
+    </main>
+</body>
+</html>

@@ -108,6 +108,10 @@ export function createQueue(start, gap = GAP_MS) {
 
 const url = (clip) => new URL(`../audio/${clip}.mp3`, import.meta.url).href;
 
+/** Avisa qué voz empieza ('start') y cuál termina ('end'), con la voz en «detail». */
+export const voiceEvents = new EventTarget();
+const tell = (type, clip) => voiceEvents.dispatchEvent(new CustomEvent(type, { detail: clip }));
+
 const loading = new Map();
 const buffers = new Map();
 let context = null;
@@ -160,6 +164,7 @@ function start(clip, done) {
         if (over) return;
         over = true;
         clearTimeout(timeout);
+        tell('end', clip);
         done();
     };
     // si nunca llega el aviso de fin, se corta para que no suene más tarde encima de otra
@@ -170,6 +175,7 @@ function start(clip, done) {
         }, ms);
     };
 
+    tell('start', clip);
     const buffer = buffers.get(clip);
     try {
         if (context && buffer) {
@@ -194,6 +200,7 @@ function start(clip, done) {
 
     return {
         cancel() {
+            if (!over) tell('end', clip);
             over = true;
             clearTimeout(timeout);
             try { stop(); } catch { /* ya había terminado */ }
@@ -241,6 +248,15 @@ export const sound = {
         prefs.muted = Boolean(value);
         saveAudioPrefs(prefs);
         if (prefs.muted) queue.clear();
+    },
+
+    /** Una voz concreta, sin que cuente como la última de su contexto. */
+    play(clip) {
+        if (!this.muted) say(clip);
+    },
+
+    stop() {
+        queue.clear();
     },
 
     verdict(failed, before, { selfGraded = false } = {}) {

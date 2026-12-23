@@ -1,0 +1,270 @@
+/* Herramienta de escritorio y móvil: filas separadas por líneas, sin cajas. Colores de styles.css. */
+
+.tour {
+    display: block;
+    --line: var(--color-border);
+    --danger: #ff8a8a;
+}
+
+.tour [hidden] {
+    display: none !important;
+}
+
+.tour :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.tour main {
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.tour h1 {
+    font-size: 1.5rem;
+}
+
+.tour h2 {
+    margin-top: var(--space-6);
+    font-size: 1.25rem;
+}
+
+.tour h3 {
+    margin-top: var(--space-5);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--line);
+    font-size: 1rem;
+}
+
+.tour h3 small {
+    margin-left: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+.lead {
+    max-width: 65ch;
+    color: var(--color-text-muted);
+}
+
+.bar {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-4);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+    background: var(--color-bg);
+}
+
+.tour button {
+    min-height: 2.5rem;
+    padding: 0 var(--space-4);
+    border: 1px solid #6f6f6f;
+    border-radius: 0.625rem;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.tour button:hover {
+    border-color: var(--color-points);
+}
+
+.tour button.main {
+    border-color: transparent;
+    background: var(--color-primary);
+    color: #fff;
+}
+
+.tour button[aria-pressed='true'] {
+    border-color: var(--color-star);
+    color: var(--color-star);
+}
+
+.tour button.play {
+    flex: none;
+    width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+}
+
+.tour .play svg {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    margin-inline: auto;
+    fill: currentColor;
+}
+
+.pause {
+    color: var(--color-text-muted);
+}
+
+.tour input[type='number'],
+.tour input[type='text'],
+.tour textarea {
+    min-height: 2.5rem;
+    padding: 0 var(--space-3);
+    border: 1px solid #6f6f6f;
+    border-radius: 0.625rem;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font: inherit;
+}
+
+.pause input {
+    width: 5.5rem;
+}
+
+.tour textarea {
+    width: 100%;
+    min-height: 10rem;
+    margin-top: var(--space-3);
+    padding: var(--space-3);
+}
+
+#status {
+    flex: 1 1 14rem;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}
+
+/* ---------- Secuencias ---------- */
+
+.sequences {
+    margin-top: var(--space-3);
+    list-style: none;
+}
+
+.sequences li,
+.clip {
+    border-bottom: 1px solid var(--line);
+}
+
+.sequences li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+}
+
+.sequence-name {
+    font-weight: 700;
+}
+
+.sequence-name + p,
+.sequence-result {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.sequence-result.is-ok {
+    color: var(--color-perfect);
+}
+
+.sequence-result.is-bad {
+    color: var(--danger);
+}
+
+/* ---------- Audios ---------- */
+
+.clip {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(18rem, 1fr) 4.5rem auto minmax(9rem, 12rem);
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding-block: var(--space-2);
+}
+
+.clip-name {
+    font-weight: 700;
+}
+
+.clip-path {
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+.clip-time {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+/* la que suena: relleno en la fila, y el texto del estado la nombra */
+.is-playing {
+    background: #2b2d45;
+    box-shadow: -0.5rem 0 0 #2b2d45, 0.5rem 0 0 #2b2d45;
+}
+
+.marks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    border: 0;
+}
+
+.marks label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 2.25rem;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: 0.625rem;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.marks label:hover {
+    border-color: #6f6f6f;
+    color: var(--color-text);
+}
+
+.marks input {
+    position: absolute;
+    opacity: 0;
+}
+
+.marks label:has(:checked) {
+    border-color: var(--danger);
+    color: var(--danger);
+    font-weight: 700;
+}
+
+.marks label:has([value='ok']:checked) {
+    border-color: var(--color-perfect);
+    color: var(--color-perfect);
+}
+
+.marks label:has(:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.clip input[type='text'] {
+    width: 100%;
+    min-width: 0;
+}
+
+@media (max-width: 60rem) {
+    .clip {
+        grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    }
+
+    .clip .marks,
+    .clip input[type='text'] {
+        grid-column: 1 / -1;
+    }
+}
