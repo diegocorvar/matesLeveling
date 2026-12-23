@@ -52,6 +52,7 @@ export function rankFor(points) {
     const current = RANKS[index];
     const next = RANKS[index + 1] ?? null;
     return {
+        index,
         current,
         next,
         missing: next ? next.min - points : 0,
@@ -171,6 +172,8 @@ export function openSession(profile, today) {
     // calificaciones con teclado u opción múltiple, y estrellas ganadas en la sesión
     profile.openSession.evaluable ??= 0;
     profile.openSession.stars ??= 0;
+    // el último rango celebrado; se fija antes de sumar puntos para notar el siguiente
+    profile.rankSeen ??= rankFor(profile.points).index;
     return profile.openSession;
 }
 
@@ -236,6 +239,9 @@ export function completeSession(profile, today) {
         day.perfect ||= perfect;
     });
     profile.lastSessionDate = today;
+    const { index } = rankFor(profile.points);
+    const rankUp = index > profile.rankSeen ? index : null;
+    profile.rankSeen = Math.max(index, profile.rankSeen);
 
     const summary = {
         date: today,
@@ -247,6 +253,7 @@ export function completeSession(profile, today) {
         stars: session.stars,
         flawless,
         perfect,
+        rankUp,
     };
     profile.sessions = [...profile.sessions, summary].slice(-HISTORY_LIMIT);
     return summary;

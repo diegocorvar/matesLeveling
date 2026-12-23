@@ -8,12 +8,16 @@
     <title>Inicio del alumno</title>
     <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
     <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/ranks.css">
     <script type="module" src="./assets/js/home.js"></script>
 </head>
 <body>
     <main class="student-home">
-        <div class="profile-photo-container">
-            <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="Foto de perfil" width="512" height="512">
+        <p class="preview-note" id="preview-note" hidden>Vista previa: tus datos no cambian</p>
+        <div class="avatar" id="avatar">
+            <div class="avatar-disc">
+                <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="Foto de perfil" width="512" height="512">
+            </div>
         </div>
         <div class="welcome-message-container">
             <h1 id="greeting">¡Hola!</h1>
@@ -25,13 +29,17 @@
         <hr class="section-divider">
         <section class="rank-container">
             <h2>Rango</h2>
-            <div class="rank-card">
-                <p class="rank-name" id="rank-name">Principiante</p>
-                <div class="rank-progress" id="rank-progress-bar" role="progressbar" aria-label="Progreso al siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="--rank-progress: 0%;">
-                    <span class="rank-progress-fill"></span>
+            <div class="rank-card" id="rank-card">
+                <p class="rank-name" id="rank-name">Novicio del Cero</p>
+                <div class="rank-bar" id="rank-bar">
+                    <div class="rank-track">
+                        <div class="rank-progress" id="rank-progress-bar" role="progressbar" aria-label="Progreso al siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="--rank-progress: 0%;">
+                            <span class="rank-progress-well"><span class="rank-progress-fill"></span></span>
+                        </div>
+                    </div>
                 </div>
                 <p class="points-to-next" id="points-to-next">Faltan 100 puntos</p>
-                <p class="next-rank" id="next-rank">Siguiente rango: <span id="next-rank-name">Aprendiz</span></p>
+                <p class="next-rank" id="next-rank">Siguiente rango: <span id="next-rank-name">Trazador Arcano</span></p>
             </div>
         </section>
         <div class="stats-grid">

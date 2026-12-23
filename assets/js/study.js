@@ -9,9 +9,10 @@ import {
 } from './srs.js';
 import { ALMOST, CORRECT, checkAnswer, resolveAnswer } from './answer-checker.js';
 import {
-    completeSession, recordAlmost, recordFail, recordGood, weekHint, weekStatus,
+    RANKS, completeSession, recordAlmost, recordFail, recordGood, weekHint, weekStatus,
 } from './gamification.js';
 import { sound } from './audio.js';
+import { applyTheme, emblemSvg } from './ranks-theme.js';
 
 const $ = (selector) => document.querySelector(selector);
 const ALLOWED = /[^\d\-./()√]/g;
@@ -499,9 +500,19 @@ function renderWeek(profile, earned) {
     const week = weekStatus(profile, dayKey());
     const total = `Esta semana: ${week.stars} / 2`;
     const won = earned === 1 ? '¡Ganaste una estrella!' : `¡Ganaste ${earned} estrellas!`;
-    $('#star-text').textContent = earned ? `${won} ${total}` : total;
-    $('#week-hint').textContent = weekHint(week);
+    $('#star-text').textContent = earned ? won : `${total} estrellas`;
+    $('#week-hint').textContent = earned ? `${total}. ${weekHint(week)}` : weekHint(week);
     $('#reward-star').classList.toggle('is-earned', earned > 0);
+}
+
+/** El emblema y los colores del rango recién alcanzado. */
+function renderRankUp(index) {
+    if (index === null) return;
+    applyTheme($('#rank-up'), index);
+    $('#rank-up-crest').innerHTML = emblemSvg(index);
+    $('#rank-up-name').textContent = RANKS[index].name;
+    $('#rank-up').hidden = false;
+    announce(`¡Subiste de rango! Ahora eres ${RANKS[index].name}.`);
 }
 
 function finish() {
@@ -511,7 +522,8 @@ function finish() {
     if (!summary) return showEmpty(load().data.templates.length > 0);
 
     closeCard();
-    sound.sessionEnd(summary);
+    sound.sessionEnd(summary, { rankUp: summary.rankUp !== null });
+    renderRankUp(summary.rankUp);
     $('#sum-first').textContent = summary.firstTry;
     $('#sum-corrected').textContent = summary.corrected;
     $('#sum-points').textContent = `+${summary.points}`;

@@ -21,7 +21,6 @@
     --color-points: #7c8bff;
     --color-star: #ffc629;
     --color-perfect: #3ee6a8;
-    --color-progress: #ffffff;
     --color-track: #111111;
     --color-focus: #ffc629;
 
@@ -84,21 +83,25 @@ body {
     text-align: center;
 }
 
-/* Avatar */
-.profile-photo-container {
-    display: grid;
-    place-items: center;
+/* Vista previa de rangos (?rank=) */
+.preview-note {
     align-self: center;
-    width: 6.5rem;
-    height: 6.5rem;
-    border: 2px solid var(--color-border);
-    border-radius: 50%;
-    background: var(--color-surface);
+    margin-bottom: calc(var(--space-3) * -1);
+    padding: var(--space-1) var(--space-3);
+    border: 1px dashed #6f6f6f;
+    border-radius: 999px;
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
 }
 
+.preview-note[hidden] {
+    display: none;
+}
+
+/* Avatar: el marco lo define ranks.css */
 .profile-photo {
-    width: 5rem;
-    height: 5rem;
+    width: 77%;
+    height: 77%;
     /* el icono original es negro: se invierte para el fondo oscuro */
     filter: invert(1);
 }
@@ -190,35 +193,16 @@ h2 {
     background: var(--color-surface);
 }
 
-/* Rango */
+/* Rango: los colores y la barra están en ranks.css */
 .rank-card {
     margin-top: var(--space-2);
-    padding: var(--space-4);
+    padding: var(--space-4) var(--space-3);
     overflow-wrap: anywhere;
 }
 
 .rank-name {
     font-size: 1.375rem;
     font-weight: 800;
-}
-
-.rank-progress {
-    height: 0.875rem;
-    margin-block: var(--space-3);
-    overflow: hidden;
-    border: 1px solid #5a5a5a;
-    border-radius: 999px;
-    background: var(--color-track);
-}
-
-/* El avance se controla con --rank-progress en .rank-progress */
-.rank-progress-fill {
-    display: block;
-    width: var(--rank-progress, 0%);
-    max-width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--color-progress);
 }
 
 .points-to-next {
@@ -229,12 +213,6 @@ h2 {
 .next-rank {
     color: var(--color-text-muted);
     font-size: 0.875rem;
-}
-
-@media (forced-colors: active) {
-    .rank-progress-fill {
-        background: Highlight;
-    }
 }
 
 /* Estadísticas: estrellas y perfects en 2 columnas, puntos a todo lo ancho */

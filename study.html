@@ -11,6 +11,7 @@
         integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
     <link rel="stylesheet" href="./assets/css/styles.css">
     <link rel="stylesheet" href="./assets/css/study.css">
+    <link rel="stylesheet" href="./assets/css/ranks.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"
         integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/mathjs@15.3.0/lib/browser/math.js"
@@ -112,6 +113,11 @@
 
         <section class="closing summary" id="summary" aria-labelledby="summary-title" hidden>
             <h2 id="summary-title" tabindex="-1">¡Sesión completada!</h2>
+            <div class="rank-up" id="rank-up" hidden>
+                <div class="rank-up-crest" id="rank-up-crest" aria-hidden="true"></div>
+                <h3>¡Subiste de rango!</h3>
+                <p id="rank-up-name"></p>
+            </div>
             <dl class="tally">
                 <div><dt>Aciertos al primer intento</dt><dd id="sum-first"></dd></div>
                 <div><dt>Errores corregidos</dt><dd id="sum-corrected"></dd></div>

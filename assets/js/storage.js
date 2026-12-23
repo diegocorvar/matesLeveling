@@ -96,6 +96,8 @@ export function newProfile() {
         lastSessionDate: null,
         /** Semana en curso: { id (lunes), days: { fecha: { solved, active, perfect } }, stars } */
         week: null,
+        /** Último rango cuya subida ya se celebró (índice en RANKS). */
+        rankSeen: null,
         sessions: [],
         openSession: null,
     };
@@ -117,6 +119,7 @@ export function loadProfile() {
         if (!Array.isArray(profile.sessions)) profile.sessions = [];
         if (!profile.week?.days || typeof profile.week.days !== 'object') profile.week = null;
         else profile.week.stars = counter(profile.week.stars);
+        if (!Number.isInteger(profile.rankSeen)) profile.rankSeen = null;
         return { profile, warning: null };
     } catch {
         if (raw !== null) {

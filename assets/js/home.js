@@ -2,7 +2,8 @@
 
 import { load, loadProfile } from './storage.js';
 import { buildQueue, dayKey } from './srs.js';
-import { rankFor, weekHint, weekStatus } from './gamification.js';
+import { RANKS, rankFor, weekHint, weekStatus } from './gamification.js';
+import { applyTheme, decorateBar, frameSvg } from './ranks-theme.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -33,24 +34,50 @@ function renderWeek(profile) {
     }));
 }
 
+/** «?rank=0..7» (y «&progress=0..100») enseña un rango sin tocar lo guardado. */
+function previewRank() {
+    const params = new URLSearchParams(location.search);
+    if (!/^[0-7]$/.test(params.get('rank') ?? '')) return null;
+    const index = Number(params.get('rank'));
+    const current = RANKS[index];
+    const next = RANKS[index + 1] ?? null;
+    const asked = Number(params.get('progress') || 65);
+    const progress = next && Number.isFinite(asked) ? Math.min(100, Math.max(0, Math.round(asked))) : 100;
+    const missing = next ? Math.max(1, Math.round((next.min - current.min) * (1 - progress / 100))) : 0;
+    return { index, current, next, progress, missing };
+}
+
+function renderRank({ index, current, next, progress, missing }) {
+    let message = 'Rango máximo alcanzado';
+    if (next) message = `${missing === 1 ? 'Falta' : 'Faltan'} ${missing} ${missing === 1 ? 'punto' : 'puntos'}`;
+
+    $('#rank-name').textContent = current.name;
+    $('#points-to-next').textContent = message;
+    $('#next-rank').hidden = !next;
+    $('#next-rank-name').textContent = next?.name ?? '';
+
+    const bar = $('#rank-progress-bar');
+    bar.setAttribute('aria-valuenow', progress);
+    bar.setAttribute('aria-valuetext', `${progress} %. ${message}`);
+    bar.style.setProperty('--rank-progress', `${progress}%`);
+
+    applyTheme($('#rank-card'), index);
+    decorateBar($('#rank-bar'), index);
+    $('#avatar .avatar-frame')?.remove();
+    $('#avatar').insertAdjacentHTML('beforeend', frameSvg(index));
+}
+
 function render() {
     const { profile } = loadProfile();
     const pending = buildQueue(load().data.templates).length;
-    const rank = rankFor(profile.points);
+    const preview = previewRank();
     const name = profile.name.trim();
 
     $('#greeting').textContent = name ? `¡Hola, ${name}!` : '¡Hola!';
     $('#pending-cards').textContent = `Hoy tienes ${pending} ${pending === 1 ? 'tarjeta pendiente' : 'tarjetas pendientes'}`;
 
-    $('#rank-name').textContent = rank.current.name;
-    const bar = $('#rank-progress-bar');
-    bar.setAttribute('aria-valuenow', rank.progress);
-    bar.style.setProperty('--rank-progress', `${rank.progress}%`);
-    $('#points-to-next').textContent = rank.next
-        ? `${rank.missing === 1 ? 'Falta' : 'Faltan'} ${rank.missing} ${rank.missing === 1 ? 'punto' : 'puntos'}`
-        : '¡Llegaste al rango máximo!';
-    $('#next-rank').hidden = !rank.next;
-    $('#next-rank-name').textContent = rank.next?.name ?? '';
+    $('#preview-note').hidden = !preview;
+    renderRank(preview ?? rankFor(profile.points));
 
     $('#stars-amount').textContent = profile.stars;
     $('#perfects-amount').textContent = profile.perfects;
