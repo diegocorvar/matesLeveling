@@ -606,7 +606,10 @@ create view public.student_totals with (security_invoker = true) as
 select st.id as student_id,
        coalesce(a.points, 0)   + coalesce(m.points, 0)   as points,
        coalesce(w.stars, 0)    + coalesce(m.stars, 0)    as stars,
-       coalesce(p.perfects, 0) + coalesce(m.perfects, 0) as perfects
+       coalesce(p.perfects, 0) + coalesce(m.perfects, 0) as perfects,
+       -- Por separado: solo los de la app cuentan para el atajo semanal.
+       coalesce(p.perfects, 0) as app_perfects,
+       coalesce(m.perfects, 0) as manual_perfects
 from public.students st
 left join (
     select s.student_id, sum(x.points_awarded) as points
