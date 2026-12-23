@@ -182,7 +182,7 @@ export function rewardsSection(body, say, student, changed) {
         if (!owed.length) pending.prepend(el('li', { class: 'auto-note' }, 'No le debes estrellas.'));
 
         notice.hidden = !card.pending_delivery;
-        notice.textContent = `Tiene ${plural(card.pending_delivery, 'estrella')} por entregar que todavía no ${card.pending_delivery === 1 ? 'cuenta' : 'cuentan'} para canjear. Pégalas y márcalas como entregadas antes.`;
+        notice.textContent = `Tiene ${plural(card.pending_delivery, 'estrella')} por entregar que todavía no ${card.pending_delivery === 1 ? 'cuenta' : 'cuentan'} para canjear. ${card.pending_delivery === 1 ? 'Pégala y márcala como entregada' : 'Pégalas y márcalas como entregadas'} antes.`;
         redemptions.replaceChildren(...data.redemptions.map(redemptionLine));
         paintHistory(data);
     });

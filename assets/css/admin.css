@@ -63,6 +63,11 @@ body.admin {
     padding-inline: 0.75rem;
 }
 
+/* en columna, el ancho base de un campo se volvería alto */
+.gate .field {
+    flex: none;
+}
+
 .gate h1 {
     font-size: 1.125rem;
     font-weight: 600;
