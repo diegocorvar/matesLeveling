@@ -20,7 +20,7 @@ su inicio en `index.html` y repasa en `study.html`.
 
 | Archivo | Responsabilidad |
 |---|---|
-| `index.html` + `assets/js/home.js` | Inicio del alumno: pendientes, rango y totales |
+| `index.html` + `assets/js/home.js` | Inicio del alumno: pendientes, rango, semana y totales |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
 | `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Creador de tarjetas: Mazos, Agregar, Explorar |
 | `assets/js/editor.js` | Editor de una tarjeta (se monta en Agregar y en Explorar) |
@@ -28,11 +28,15 @@ su inicio en `index.html` y repasa en `study.html`.
 | `assets/js/math-engine.js` | Parser, fracciones exactas, render a TeX, instancias, valor de la respuesta |
 | `assets/js/answer-checker.js` | Validar respuestas, elegir el modo, generar las 4 opciones |
 | `assets/js/srs.js` | Repetición espaciada, cola del día y reencolado |
-| `assets/js/gamification.js` | Rangos, puntos, estrellas, Perfects, sesión abierta |
+| `assets/js/gamification.js` | Rangos, puntos, semana y estrellas, Perfects, sesión abierta |
+| `assets/js/ranks-theme.js` + `assets/css/ranks.css` | Aspecto de los rangos: paleta, emblema, marco, barra y subida |
+| `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio |
+| `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Mazos y sub-mazos `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
 
 `srs.js`, `gamification.js`, `answer-checker.js` y `decks.js` no tocan DOM ni almacenamiento.
+En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
 
@@ -43,6 +47,9 @@ su inicio en `index.html` y repasa en `study.html`.
 - `SuperMario256` solo en contadores (números del inicio y del resumen).
 - Sin cajas anidadas.
 - `admin.html`: utilitario, estilo Anki. Pantallas del alumno: limpias y mobile-first.
+- Rangos: SVG generado y CSS, sin imágenes. Cada rango cambia de geometría, remates,
+  textura y adornos, **no solo de color** (nada de `hue-rotate`). Toda animación va dentro
+  de `prefers-reduced-motion: no-preference`.
 - En el estudio las fórmulas usan `\displaystyle` (fracciones a tamaño completo).
   KaTeX 0.19 nombra sus bloques `.katex-base`, no `.base`.
 
@@ -57,9 +64,16 @@ srs { status ('new'|'learning'|'review'|'relearning'), intervalDays, easeFactor,
 repetitions, lapses, dueAt (ISO), lastInstanceSignature }`.
 
 **`matesLeveling.student`**: `{ version, name, points, stars, perfects, lastSessionDate,
-dailyStarAwardedOn, sessions: [últimas 60 {date, graded, firstTry, corrected, points,
-star, perfect}], openSession: {date, cards: {id: 'almost'|'failed'}, hadFail, graded,
-firstTry, corrected, points} | null }`.
+week: {id (lunes), days: {fecha: {solved, active, perfect}}, stars} | null, rankSeen,
+sessions: [últimas 60 {date, graded, evaluable, firstTry, corrected, points, stars,
+flawless, perfect, rankUp}], openSession: {date, cards: {id: 'almost'|'failed'}, hadFail,
+graded, evaluable, firstTry, corrected, points, stars} | null }`.
+
+`stars` es el total histórico. Los perfiles anteriores conservan el total (sus sesiones
+tienen `star: true` y puede quedar `dailyStarAwardedOn`, ya sin uso) y la semana en curso se
+arma con su historial.
+
+**`matesLeveling.audio`**: `{ muted, last: {contexto: última voz} }`.
 
 `load()` completa los campos que falten en plantillas antiguas. Datos dañados se respaldan
 en `<clave>.respaldo`. No hay interfaz para escribir `name` (sin login a propósito).
@@ -115,16 +129,71 @@ inversión, ±1, ±2). Con respuesta de texto hacen falta 3 distractores del aut
 | Autoevaluación `Bien` (también tras `Otra vez`) | +2 |
 | Fallo | 0 (sin penalización) |
 
-- Al vaciar la cola: **+1 estrella, máximo una al día**, y **+1 Perfect** por sesión sin
-  ningún fallo. Exige al menos una tarjeta calificada (vale la autoevaluación).
+- **Perfect**: +1 al vaciar la cola sin ningún fallo, con al menos una tarjeta evaluable
+  (teclado u opción múltiple; nunca solo autoevaluación) y **máximo uno por día**.
 - Anti-farmeo: solo puntúan tarjetas vencidas; se relee el almacenamiento al calificar
   (dos pestañas no puntúan doble); los fallos del día persisten en `openSession`, así que
   salir y volver no recupera el Perfect ni los +10.
 
-### Rangos (`RANKS` en `gamification.js`)
+### Estrellas semanales (`WEEK` en `gamification.js`)
 
-Principiante 0 · Aprendiz 100 · Explorador 250 · Calculista 500 · Estratega 900 ·
-Experto 1500 · Maestro 2300 · Leyenda 3500.
+Semana de lunes a domingo; se reinicia el lunes. **Máximo 2 estrellas por semana** desde la
+app, y solo cuentan los días de **lunes a viernes**.
+
+- **Día activo**: vaciar la cola del día (con al menos una tarjeta calificada) **o** acertar
+  `min(5, tarjetas cargadas)` tarjetas evaluables.
+- **Primera estrella**: 3 días activos. **Segunda**: 5 días activos, o 4 si al menos 2
+  fueron Perfect.
+- Se entregan en cuanto se cumplen, aunque la sesión no termine.
+- Un día sin tarjetas pendientes no se puede completar: con muy pocas tarjetas, el SRS
+  puede dejar menos de 5 días posibles.
+- El inicio muestra `Esta semana: X / 2` y los sellos `L M X J V`.
+
+### Rangos del Grimorio Arcano (`RANKS` y `THEMES`, mismo orden)
+
+| # | Puntos | Rango | Color | Emblema · barra y marco |
+|---|---|---|---|---|
+| 0 | 0 | Novicio del Cero | `#94a3b8` | Cero grabado · barra y anillo lisos |
+| 1 | 100 | Trazador Arcano | `#38bdf8` | Compás y triángulo · puntas de bronce, muescas en 4 ejes |
+| 2 | 250 | Tejedor de Cifras | `#34d399` | Nudo · muescas, hojas rúnicas, destello |
+| 3 | 500 | Oráculo del Álgebra | `#4f7cff` | Ojo con `x` · facetas, estrellas, cristales y halo |
+| 4 | 900 | Guardián de la Ecuación | `#8b7cf8` | Balanza en rombo · nebulosa, doble aro, gema clave |
+| 5 | 1500 | Arcano de los Números | `#e11d48` | Estrella de seis puntas y `π` · estandarte, hilos, crestas |
+| 6 | 2300 | Sabio Astral | `#fbbf24` | Astrolabio · constelaciones, órbitas, partículas |
+| 7 | 3500 | Archimago Matemático | `#fcd34d` + `#22d3ee` | `∞` coronado · cosmos, corona, alas, aura y pulso |
+
+En el rango 7 la barra va al 100 % y dice «Rango máximo alcanzado».
+
+**Vista previa**: `index.html?rank=0…7` (y `&progress=0…100`, 65 por defecto) muestra
+cualquier rango con el aviso «Vista previa», sin escribir en `localStorage`.
+
+**Subida de rango**: el resumen de la sesión la celebra una sola vez (`rankSeen`).
+
+## Voces (`assets/audio/`, `audio.js`)
+
+| Carpeta | Cuándo suena |
+|---|---|
+| `card/correct/` | Acierto; «Bien» en autoevaluación |
+| `card/corrected/` | Acierto de una tarjeta que hoy fue fallo o «casi» |
+| `card/almost/` + `simplify/` o `format/` | «Casi»: 70 % la del motivo, 30 % la general |
+| `card/incorrect/` | Fallo («Otra vez» usa solo `ups`) |
+| `session/retry/` | Ninguna tarjeta acertada al primer intento |
+| `session/perfect/` | Sin fallos y con alguna evaluable |
+| `session/comeback/` | Dos o más fallos corregidos |
+| `session/good/` | Mayoría bien al primer intento |
+| `session/ok/` | El resto |
+| `milestone/rank_up/`, `milestone/star/` | Subida de rango y estrella, después del resultado |
+
+- Las carpetas de sesión se evalúan en ese orden (`sessionPool`).
+- Nunca dos voces a la vez: la de una tarjeta corta a la anterior; las del final se
+  encadenan con 320 ms de pausa. No se repite la última voz de cada contexto.
+- Web Audio con caché en memoria (tarjetas primero) y `<audio>` de reserva. Si algo falla,
+  no se muestra nada.
+- Botón de silencio (`aria-pressed`) en `study.html`, persistido.
+
+**Agregar o cambiar una voz**: copiar el MP3 en su carpeta, sumarlo a `POOLS` si es nuevo y
+ejecutar `node scripts/optimize-audio.mjs` (mono, 44,1 kHz, 64 kbps, −16 LUFS, sin silencios
+en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no borrarlos.
 
 ## Convenciones
 
