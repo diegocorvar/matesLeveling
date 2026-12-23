@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#191919">
+    <title>Mis tarjetas</title>
+    <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/cards.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+    <script type="module" src="./assets/js/cards.js"></script>
+</head>
+<body class="student-page">
+    <nav class="site-nav" aria-label="Principal">
+        <a href="./index.html">Inicio</a>
+        <a href="./cards.html" aria-current="page">Mis tarjetas</a>
+    </nav>
+
+    <main class="cards" id="cards" aria-busy="true">
+        <h1>Mis tarjetas</h1>
+
+        <section class="star-card" id="star-card" aria-labelledby="stars-title">
+            <h2 id="stars-title">Tarjeta de estrellas</h2>
+            <p class="card-lead" id="star-lead" data-load></p>
+            <p class="card-note" id="star-note" data-load></p>
+            <div class="star-slots" id="star-slots" role="img" aria-label="Cargando"></div>
+            <dl class="star-figures">
+                <div><dt>Disponibles</dt><dd id="stars-available" data-load></dd></div>
+                <div><dt>Por entregar</dt><dd id="stars-pending" data-load></dd></div>
+                <div><dt>Canjeadas</dt><dd id="stars-spent" data-load></dd></div>
+                <div><dt>Histórico</dt><dd id="stars-earned" data-load></dd></div>
+            </dl>
+            <h3>Canjes</h3>
+            <p class="card-note" id="no-redemptions" hidden>Todavía no has canjeado ningún premio.</p>
+            <ul class="redemptions" id="redemptions"></ul>
+            <details class="more-redemptions" id="more-redemptions" hidden>
+                <summary>Ver canjes anteriores</summary>
+                <ul class="redemptions" id="old-redemptions"></ul>
+            </details>
+        </section>
+
+        <div class="packs-column">
+            <section aria-labelledby="packs-title">
+                <h2 id="packs-title">Paquete de 8 clases</h2>
+                <p class="card-note" id="no-packs" data-load></p>
+                <div class="packs" id="active-packs"></div>
+            </section>
+            <section id="past" aria-labelledby="past-title" hidden>
+                <h2 id="past-title">Paquetes anteriores</h2>
+                <div class="packs" id="past-packs"></div>
+            </section>
+        </div>
+    </main>
+
+    <main class="load-error" id="load-error" hidden>
+        <h1>No se pudo cargar</h1>
+        <p id="load-error-text" role="alert"></p>
+        <button type="button" class="big-button" id="load-retry">Reintentar</button>
+    </main>
+</body>
+</html>

@@ -1,0 +1,355 @@
+/*
+ * «Mis tarjetas»: las dos tarjetas de papel del taller. Las casillas son sellos redondos,
+ * como los de la semana en el inicio. Los colores base vienen de styles.css.
+ */
+
+.cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: 26rem;
+    padding:
+        var(--space-5)
+        max(var(--space-5), env(safe-area-inset-right))
+        max(var(--space-6), env(safe-area-inset-bottom))
+        max(var(--space-5), env(safe-area-inset-left));
+}
+
+.cards h1 {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.cards h2 {
+    color: var(--color-text);
+    font-size: 1.125rem;
+}
+
+.card-lead {
+    font-size: 1.375rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.card-lead + .card-note {
+    margin-top: var(--space-1);
+}
+
+.card-note {
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+}
+
+.cards[aria-busy='true'] p[data-load] {
+    margin-inline: 0;
+}
+
+/* ---------- Estrellas ---------- */
+
+.star-card,
+.pack {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+}
+
+.star-card {
+    align-self: stretch;
+}
+
+.star-card.is-full {
+    border-color: var(--color-star);
+}
+
+.star-card .card-lead {
+    margin-top: var(--space-2);
+}
+
+.star-card.is-full .card-lead {
+    color: var(--color-star);
+}
+
+.star-slots {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-2);
+    min-height: 7.25rem;
+    margin-block: var(--space-4);
+}
+
+.star-slot {
+    display: grid;
+    place-items: center;
+    justify-self: center;
+    width: 100%;
+    max-width: 3.25rem;
+    aspect-ratio: 1;
+    border: 2px dashed #6f6f6f;
+    border-radius: 50%;
+    color: var(--color-text-muted);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.star-slot.is-filled {
+    border: 0;
+}
+
+.star-slot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.star-figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-5);
+}
+
+.star-figures > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border);
+}
+
+.star-figures dt {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.star-figures dd {
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.star-card h3 {
+    margin-top: var(--space-4);
+    font-size: 1rem;
+}
+
+.redemptions {
+    list-style: none;
+}
+
+.redemptions li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+    padding-block: var(--space-2);
+}
+
+.redemptions li + li {
+    border-top: 1px solid var(--color-border);
+}
+
+.redemption-prize {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.redemption-cost,
+.redemptions time {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.redemptions time {
+    grid-column: 1 / -1;
+}
+
+.more-redemptions summary {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: #a3aeff;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.more-redemptions summary:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+}
+
+/* ---------- Paquetes de clases ---------- */
+
+.packs-column,
+.packs {
+    display: flex;
+    flex-direction: column;
+}
+
+.packs-column {
+    gap: var(--space-5);
+}
+
+.packs {
+    gap: var(--space-3);
+}
+
+.packs-column h2 {
+    margin-bottom: var(--space-3);
+}
+
+.pack {
+    --stamp: var(--color-points);
+}
+
+.pack.is-agotada,
+.pack.is-vencida {
+    --stamp: #a0a0a0;
+}
+
+.pack-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.pack-head h3 {
+    font-size: 1.1875rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.pack-status {
+    flex: none;
+    padding: 0.125rem 0.625rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+
+.is-activa .pack-status {
+    color: var(--color-perfect);
+}
+
+.is-vencida .pack-status {
+    color: #ff8a8a;
+}
+
+.pack-dates {
+    margin-block: var(--space-2) var(--space-4);
+    font-size: 0.9375rem;
+}
+
+.pack-dates > div {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.pack-dates dt {
+    flex: none;
+    width: 3.5rem;
+    color: var(--color-text-muted);
+}
+
+.class-slots {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-2);
+    list-style: none;
+}
+
+.class-slot {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.class-seal {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 2px dashed #6f6f6f;
+    border-radius: 50%;
+    color: var(--color-text-muted);
+    font-weight: 700;
+}
+
+.is-stamped .class-seal {
+    border: 2px solid var(--stamp);
+    background: var(--stamp);
+}
+
+.class-seal svg {
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: none;
+    stroke: var(--color-bg);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.class-slot time {
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+
+.pack-notes {
+    margin-top: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+
+.pack-notes li + li {
+    margin-top: var(--space-1);
+}
+
+.pack-notes b {
+    color: var(--color-text);
+}
+
+/* ---------- Escritorio: las dos tarjetas, lado a lado ---------- */
+
+@media (min-width: 56rem) {
+    .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        max-width: 54rem;
+    }
+
+    .cards h1 {
+        grid-column: 1 / -1;
+    }
+
+    .star-card {
+        align-self: start;
+    }
+
+    /* que el título de la izquierda y el de la derecha empiecen igual */
+    .packs-column h2 {
+        margin-top: calc(var(--space-4) + 1px);
+    }
+}
+
+@media (forced-colors: active) {
+    .is-stamped .class-seal {
+        border-width: 4px;
+        border-color: Highlight;
+    }
+}
