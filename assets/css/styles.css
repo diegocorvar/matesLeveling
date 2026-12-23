@@ -98,12 +98,194 @@ body {
     display: none;
 }
 
-/* Avatar: el marco lo define ranks.css */
+/* Avatar: el marco lo define ranks.css. En el inicio es el botón que edita el perfil */
+button.avatar {
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.avatar:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
 .profile-photo {
     width: 77%;
     height: 77%;
     /* el icono original es negro: se invierte para el fondo oscuro */
     filter: invert(1);
+}
+
+.profile-photo.is-photo {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    filter: none;
+}
+
+/* lápiz en la esquina, por fuera del aro para no tapar la foto */
+.avatar-edit {
+    position: absolute;
+    z-index: 1;
+    right: 4%;
+    bottom: 4%;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid #6f6f6f;
+    border-radius: 50%;
+    background: var(--color-surface);
+}
+
+.avatar-edit svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+@media (hover: hover) {
+    .avatar:hover .avatar-edit {
+        border-color: var(--color-points);
+        background: var(--color-primary);
+    }
+}
+
+/* Diálogo del perfil */
+.profile-dialog {
+    width: min(22rem, calc(100% - 2rem));
+    /* el reinicio global quita el margen que centra el diálogo */
+    margin: auto;
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-align: center;
+}
+
+.profile-dialog::backdrop {
+    background: rgb(0 0 0 / 0.72);
+}
+
+.profile-dialog form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.profile-dialog h2 {
+    color: var(--color-text);
+    font-size: 1.25rem;
+}
+
+.avatar-preview {
+    width: 9.5rem;
+}
+
+.photo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+}
+
+.profile-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-align: left;
+}
+
+/* 16px o más: iOS no hace zoom al enfocar */
+.profile-field input {
+    width: 100%;
+    height: 3rem;
+    padding-inline: var(--space-3);
+    border: 2px solid #6f6f6f;
+    border-radius: 0.75rem;
+    background: var(--color-bg);
+    color: var(--color-text);
+    caret-color: var(--color-points);
+    font: inherit;
+    font-size: 1.125rem;
+    font-weight: 400;
+}
+
+.form-messages {
+    min-height: 1.25rem;
+    margin-block: calc(var(--space-2) * -1);
+    font-size: 0.875rem;
+}
+
+.form-error {
+    color: #ff8a8a;
+}
+
+.form-status {
+    color: var(--color-text-muted);
+}
+
+.dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+
+.button-secondary,
+.button-save {
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-4);
+    border: 2px solid #6f6f6f;
+    border-radius: 0.75rem;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.button-secondary[hidden] {
+    display: none;
+}
+
+.button-save {
+    border: 0;
+    background: var(--color-primary);
+    box-shadow: 0 4px 0 var(--color-primary-shadow);
+}
+
+.button-save:disabled {
+    background: #2e2e2e;
+    box-shadow: none;
+    color: #9a9a9a;
+    cursor: default;
+}
+
+.profile-dialog :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .button-secondary:hover {
+        border-color: var(--color-points);
+    }
 }
 
 /* Saludo */

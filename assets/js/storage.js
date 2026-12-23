@@ -11,6 +11,10 @@ const AUDIO_KEY = 'matesLeveling.audio';
 const VOICE_KEY = 'matesLeveling.voz';
 const DEFAULT_DECKS = ['Aritmética', 'Fracciones', 'Álgebra'];
 export const ANSWER_MODES = ['auto', 'input', 'multiple_choice', 'self_grade'];
+export const NAME_MAX = 24;
+
+/** Hoy la foto es una data URL; con Supabase Storage será la URL del archivo. */
+const isAvatar = (value) => typeof value === 'string' && /^data:image\/(webp|jpeg|png);base64,/.test(value);
 
 export function newId() {
     const random = globalThis.crypto?.randomUUID?.().replace(/-/g, '').slice(0, 12)
@@ -91,6 +95,7 @@ export function newProfile() {
     return {
         version: VERSION,
         name: '',
+        avatarDataUrl: null,
         points: 0,
         stars: 0,
         perfects: 0,
@@ -116,6 +121,7 @@ export function loadProfile() {
         if (!data || typeof data !== 'object') throw new Error('formato');
         const profile = { ...newProfile(), ...data };
         profile.name = typeof profile.name === 'string' ? profile.name : '';
+        if (!isAvatar(profile.avatarDataUrl)) profile.avatarDataUrl = null;
         for (const key of ['points', 'stars', 'perfects']) profile[key] = counter(profile[key]);
         if (!Array.isArray(profile.sessions)) profile.sessions = [];
         if (!profile.week?.days || typeof profile.week.days !== 'object') profile.week = null;
@@ -137,6 +143,17 @@ export function saveProfile(profile) {
     } catch {
         return false;
     }
+}
+
+/**
+ * Guarda nombre y foto (null = sin foto) sobre lo último guardado, sin tocar el
+ * progreso. Devuelve false si el navegador no puede, por ejemplo por falta de espacio.
+ */
+export function saveIdentity({ name, avatarDataUrl }) {
+    const { profile } = loadProfile();
+    profile.name = Array.from(name.replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('');
+    profile.avatarDataUrl = isAvatar(avatarDataUrl) ? avatarDataUrl : null;
+    return saveProfile(profile);
 }
 
 /** Sonido: silencio elegido y última voz de cada contexto, para no repetirla. */

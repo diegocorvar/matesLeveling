@@ -13,12 +13,15 @@
 </head>
 <body>
     <main class="student-home">
-        <p class="preview-note" id="preview-note" hidden>Vista previa: tus datos no cambian</p>
-        <div class="avatar" id="avatar">
-            <div class="avatar-disc">
-                <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="Foto de perfil" width="512" height="512">
-            </div>
-        </div>
+        <p class="preview-note" id="preview-note" hidden>Vista previa de rango: tus puntos no cambian</p>
+        <button type="button" class="avatar" id="avatar" aria-label="Editar perfil" aria-haspopup="dialog">
+            <span class="avatar-disc">
+                <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="" width="512" height="512">
+            </span>
+            <span class="avatar-edit" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19zM13.5 7l3.5 3.5"/></svg>
+            </span>
+        </button>
         <div class="welcome-message-container">
             <h1 id="greeting">¡Hola!</h1>
         </div>
@@ -72,5 +75,33 @@
             </section>
         </div>
     </main>
+
+    <dialog class="profile-dialog" id="profile-dialog" aria-labelledby="profile-title">
+        <form id="profile-form" novalidate>
+            <h2 id="profile-title">Tu perfil</h2>
+            <div class="avatar avatar-preview" id="profile-preview" aria-hidden="true">
+                <div class="avatar-disc">
+                    <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="" width="512" height="512">
+                </div>
+            </div>
+            <div class="photo-actions">
+                <button type="button" class="button-secondary" id="photo-pick">Subir foto</button>
+                <button type="button" class="button-secondary" id="photo-remove" hidden>Quitar foto</button>
+            </div>
+            <input type="file" id="photo-input" accept="image/*" hidden>
+            <label class="profile-field">
+                Nombre
+                <input type="text" id="profile-name" autocomplete="nickname" autocapitalize="words" enterkeyhint="done">
+            </label>
+            <div class="form-messages">
+                <p class="form-error" id="profile-error" role="alert"></p>
+                <p class="form-status" id="profile-status" role="status"></p>
+            </div>
+            <div class="dialog-actions">
+                <button type="button" class="button-secondary" id="profile-cancel">Cancelar</button>
+                <button type="submit" class="button-save" id="profile-save">Guardar</button>
+            </div>
+        </form>
+    </dialog>
 </body>
 </html>

@@ -5,11 +5,15 @@ import { buildQueue, dayKey } from './srs.js';
 import { RANKS, rankFor, weekHint, weekStatus } from './gamification.js';
 import { applyTheme, decorateBar, frameSvg } from './ranks-theme.js';
 import { sound } from './audio.js';
+import { initProfileEditor, paintPhoto } from './profile.js';
 
 const $ = (selector) => document.querySelector(selector);
 
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 const INITIALS = ['L', 'M', 'X', 'J', 'V'];
+
+/** El rango que se está mostrando (el del alumno o el de la vista previa). */
+let shownRank = 0;
 
 function renderWeek(profile) {
     const week = weekStatus(profile, dayKey());
@@ -62,6 +66,7 @@ function renderRank({ index, current, next, progress, missing }) {
     bar.setAttribute('aria-valuetext', `${progress} %. ${message}`);
     bar.style.setProperty('--rank-progress', progress / 100);
 
+    shownRank = index;
     applyTheme($('#rank-card'), index);
     decorateBar($('#rank-bar'), index);
     $('#avatar .avatar-frame')?.remove();
@@ -75,6 +80,7 @@ function render() {
     const name = profile.name.trim();
 
     $('#greeting').textContent = name ? `¡Hola, ${name}!` : '¡Hola!';
+    paintPhoto($('#avatar .profile-photo'), profile.avatarDataUrl);
     $('#pending-cards').textContent = `Hoy tienes ${pending} ${pending === 1 ? 'tarjeta pendiente' : 'tarjetas pendientes'}`;
 
     $('#preview-note').hidden = !preview;
@@ -86,6 +92,7 @@ function render() {
     renderWeek(profile);
 }
 
+initProfileEditor({ opener: $('#avatar'), rank: () => shownRank, onSave: render });
 $('#start-study-session-btn').addEventListener('click', () => location.assign('./study.html'));
 // al volver con «atrás» desde el estudio, los totales pueden haber cambiado
 window.addEventListener('pageshow', (event) => { if (event.persisted) render(); });
