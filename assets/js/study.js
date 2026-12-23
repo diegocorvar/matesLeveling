@@ -169,11 +169,6 @@ function grade(failed, selfGraded = false) {
     return { earned, before };
 }
 
-const verdictVoice = (failed, before) => {
-    if (failed) return 'incorrect';
-    return before ? 'corrected' : 'correct';
-};
-
 const points = (n) => `+${n} ${n === 1 ? 'punto' : 'puntos'}`;
 
 function next() {
@@ -346,7 +341,7 @@ $('#input-form').addEventListener('submit', (event) => {
 
     const correct = result.status === CORRECT;
     const { earned, before } = grade(!correct);
-    sound.card(verdictVoice(!correct, before));
+    sound.verdict(!correct, before);
     input.readOnly = true;
     input.className = `answer-input ${correct ? 'is-correct' : 'is-wrong'}`;
     $('#keypad').hidden = true;
@@ -410,7 +405,7 @@ $('#choice-form').addEventListener('submit', (event) => {
     const index = Number(chosen.value);
     const correct = options[index].correct;
     const { earned, before } = grade(!correct);
-    sound.card(verdictVoice(!correct, before));
+    sound.verdict(!correct, before);
 
     const labels = [...$('#options').children];
     mark(labels[options.findIndex((o) => o.correct)], 'correct');
@@ -437,8 +432,7 @@ $('#ratings').addEventListener('click', (event) => {
     if (!rating || card.done) return;
     const failed = rating === AGAIN;
     const { earned, before } = grade(failed, true);
-    if (failed) sound.again();
-    else sound.card(verdictVoice(false, before));
+    sound.verdict(failed, before, { selfGraded: true });
     let message = failed ? 'Volverá a salir' : '';
     if (earned) message = points(earned);
     next();
@@ -535,6 +529,12 @@ function finish() {
 
 const mute = $('#mute');
 const renderMute = () => mute.setAttribute('aria-pressed', sound.muted);
+
+// salir con algo fallado y sin corregir merece un ánimo
+$('.exit').addEventListener('click', () => {
+    const open = loadProfile().profile.openSession;
+    if (open?.date === dayKey() && Object.values(open.cards).includes('failed')) sound.farewell();
+});
 
 mute.addEventListener('click', () => {
     sound.muted = !sound.muted;

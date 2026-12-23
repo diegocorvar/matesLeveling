@@ -8,6 +8,7 @@ const VERSION = 1;
 /** El perfil del alumno va aparte de las plantillas: en la base de datos será otra tabla. */
 const STUDENT_KEY = 'matesLeveling.student';
 const AUDIO_KEY = 'matesLeveling.audio';
+const VOICE_KEY = 'matesLeveling.voz';
 const DEFAULT_DECKS = ['Aritmética', 'Fracciones', 'Álgebra'];
 export const ANSWER_MODES = ['auto', 'input', 'multiple_choice', 'self_grade'];
 
@@ -151,6 +152,23 @@ export function saveAudioPrefs(prefs) {
     try {
         localStorage.setItem(AUDIO_KEY, JSON.stringify(prefs));
     } catch { /* sin espacio: solo no se recuerda */ }
+}
+
+/** Voz que una página deja para la siguiente de la misma pestaña. */
+export function handOffVoice(clip) {
+    try {
+        sessionStorage.setItem(VOICE_KEY, clip);
+    } catch { /* sin almacenamiento: no suena */ }
+}
+
+export function takeHandedVoice() {
+    try {
+        const clip = sessionStorage.getItem(VOICE_KEY);
+        sessionStorage.removeItem(VOICE_KEY);
+        return clip;
+    } catch {
+        return null;
+    }
 }
 
 /** Trae el repaso que la vista de estudio haya guardado desde otra pestaña. */

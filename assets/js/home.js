@@ -4,6 +4,7 @@ import { load, loadProfile } from './storage.js';
 import { buildQueue, dayKey } from './srs.js';
 import { RANKS, rankFor, weekHint, weekStatus } from './gamification.js';
 import { applyTheme, decorateBar, frameSvg } from './ranks-theme.js';
+import { sound } from './audio.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -90,3 +91,5 @@ $('#start-study-session-btn').addEventListener('click', () => location.assign('.
 window.addEventListener('pageshow', (event) => { if (event.persisted) render(); });
 
 render();
+// el ánimo que dejó el estudio al salir a medias
+sound.speakHanded();

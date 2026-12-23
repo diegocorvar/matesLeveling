@@ -5,7 +5,7 @@
  * La primera mitad son funciones puras, sin navegador.
  */
 
-import { loadAudioPrefs, saveAudioPrefs } from './storage.js';
+import { handOffVoice, loadAudioPrefs, saveAudioPrefs, takeHandedVoice } from './storage.js';
 
 /** Carpeta de assets/audio/ → archivos (.mp3). La carpeta es el contexto en que suenan. */
 export const POOLS = {
@@ -46,11 +46,23 @@ export function pickAlmost(reason, last, random = Math.random) {
     return pickClip(wantsSpecific ? specific : general, last, random);
 }
 
-/** Cómo fue la sesión, por orden de prioridad. «summary» es el de completeSession. */
+/**
+ * Voz de una respuesta calificada. «before» es como iba hoy la tarjeta ('failed',
+ * 'almost' o nada): al segundo fallo seguido, en vez del error suena un ánimo.
+ */
+export function verdictPool(failed, before) {
+    if (failed) return before === 'failed' ? 'session/retry' : 'card/incorrect';
+    return before ? 'card/corrected' : 'card/correct';
+}
+
+/**
+ * Cómo fue la sesión, por orden de prioridad. «summary» es el de completeSession. Una
+ * sesión terminada tiene todo corregido, así que nunca suena un ánimo de «session/retry».
+ */
 export function sessionPool({ firstTry, corrected, evaluable, flawless }) {
-    if (firstTry === 0) return 'session/retry';
     if (flawless && evaluable > 0) return 'session/perfect';
-    if (corrected >= 2) return 'session/comeback';
+    // dos o más corregidos, o todo lo acertado salió corrigiendo: es una remontada
+    if (corrected >= 2 || (corrected > 0 && firstTry === 0)) return 'session/comeback';
     if (firstTry > corrected) return 'session/good';
     return 'session/ok';
 }
@@ -230,18 +242,30 @@ export const sound = {
         if (prefs.muted) queue.clear();
     },
 
-    /** kind: 'correct', 'corrected' o 'incorrect'. */
-    card(kind) {
-        if (!this.muted) say(fromPool(`card/${kind}`));
+    verdict(failed, before, { selfGraded = false } = {}) {
+        if (this.muted) return;
+        const folder = verdictPool(failed, before);
+        // en autoevaluación no se escribió nada: basta un «ups», sin juzgar la respuesta
+        say(selfGraded && folder === 'card/incorrect' ? 'card/incorrect/ups' : fromPool(folder));
     },
 
     almost(reason) {
         if (!this.muted) say(choose('card/almost', (last) => pickAlmost(reason, last)));
     },
 
-    /** «Otra vez» en la autoevaluación: un «ups», sin juzgar una respuesta que no se escribió. */
-    again() {
-        if (!this.muted) say('card/incorrect/ups');
+    /**
+     * Ánimo al salir con un fallo pendiente. La navegación cortaría la voz, así que se
+     * deja encargada y la dice la página siguiente con speakHanded().
+     */
+    farewell() {
+        if (!this.muted) handOffVoice(fromPool('session/retry'));
+    },
+
+    /** Dice la voz encargada, si hay. Sin permiso de reproducción, no pasa nada. */
+    speakHanded() {
+        prefs ??= loadAudioPrefs();
+        const clip = takeHandedVoice();
+        if (clip && !this.muted) say(clip);
     },
 
     /** Resultado de la sesión y después los hitos, a continuación de lo que esté sonando. */
