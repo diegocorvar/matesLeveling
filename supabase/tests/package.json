@@ -1,0 +1,12 @@
+{
+  "name": "mates-leveling-db-tests",
+  "private": true,
+  "type": "module",
+  "description": "Pruebas del esquema en un PostgreSQL 17 temporal. La app no depende de nada de esto.",
+  "scripts": { "test": "node run.mjs" },
+  "devDependencies": {
+    "embedded-postgres": "17.10.0-beta.17",
+    "mathjs": "15.3.0",
+    "pg": "^8.16.0"
+  }
+}
