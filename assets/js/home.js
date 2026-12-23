@@ -1,9 +1,11 @@
-/* Inicio del alumno: rellena la página con lo guardado. El diseño está en index.html. */
+/* Inicio del alumno: pinta lo que dice Supabase. El diseño está en index.html. */
 
-import { load, loadProfile } from './storage.js';
-import { buildQueue, dayKey } from './srs.js';
-import { RANKS, rankFor, weekHint, weekStatus } from './gamification.js';
-import { applyTheme, decorateBar, frameSvg } from './ranks-theme.js';
+import { requireStudentSession, signOut } from './auth.js';
+import { getHome, getPhotoUrl, saveProfile } from './student-api.js';
+import { loadPage } from './load-state.js';
+import { mexicoDay } from './srs.js';
+import { RANKS, weekDays, weekHint, weekView } from './gamification.js';
+import { applyTheme, decorateBar, frameSvg, setPalettes } from './ranks-theme.js';
 import { sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
 
@@ -12,11 +14,20 @@ const $ = (selector) => document.querySelector(selector);
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 const INITIALS = ['L', 'M', 'X', 'J', 'V'];
 
-/** El rango que se está mostrando (el del alumno o el de la vista previa). */
-let shownRank = 0;
+/** Alumno en pantalla: su fila de students, el enlace de su foto y el dibujo de su rango. */
+const shown = { student: null, photoUrl: null, themeKey: RANKS[0].themeKey };
 
-function renderWeek(profile) {
-    const week = weekStatus(profile, dayKey());
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/* ---------- Pintado ---------- */
+
+function renderIdentity() {
+    $('#greeting').textContent = `¡Hola, ${shown.student.display_name}!`;
+    paintPhoto($('#avatar .profile-photo'), shown.photoUrl);
+}
+
+function renderWeek(data) {
+    const week = weekView(data, mexicoDay());
     $('#week-stars').textContent = week.stars;
     $('#week-hint').textContent = weekHint(week);
     $('#week-days').replaceChildren(...week.days.map((day, i) => {
@@ -39,24 +50,12 @@ function renderWeek(profile) {
     }));
 }
 
-/** «?rank=0..7» (y «&progress=0..100») enseña un rango sin tocar lo guardado. */
-function previewRank() {
-    const params = new URLSearchParams(location.search);
-    if (!/^[0-7]$/.test(params.get('rank') ?? '')) return null;
-    const index = Number(params.get('rank'));
-    const current = RANKS[index];
-    const next = RANKS[index + 1] ?? null;
-    const asked = Number(params.get('progress') || 65);
-    const progress = next && Number.isFinite(asked) ? Math.min(100, Math.max(0, Math.round(asked))) : 100;
-    const missing = next ? Math.max(1, Math.round((next.min - current.min) * (1 - progress / 100))) : 0;
-    return { index, current, next, progress, missing };
-}
+function renderRank({ name, themeKey, next, missing, progress }) {
+    const message = next
+        ? `${missing === 1 ? 'Falta' : 'Faltan'} ${count(missing, 'punto', 'puntos')}`
+        : 'Rango máximo alcanzado';
 
-function renderRank({ index, current, next, progress, missing }) {
-    let message = 'Rango máximo alcanzado';
-    if (next) message = `${missing === 1 ? 'Falta' : 'Faltan'} ${missing} ${missing === 1 ? 'punto' : 'puntos'}`;
-
-    $('#rank-name').textContent = current.name;
+    $('#rank-name').textContent = name;
     $('#points-to-next').textContent = message;
     $('#next-rank').hidden = !next;
     $('#next-rank-name').textContent = next?.name ?? '';
@@ -66,37 +65,146 @@ function renderRank({ index, current, next, progress, missing }) {
     bar.setAttribute('aria-valuetext', `${progress} %. ${message}`);
     bar.style.setProperty('--rank-progress', progress / 100);
 
-    shownRank = index;
-    applyTheme($('#rank-card'), index);
-    decorateBar($('#rank-bar'), index);
+    shown.themeKey = themeKey;
+    applyTheme($('#rank-card'), themeKey);
+    decorateBar($('#rank-bar'), themeKey);
     $('#avatar .avatar-frame')?.remove();
-    $('#avatar').insertAdjacentHTML('beforeend', frameSvg(index));
+    $('#avatar').insertAdjacentHTML('beforeend', frameSvg(themeKey));
 }
 
-function render() {
-    const { profile } = loadProfile();
-    const pending = buildQueue(load().data.templates).length;
-    const preview = previewRank();
-    const name = profile.name.trim();
-
-    $('#greeting').textContent = name ? `¡Hola, ${name}!` : '¡Hola!';
-    paintPhoto($('#avatar .profile-photo'), profile.avatarDataUrl);
-    $('#pending-cards').textContent = `Hoy tienes ${pending} ${pending === 1 ? 'tarjeta pendiente' : 'tarjetas pendientes'}`;
-
-    $('#preview-note').hidden = !preview;
-    renderRank(preview ?? rankFor(profile.points));
-
-    $('#stars-amount').textContent = profile.stars;
-    $('#perfects-amount').textContent = profile.perfects;
-    $('#points-amount').textContent = profile.points;
-    renderWeek(profile);
+function renderTotals(totals, starCard) {
+    $('#stars-amount').textContent = totals.stars;
+    const owed = starCard.pending_delivery;
+    $('#stars-hint').textContent = `${Math.max(0, starCard.on_card)} en tu tarjeta${owed ? `, ${owed} por entregar` : ''}`;
+    $('#perfects-amount').textContent = totals.perfects;
+    $('#perfects-hint').textContent = `${totals.app_perfects} en la app, ${totals.manual_perfects} en clase`;
+    $('#points-amount').textContent = totals.points;
 }
 
-initProfileEditor({ opener: $('#avatar'), rank: () => shownRank, onSave: render });
-$('#start-study-session-btn').addEventListener('click', () => location.assign('./study.html'));
+/** Qué decir y a dónde lleva el botón según lo que quede hoy. */
+function studyState({ daily, extended, extendedNew, unclosed, hasCards }) {
+    if (daily) {
+        return {
+            title: `Hoy tienes ${count(daily, 'tarjeta pendiente', 'tarjetas pendientes')}`,
+            action: ['EMPEZAR A ESTUDIAR', './study.html'],
+        };
+    }
+    if (unclosed) {
+        return {
+            title: 'Ya respondiste todo por hoy',
+            detail: 'Falta cerrar la sesión para sumar tus premios.',
+            action: ['VER MI RESULTADO', './study.html'],
+        };
+    }
+    if (extended) {
+        const review = extended - extendedNew;
+        const parts = [
+            review && `${review} por repasar`,
+            extendedNew && count(extendedNew, 'nueva', 'nuevas'),
+        ].filter(Boolean);
+        return {
+            title: '¡Terminaste la sesión de hoy!',
+            detail: `Si quieres más, ${extended === 1 ? 'queda' : 'quedan'} ${count(extended, 'tarjeta extra', 'tarjetas extra')}: ${parts.join(' y ')}.`,
+            action: ['Seguir estudiando', './study.html?mode=extended'],
+            done: true,
+        };
+    }
+    if (hasCards) {
+        return {
+            title: 'No tienes tarjetas pendientes hoy',
+            detail: 'Ya estás al día. Cuando toque repasar, aparecerán aquí.',
+            done: true,
+        };
+    }
+    return { title: 'Todavía no hay tarjetas', detail: 'Cuando tu profe te asigne tarjetas, aparecerán aquí.' };
+}
+
+function renderStudy(study) {
+    const { title, detail = '', action = null, done = false } = studyState(study);
+    $('#pending-cards').textContent = title;
+    $('#pending-cards').classList.toggle('is-done', done);
+    $('#study-detail').textContent = detail;
+    $('#study-detail').hidden = !detail;
+    const button = $('#start-study-session-btn');
+    button.hidden = !action;
+    if (action) [button.textContent, button.href] = action;
+}
+
+function render(home) {
+    setPalettes(home.themes);
+    renderIdentity();
+    renderRank(home.rank);
+    renderStudy(home.study);
+    renderTotals(home.totals, home.starCard);
+    renderWeek(home.week);
+}
+
+/* ---------- Vista previa de rangos ---------- */
+
+/**
+ * «?rank=0..7» (y «&progress=0..100», «&gender=female») enseña un rango con datos de ejemplo.
+ * No pide sesión, no consulta Supabase y no guarda nada.
+ */
+function previewHome() {
+    const params = new URLSearchParams(location.search);
+    if (!/^[0-7]$/.test(params.get('rank') ?? '')) return null;
+    const index = Number(params.get('rank'));
+    const nameOf = (rank) => (params.get('gender') === 'female' ? rank.female : rank.name);
+    const current = RANKS[index];
+    const next = RANKS[index + 1] ?? null;
+    const asked = Number(params.get('progress') || 65);
+    const progress = next && Number.isFinite(asked) ? Math.min(100, Math.max(0, Math.round(asked))) : 100;
+    const missing = next ? Math.max(1, Math.round((next.min - current.min) * (1 - progress / 100))) : 0;
+    const days = weekDays(mexicoDay());
+    return {
+        themes: [],
+        rank: { name: nameOf(current), themeKey: current.themeKey, next: next && { name: nameOf(next) }, missing, progress },
+        study: { daily: 7, extended: 0, extendedNew: 0, unclosed: false, hasCards: true },
+        totals: { points: next ? next.min - missing : current.min, stars: 14, perfects: 9, app_perfects: 6, manual_perfects: 3 },
+        starCard: { on_card: 6, pending_delivery: 1 },
+        week: { active: days.slice(0, 3), perfect: days.slice(1, 2), stars: 1 },
+    };
+}
+
+/* ---------- Arranque ---------- */
+
+async function load() {
+    shown.student = await requireStudentSession();
+    const [home, photoUrl] = await Promise.all([
+        getHome(shown.student.gender),
+        getPhotoUrl(shown.student.avatar_path),
+    ]);
+    shown.photoUrl = photoUrl;
+    render(home);
+}
+
+const preview = previewHome();
+
+initProfileEditor({
+    opener: $('#avatar'),
+    readOnly: Boolean(preview),
+    current: () => ({ name: shown.student.display_name, photoUrl: shown.photoUrl, themeKey: shown.themeKey }),
+    async save(changes) {
+        shown.student = await saveProfile(shown.student, changes);
+        if (changes.photo !== undefined) shown.photoUrl = await getPhotoUrl(shown.student.avatar_path);
+        renderIdentity();
+    },
+    async leave() {
+        await signOut();
+        location.replace('./login.html');
+    },
+});
+
 // al volver con «atrás» desde el estudio, los totales pueden haber cambiado
-window.addEventListener('pageshow', (event) => { if (event.persisted) render(); });
+window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 
-render();
-// el ánimo que dejó el estudio al salir a medias
-sound.speakHanded();
+if (preview) {
+    shown.student = { display_name: 'Alex' };
+    $('#preview-note').hidden = false;
+    render(preview);
+    $('#home').setAttribute('aria-busy', 'false');
+} else {
+    loadPage($('#home'), load);
+    // el ánimo que dejó el estudio al salir a medias
+    sound.speakHanded();
+}

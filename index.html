@@ -9,10 +9,17 @@
     <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
     <link rel="stylesheet" href="./assets/css/styles.css">
     <link rel="stylesheet" href="./assets/css/ranks.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
     <script type="module" src="./assets/js/home.js"></script>
 </head>
-<body>
-    <main class="student-home">
+<body class="student-page">
+    <nav class="site-nav" aria-label="Principal">
+        <a href="./index.html" aria-current="page">Inicio</a>
+        <a href="./cards.html">Mis tarjetas</a>
+    </nav>
+
+    <main class="student-home" id="home" aria-busy="true">
         <p class="preview-note" id="preview-note" hidden>Vista previa de rango: tus puntos no cambian</p>
         <button type="button" class="avatar" id="avatar" aria-label="Editar perfil" aria-haspopup="dialog">
             <span class="avatar-disc">
@@ -23,17 +30,18 @@
             </span>
         </button>
         <div class="welcome-message-container">
-            <h1 id="greeting">¡Hola!</h1>
+            <h1 id="greeting" data-load>¡Hola!</h1>
         </div>
         <div class="study-session-container">
-            <p class="pending-cards" id="pending-cards">Hoy tienes 0 tarjetas pendientes</p>
-            <button type="button" id="start-study-session-btn">EMPEZAR A ESTUDIAR</button>
+            <p class="pending-cards" id="pending-cards" data-load></p>
+            <p class="study-detail" id="study-detail" hidden></p>
+            <a class="big-button" id="start-study-session-btn" href="./study.html">EMPEZAR A ESTUDIAR</a>
         </div>
         <hr class="section-divider">
         <section class="rank-container">
             <h2>Rango</h2>
             <div class="rank-card" id="rank-card">
-                <p class="rank-name" id="rank-name">Novicio del Cero</p>
+                <p class="rank-name" id="rank-name" data-load></p>
                 <div class="rank-bar" id="rank-bar">
                     <div class="rank-track">
                         <div class="rank-progress" id="rank-progress-bar" role="progressbar" aria-label="Progreso al siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="--rank-progress: 0;">
@@ -41,8 +49,8 @@
                         </div>
                     </div>
                 </div>
-                <p class="points-to-next" id="points-to-next">Faltan 100 puntos</p>
-                <p class="next-rank" id="next-rank">Siguiente rango: <span id="next-rank-name">Trazador Arcano</span></p>
+                <p class="points-to-next" id="points-to-next" data-load></p>
+                <p class="next-rank" id="next-rank">Siguiente rango: <span id="next-rank-name" data-load></span></p>
             </div>
         </section>
         <div class="stats-grid">
@@ -50,8 +58,9 @@
                 <h2>Estrellas totales:</h2>
                 <div class="stat-value">
                     <img class="star-icon" src="./assets/icons/star.webp" alt="" width="512" height="512">
-                    <span class="stars-amount" id="stars-amount">0</span>
+                    <span class="stars-amount" id="stars-amount" data-load></span>
                 </div>
+                <p class="stat-hint" id="stars-hint" data-load></p>
             </section>
             <section class="perfects-container">
                 <h2>Perfects:</h2>
@@ -60,20 +69,26 @@
                         <circle cx="12" cy="12" r="11" fill="currentColor"/>
                         <path d="M7 12.5l3.5 3.5L17 9" fill="none" stroke="#191919" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
-                    <span class="perfects-amount" id="perfects-amount">0</span>
+                    <span class="perfects-amount" id="perfects-amount" data-load></span>
                 </div>
-                <p class="stat-hint">Hojas sin errores</p>
+                <p class="stat-hint" id="perfects-hint" data-load></p>
             </section>
             <section class="week-container">
-                <h2>Esta semana: <b><span id="week-stars">0</span> / 2</b> estrellas</h2>
+                <h2>Esta semana: <b><span id="week-stars" data-load></span> / 2</b> estrellas</h2>
                 <ol class="week-days" id="week-days" aria-label="Días activos de lunes a viernes"></ol>
-                <p class="stat-hint" id="week-hint"></p>
+                <p class="stat-hint" id="week-hint" data-load></p>
             </section>
             <section class="total-points-container">
                 <h2>Puntos totales:</h2>
-                <p id="points-amount">0</p>
+                <p id="points-amount" data-load></p>
             </section>
         </div>
+    </main>
+
+    <main class="load-error" id="load-error" hidden>
+        <h1>No se pudo cargar</h1>
+        <p id="load-error-text" role="alert"></p>
+        <button type="button" class="big-button" id="load-retry">Reintentar</button>
     </main>
 
     <dialog class="profile-dialog" id="profile-dialog" aria-labelledby="profile-title">
@@ -91,7 +106,8 @@
             <input type="file" id="photo-input" accept="image/*" hidden>
             <label class="profile-field">
                 Nombre
-                <input type="text" id="profile-name" autocomplete="nickname" autocapitalize="words" enterkeyhint="done">
+                <input type="text" id="profile-name" autocomplete="nickname" autocapitalize="words" enterkeyhint="done"
+                    required aria-describedby="profile-error">
             </label>
             <div class="form-messages">
                 <p class="form-error" id="profile-error" role="alert"></p>
@@ -101,6 +117,7 @@
                 <button type="button" class="button-secondary" id="profile-cancel">Cancelar</button>
                 <button type="submit" class="button-save" id="profile-save">Guardar</button>
             </div>
+            <button type="button" class="button-quiet" id="sign-out">Cerrar sesión</button>
         </form>
     </dialog>
 </body>
