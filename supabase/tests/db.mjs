@@ -57,19 +57,34 @@ async function apply(client, file) {
     }
 }
 
-export async function buildTemplate() {
+export const MIGRATIONS = readdirSync(new URL('migrations/', SUPABASE)).sort();
+
+/** Base nueva con esas migraciones y la semilla. */
+export async function build(name, files) {
     const root = await connect('postgres', 'postgres');
-    await root.query(ROLES);
-    await root.query(`create database ${TEMPLATE} owner migrator`);
+    await root.query(`create database ${name} owner migrator`);
     await root.end();
-    const admin = await connect();
+    const admin = await connect('postgres', name);
     await admin.query(STUBS);
     await admin.end();
-    const migrator = await connect('migrator');
-    for (const file of readdirSync(new URL('migrations/', SUPABASE)).sort()) await apply(migrator, `migrations/${file}`);
+    await migrate(name, files);
+    const migrator = await connect('migrator', name);
     await apply(migrator, 'seed.sql');
     await apply(migrator, 'seed.sql'); // repetirla no debe duplicar
     await migrator.end();
+}
+
+export async function migrate(name, files) {
+    const migrator = await connect('migrator', name);
+    for (const file of files) await apply(migrator, `migrations/${file}`);
+    await migrator.end();
+}
+
+export async function buildTemplate() {
+    const root = await connect('postgres', 'postgres');
+    await root.query(ROLES);
+    await root.end();
+    await build(TEMPLATE, MIGRATIONS);
 }
 
 /** Copia de la base ya montada: cada prueba usa la suya. */

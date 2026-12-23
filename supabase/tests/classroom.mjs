@@ -4,6 +4,8 @@ import { as, check, clone, report } from './db.mjs';
 
 const c = await clone('classroom');
 const q = (sql, params) => c.query(sql, params).then((r) => r.rows);
+// un solo paso de aprendizaje: aquí basta un acierto para resolver una tarjeta nueva
+await q("update app_settings set learning_steps = '10m'");
 const [prof, vino, falto] = [u(), u(), u()];
 for (const id of [prof, vino, falto]) await q('insert into auth.users (id) values ($1)', [id]);
 await q("insert into admins (id, display_name) values ($1, 'P')", [prof]);

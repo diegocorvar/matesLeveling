@@ -20,10 +20,13 @@ const log = join(dir, 'postgres.log');
 // sin heredar la salida: en Windows, el servidor la dejaría abierta y esto no terminaría
 const pgCtl = (...args) => execFileSync(join(bin, 'pg_ctl'), ['-D', data, '-w', ...args], { stdio: 'ignore' });
 
-const SUITES = [
-    ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'], ['points.mjs'], ['limits.mjs'], ['classroom.mjs'], ['docs.mjs'], ['functions.mjs'], ['assignments.mjs'],
+const ALL = [
+    ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'], ['points.mjs'], ['limits.mjs'], ['classroom.mjs'], ['docs.mjs'], ['functions.mjs'], ['assignments.mjs'], ['anki.mjs'], ['upgrade.mjs'],
     ['parity.mjs', '1'], ['parity.mjs', '2'], ['parity.mjs', '3'],
 ];
+/** «npm test -- anki limits» corre solo esas. */
+const wanted = process.argv.slice(2);
+const SUITES = ALL.filter(([file]) => !wanted.length || wanted.includes(file.replace('.mjs', '')));
 
 const run = ([file, ...args]) => new Promise((resolve) => {
     // la app corta el día con la hora del dispositivo: aquí, la de los alumnos
@@ -44,7 +47,7 @@ try {
     await buildTemplate();
     failed = (await Promise.all(SUITES.map(run))).some(Boolean);
     // sola, para que las demás no le roben tiempo
-    failed = Boolean(await run(['perf.mjs'])) || failed;
+    if (!wanted.length || wanted.includes('perf')) failed = Boolean(await run(['perf.mjs'])) || failed;
 } catch (error) {
     console.error(error.message);
     try { console.error(readFileSync(log, 'utf8').split('\n').slice(-5).join('\n')); } catch { /* no llegó a arrancar */ }

@@ -190,7 +190,7 @@ function markDay(profile, today, change) {
 export function openSession(profile, today) {
     if (profile.openSession?.date !== today) {
         profile.openSession = {
-            date: today, cards: {}, hadFail: false, graded: 0, firstTry: 0, corrected: 0, points: 0,
+            date: today, cards: {}, solved: [], fixed: [], hadFail: false, graded: 0, firstTry: 0, points: 0,
         };
     }
     // calificaciones con teclado u opción múltiple, y estrellas ganadas en la sesión
@@ -206,6 +206,9 @@ export function recordAlmost(profile, cardId, today) {
     openSession(profile, today).cards[cardId] ??= 'almost';
 }
 
+/** Cómo va hoy una tarjeta desde su último acierto: 'failed', 'almost' o nada. */
+export const markOf = (profile, cardId, today) => openSession(profile, today).cards[cardId];
+
 export function recordFail(profile, cardId, { selfGraded = false, today }) {
     const session = openSession(profile, today);
     session.cards[cardId] = 'failed';
@@ -215,26 +218,29 @@ export function recordFail(profile, cardId, { selfGraded = false, today }) {
 }
 
 /**
- * Suma el acierto y devuelve los puntos ganados. «loaded» es cuántas tarjetas hay: con
- * menos de cinco, resolverlas todas ya hace activo el día.
+ * Suma el acierto y devuelve los puntos ganados. Una tarjeta da puntos una vez al día: los demás
+ * pasos de aprendizaje valen 0. «loaded» es cuántas tarjetas hay: con menos de cinco, resolverlas
+ * todas ya hace activo el día.
  */
 export function recordGood(profile, cardId, { selfGraded = false, today, loaded = WEEK.evaluableTarget }) {
     const session = openSession(profile, today);
     const before = session.cards[cardId];
+    delete session.cards[cardId];
+    session.graded++;
+    if (!selfGraded) session.evaluable++;
+    if (before === 'failed' && !session.fixed.includes(cardId)) session.fixed.push(cardId);
+    if (session.solved.includes(cardId)) return 0;
+
+    session.solved.push(cardId);
+    if (before !== 'failed') session.firstTry++;
     let earned = POINTS.firstTry;
     if (before === 'failed') earned = POINTS.corrected;
     else if (before === 'almost') earned = POINTS.afterAlmost;
     if (selfGraded) earned = POINTS.self;
-
-    if (before === 'failed') session.corrected++;
-    else session.firstTry++;
-    delete session.cards[cardId];
-    session.graded++;
     session.points += earned;
     profile.points += earned;
 
     if (!selfGraded) {
-        session.evaluable++;
         const target = Math.max(1, Math.min(WEEK.evaluableTarget, loaded));
         session.stars += markDay(profile, today, (day) => {
             day.solved++;
@@ -254,9 +260,9 @@ export function completeSession(profile, today) {
     profile.openSession = null;
     if (!session.graded) return null;
 
-    const flawless = !session.hadFail;
-    const perfect = flawless && session.evaluable > 0
-        && !profile.sessions.some((past) => past.date === today && past.perfect);
+    const earlier = profile.sessions.filter((past) => past.date === today);
+    const flawless = !session.hadFail && earlier.every((past) => past.flawless);
+    const perfect = flawless && session.evaluable > 0 && !earlier.some((past) => past.perfect);
     if (perfect) profile.perfects++;
     session.stars += markDay(profile, today, (day) => {
         day.active = true;
@@ -272,7 +278,7 @@ export function completeSession(profile, today) {
         graded: session.graded,
         evaluable: session.evaluable,
         firstTry: session.firstTry,
-        corrected: session.corrected,
+        corrected: session.fixed.length,
         points: session.points,
         stars: session.stars,
         flawless,

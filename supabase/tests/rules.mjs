@@ -7,6 +7,8 @@ const { examples } = await import(R + 'templates.js');
 const { generate, splitList } = await import(R + 'math-engine.js');
 const c = await clone('rules');
 const q = (s, p) => c.query(s, p).then((r) => r.rows);
+// un solo paso de aprendizaje: aquí basta un acierto para resolver una tarjeta nueva
+await q("update app_settings set learning_steps = '10m'");
 const [prof, s1, s2, s3] = [u(), u(), u(), u()];
 for (const id of [prof, s1, s2, s3]) await q('insert into auth.users(id) values ($1)', [id]);
 await q("insert into admins(id,display_name) values ($1,'P')", [prof]);
@@ -69,7 +71,7 @@ await ans(s1, k, at(6));
 await set('card_assignments', 'card_id', s1, k, 'excluded');
 check('desasignada no cuenta', !(await ans(s1, k, at(20))).accepted);
 await q('delete from card_assignments where student_id=$1 and card_id=$2', [s1, k]);
-const back = (await q("select * from private.study_queue($1,'2026-10-20') where card_id=$2", [s1, k]))[0];
+const back = (await q("select * from private.study_queue($1,'2026-10-20T18:00Z') where card_id=$2", [s1, k]))[0];
 check(
     '(b) vuelve con su repaso',
     back?.repetitions === 2 && back.interval_days === 3 && back.status === 'review',

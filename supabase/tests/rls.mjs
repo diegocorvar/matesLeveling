@@ -59,7 +59,7 @@ const a1 = u();
 const r1 = await ans(A, a1, visible);
 check('acierto a la primera: 3', r1.points === 3 && r1.accepted, JSON.stringify(r1));
 check('reenvío no duplica', (await ans(A, a1, visible)).points === 3 && (await n(A, 'study_answers')) === 1);
-check('repetir con otro id no puntúa', (await ans(A, u(), visible)).accepted === false);
+check('repetir con otro id no puntúa', (await ans(A, u(), visible)).points === 0);
 await denied('beto no reutiliza el id de ana', ans(B, a1, secreta), '22023');
 const fin = (await A((x) => x('select * from complete_session()')))[0];
 check('cierre perfect', fin.completed && fin.perfect && fin.points === 3, JSON.stringify(fin));
@@ -133,7 +133,7 @@ check(
 for (const f of [
     `private.record_answer('${beto}','${u()}','${secreta}','correct','input','','',now())`,
     `private.finish_session('${beto}',now())`,
-    `private.study_queue('${beto}',current_date)`,
+    `private.study_queue('${beto}',now())`,
     `private.effective_cards('${beto}')`,
     `private.settle_week('${beto}',now())`,
     `private.lock_active_student('${beto}')`,

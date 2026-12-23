@@ -4,6 +4,8 @@ import { as, check, clone, connect, denied, report } from './db.mjs';
 
 const c = await clone('limits');
 const q = (sql, params) => c.query(sql, params).then((r) => r.rows);
+// un solo paso de aprendizaje: aquí basta un acierto para resolver una tarjeta nueva
+await q("update app_settings set learning_steps = '10m'");
 const prof = u();
 await q('insert into auth.users (id) values ($1)', [prof]);
 await q("insert into admins (id, display_name) values ($1, 'P')", [prof]);
@@ -29,7 +31,7 @@ const at = (day, hour = 12, minute = 0) => new Date(Date.UTC(2026, 9, day, hour 
 const answer = async (who, card, when, outcome = 'correct') => (await q(
     "select * from private.record_answer($1, $2, $3, $4, 'input', 'n', null, $5)", [who, u(), card, outcome, when]))[0];
 const finish = async (who, when) => (await q('select * from private.finish_session($1, $2)', [who, when]))[0];
-const queue = (who, when) => q(`select card_id, session_kind from private.study_queue($1, private.local_date($2))
+const queue = (who, when) => q(`select card_id, session_kind from private.study_queue($1, $2)
     order by queue_position`, [who, when]);
 const split = async (who, when) => {
     const rows = await queue(who, when);
@@ -57,7 +59,8 @@ check('la API devuelve el tipo de sesión', (await asAna((x) => x('select sessio
 check('la extendida espera a la diaria', !(await answer(ana, cards[10], at(5))).accepted);
 await answer(ana, cards[0], at(5), 'incorrect');
 check('una fallada no gasta ni libera lugar', await split(ana, at(5)) === '10+15'
-    && (await queue(ana, at(5)))[0].card_id === cards[0]);
+    && (await queue(ana, at(5)))[9].card_id === cards[0]);
+check('y vuelve la primera cuando llega su momento', (await queue(ana, at(5, 12, 10)))[0].card_id === cards[0]);
 for (const card of cards.slice(0, 9)) await answer(ana, card, at(5));
 let end = await finish(ana, at(5));
 check('falta una: no cierra', !end.completed && end.pending_cards === 1, JSON.stringify(end));
