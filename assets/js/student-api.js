@@ -108,6 +108,48 @@ export async function getQueue() {
     return rows.sort((a, b) => a.queue_position - b.queue_position);
 }
 
+/** Los ajustes de repetición, con los nombres de SRS_DEFAULTS (srs.js). */
+export function srsConfig(row) {
+    return {
+        learningSteps: row.learning_steps,
+        graduatingDays: row.graduating_interval_days,
+        easyDays: row.easy_interval_days,
+        relearningSteps: row.relearning_steps,
+        startingEase: Number(row.starting_ease),
+        minEase: Number(row.min_ease),
+        intervalModifier: Number(row.interval_modifier),
+        newCardOrder: row.new_card_order,
+        learnAheadMinutes: row.learn_ahead_minutes,
+    };
+}
+
+export const getSrsConfig = async () => srsConfig(await run(db().from('app_settings').select('*').single()));
+
+/** Cuándo toca según este dispositivo: el servidor dice cuánto falta, no la hora de su reloj. */
+const dueAt = (seconds) => (seconds === null ? null : Date.now() + seconds * 1000);
+
+/** Cómo quedó una tarjeta recién calificada, o null si ya no sale hoy. */
+export const srsFromAnswer = (row) => (row.still_today && row.status ? {
+    status: row.status,
+    step: row.step,
+    intervalDays: row.interval_days,
+    dueOn: mexicoDay(),
+    dueAt: dueAt(row.due_in),
+} : null);
+
+/** El repaso de una fila de la cola, como lo usa srs.js. */
+export const srsFromQueue = (row) => ({
+    status: row.status,
+    step: row.step,
+    intervalDays: row.interval_days,
+    easeFactor: Number(row.ease_factor),
+    repetitions: row.repetitions,
+    lapses: row.lapses,
+    dueOn: row.due_on,
+    dueAt: dueAt(row.due_in),
+    lastInstanceSignature: row.last_instance_signature,
+});
+
 /** Las plantillas de esas filas de la cola: Map de id → plantilla. */
 export async function getTemplates(queue) {
     const batches = [];
@@ -119,14 +161,17 @@ export async function getTemplates(queue) {
             .in('id', batch.map((row) => row.card_id)))),
     ]);
     const pathOf = new Map(paths.map((row) => [row.deck_id, row.path]));
-    const signatureOf = new Map(queue.map((row) => [row.card_id, row.last_instance_signature]));
+    const srsOf = new Map(queue.map((row) => [row.card_id, srsFromQueue(row)]));
     return new Map(cards.flat().map((row) => [
         row.id,
-        { ...fromRow(row), deck: pathOf.get(row.deck_id) ?? '', srs: { lastInstanceSignature: signatureOf.get(row.id) ?? null } },
+        { ...fromRow(row), deck: pathOf.get(row.deck_id) ?? '', srs: srsOf.get(row.id) },
     ]));
 }
 
-/** Cómo va hoy cada tarjeta: 'failed' o 'almost'. Las acertadas o sin responder no están. */
+/**
+ * Cómo va hoy cada tarjeta: marks, 'failed' o 'almost' desde su último acierto; solved, las que ya
+ * se acertaron y por eso no vuelven a dar puntos.
+ */
 export async function getMarks() {
     const rows = await run(db().from('study_answers')
         .select('card_id, outcome, study_sessions!inner(study_date)')
@@ -134,7 +179,7 @@ export async function getMarks() {
         .order('answered_at'));
     const marks = new Map();
     for (const row of rows) applyMark(marks, row.card_id, row.outcome);
-    return marks;
+    return { marks, solved: new Set(rows.filter((row) => row.outcome === 'correct').map((row) => row.card_id)) };
 }
 
 export function applyMark(marks, cardId, outcome) {
@@ -150,10 +195,11 @@ export async function getPointRules() {
 }
 
 /**
- * Envía una respuesta. «id» lo pone la cola de envíos y se conserva al reintentar. accepted =
- * false: la tarjeta ya no estaba pendiente (otra pestaña, o el profesor la quitó o cambió).
+ * Envía una respuesta. «id» lo pone la cola de envíos y se conserva al reintentar; «rating» es el
+ * botón de la autoevaluación. accepted = false: la tarjeta ya no estaba pendiente (otra pestaña, o
+ * el profesor la quitó o cambió). «srs» es cómo quedó la tarjeta, o null si ya no sale hoy.
  */
-export async function submitAnswer({ id, cardId, outcome, mode, signature, response = null }) {
+export async function submitAnswer({ id, cardId, outcome, mode, signature, response = null, rating = null }) {
     try {
         const [row] = [await rpc('submit_answer', {
             p_answer_id: id,
@@ -162,11 +208,15 @@ export async function submitAnswer({ id, cardId, outcome, mode, signature, respo
             p_answer_mode: mode,
             p_instance_signature: signature.slice(0, 1000),
             p_response: response?.slice(0, 200) ?? null,
+            p_rating: rating,
         })].flat();
-        return row;
+        return {
+            ...row,
+            srs: srsFromAnswer(row),
+        };
     } catch (error) {
         // el profesor cambió cómo se responde mientras estaba en pantalla: reintentar no sirve
-        if (error.code === '22023') return { accepted: false, points: 0, stars: 0, day_active: false };
+        if (error.code === '22023') return { accepted: false, points: 0, stars: 0, day_active: false, srs: null };
         throw error;
     }
 }

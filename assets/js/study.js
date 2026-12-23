@@ -5,12 +5,14 @@
 
 import { leaveIfSignedOut, requireStudentSession } from './auth.js';
 import {
-    applyMark, completeSession, getMarks, getPointRules, getQueue, getRank, getTemplates, getWeek,
-    hasCards, submitAnswer,
+    applyMark, completeSession, getMarks, getPointRules, getQueue, getRank, getSrsConfig, getTemplates,
+    getWeek, hasCards, submitAnswer,
 } from './student-api.js';
 import { toApiError } from './supabase-client.js';
 import { createOutbox } from './outbox.js';
-import { AGAIN, advance, mexicoDay, nextInstance } from './srs.js';
+import {
+    AGAIN, SRS_DEFAULTS, describeDelay, mexicoDay, nextInstance, pickNext, previewDelays, stepsLeft,
+} from './srs.js';
 import { ALMOST, CORRECT, checkAnswer, resolveAnswer } from './answer-checker.js';
 import { weekHint, weekView } from './gamification.js';
 import { sound } from './audio.js';
@@ -28,14 +30,20 @@ let student = null;
 /** 'daily' o 'extended': lo decide el servidor con cada tarjeta. */
 let kind = 'daily';
 let templates = new Map();
-/** Cómo va hoy cada tarjeta: 'failed' o 'almost'. */
+/** Pasos e intervalos que puso el profesor. */
+let config = SRS_DEFAULTS;
+/** Cómo va hoy cada tarjeta desde su último acierto: 'failed' o 'almost'. */
 let marks = new Map();
+/** Las que hoy ya se acertaron: volver a verlas las afianza, pero no da más puntos. */
+let solved = new Set();
 /** Plantillas que no se pudieron abrir. El servidor las sigue viendo pendientes. */
 let broken = [];
-/** Ids por repasar; total no crece cuando una fallada vuelve a la cola. */
+/** Las de esta sesión que todavía salen hoy: { id, position, srs }. */
 let queue = [];
-let total = 0;
-/** { template, instance, plan, done, failed, stale } */
+/** Aciertos que hacen falta para terminar: una nueva pide uno por cada paso de aprendizaje. */
+let goal = 0;
+let lastId = null;
+/** { template, instance, plan, done, failed, stale, srs }; srs es cómo quedó al calificarla. */
 let card = null;
 
 const outbox = createOutbox(submitAnswer);
@@ -118,30 +126,37 @@ async function attempt(action, message = '') {
 }
 
 function renderProgress() {
-    const done = total - queue.length;
-    $('#count').textContent = `${Math.min(done + 1, total)} / ${total}`;
+    // la barra avanza con cada paso; el número, con cada tarjeta que termina por hoy
+    const done = Math.max(0, goal - stepsPending());
+    const left = queue.length === 1 ? 'Queda 1' : `Quedan ${queue.length}`;
+    $('#count').textContent = left;
     const bar = $('#progress');
-    bar.setAttribute('aria-valuemax', total);
+    bar.setAttribute('aria-valuemax', goal);
     bar.setAttribute('aria-valuenow', done);
-    bar.setAttribute('aria-valuetext', `${done} de ${total} tarjetas resueltas`);
-    bar.style.setProperty('--done', total ? done / total : 0);
+    bar.setAttribute('aria-valuetext', `${left} de esta sesión`);
+    bar.style.setProperty('--done', goal ? done / goal : 0);
 }
+
+const stepsPending = () => queue.reduce((sum, { srs }) => sum + stepsLeft(srs, config), 0);
+const upcoming = () => pickNext(queue, lastId, new Date(), config);
+const drop = (id) => { queue = queue.filter((item) => item.id !== id); };
 
 /* ---------- Tarjeta ---------- */
 
-/** Prepara la primera de la cola. Una que no se puede abrir se avisa: el profesor debe arreglarla. */
+/** Prepara la que sigue. Una que no se puede abrir se avisa: el profesor debe arreglarla. */
 function show() {
-    const template = templates.get(queue[0]);
+    const template = templates.get(upcoming().id);
     try {
         const instance = nextInstance(template);
         card = { template, instance, plan: resolveAnswer(template, instance), done: false, failed: false, stale: false };
     } catch (error) {
         console.warn(`Tarjeta con problemas (${template.id}): ${error.message}`);
-        queue.shift();
-        total--;
+        goal -= stepsLeft(template.srs, config);
+        drop(template.id);
         broken.push(template);
-        return showBroken([template], { last: !queue.length });
+        return showBroken([template], { last: !upcoming() });
     }
+    lastId = template.id;
     template.srs.lastInstanceSignature = card.instance.signature;
     render();
 }
@@ -184,24 +199,27 @@ function render() {
 /* ---------- Calificación ---------- */
 
 /** Pone la respuesta en la cola de envíos, con su propio id, y anota cómo queda la tarjeta. */
-function record(outcome, response, saved) {
+function record(outcome, { response = null, rating = null }, saved) {
     const { template, instance, plan } = card;
     applyMark(marks, template.id, outcome);
-    outbox.add({ cardId: template.id, outcome, mode: plan.mode, signature: instance.signature, response }, saved);
+    if (outcome === 'correct') solved.add(template.id);
+    outbox.add({ cardId: template.id, outcome, mode: plan.mode, signature: instance.signature, response, rating }, saved);
 }
 
 /**
- * Califica la tarjeta y envía la respuesta. «settled» recibe los puntos cuando el servidor la
- * guarda; hasta entonces no se pasa a la siguiente. Devuelve cómo iba antes la tarjeta hoy.
+ * Califica la tarjeta y envía la respuesta: { response } si la escribió o eligió, { rating } si se
+ * autoevaluó. «settled» recibe los puntos cuando el servidor la guarda; hasta entonces no se pasa
+ * a la siguiente. Devuelve cómo iba antes la tarjeta hoy.
  */
-function grade(failed, response, settled) {
+function grade(failed, given, settled) {
     const current = card;
     const before = marks.get(current.template.id);
     let earned = 0;
     current.done = true;
     current.failed = failed;
-    record(failed ? 'incorrect' : 'correct', response, (result) => {
+    record(failed ? 'incorrect' : 'correct', given, (result) => {
         earned = result.points;
+        current.srs = result.srs;
         // respondida en otra pestaña, o el profesor la cambió: hay que volver a pedir la cola
         current.stale = !result.accepted;
     });
@@ -216,9 +234,17 @@ const points = (n) => `+${n} ${n === 1 ? 'punto' : 'puntos'}`;
 
 function next() {
     if (card.stale) return start();
-    queue = advance(queue, card.failed);
-    if (queue.length) show();
+    // cuándo vuelve lo decide el servidor; sin fecha para hoy, ya terminó
+    if (card.srs) Object.assign(card.template.srs, card.srs);
+    else drop(card.template.id);
+    if (upcoming()) show();
     else finish();
+}
+
+/** Cuándo vuelve a salir hoy una tarjeta recién calificada. */
+function comeback({ dueAt }) {
+    const seconds = Math.round((dueAt - Date.now()) / 1000);
+    return seconds <= config.learnAheadMinutes * 60 ? 'en un momento' : `en ${describeDelay(seconds).long}`;
 }
 
 /** Lo que se muestra al fallar: el valor validado y, si aporta algo, el reverso. */
@@ -269,7 +295,10 @@ function settleFeedback(earned) {
         $('#verdict').textContent = `¡Correcto! ${points(earned)}`;
         announce(points(earned));
     }
-    if (card.stale) $('#feedback-note').textContent = 'Esta tarjeta ya no estaba pendiente: no suma ni quita puntos.';
+    let note = '';
+    if (card.stale) note = 'Esta tarjeta ya no estaba pendiente: no suma ni quita puntos.';
+    else if (card.srs) note = card.failed ? `Esta tarjeta volverá a salir ${comeback(card.srs)}.` : `La verás otra vez ${comeback(card.srs)}, para afianzarla.`;
+    $('#feedback-note').textContent = note;
     $('#next').textContent = card.failed ? 'Entendido' : 'Siguiente';
     $('#next').removeAttribute('aria-disabled');
     $('#next').hidden = false;
@@ -388,7 +417,7 @@ $('#input-form').addEventListener('submit', (event) => {
     if (result.invalid || result.status === ALMOST) {
         // lo que no se entiende no cuenta como fallo; «casi» deja corregir sin ver la solución
         if (result.status === ALMOST) {
-            record('almost', input.value);
+            record('almost', { response: input.value });
             // si no llega ahora, saldrá antes que la siguiente respuesta
             outbox.flush().catch(() => {});
             sound.almost(result.reason);
@@ -401,7 +430,7 @@ $('#input-form').addEventListener('submit', (event) => {
     }
 
     const correct = result.status === CORRECT;
-    const before = grade(!correct, input.value, settleFeedback);
+    const before = grade(!correct, { response: input.value }, settleFeedback);
     sound.verdict(!correct, before);
     input.readOnly = true;
     input.className = `answer-input ${correct ? 'is-correct' : 'is-wrong'}`;
@@ -465,7 +494,7 @@ $('#choice-form').addEventListener('submit', (event) => {
     const { options } = card.plan;
     const index = Number(chosen.value);
     const correct = options[index].correct;
-    const before = grade(!correct, speak(options[index].parts), settleFeedback);
+    const before = grade(!correct, { response: speak(options[index].parts) }, settleFeedback);
     sound.verdict(!correct, before);
 
     const labels = [...$('#options').children];
@@ -478,8 +507,20 @@ $('#choice-form').addEventListener('submit', (event) => {
 
 /* ---------- Autoevaluación ---------- */
 
+/** Bajo cada botón, cuánto falta para volver a verla si se pulsa ese. */
+function renderDelays() {
+    const delays = previewDelays(card.template.srs, config);
+    for (const button of $('#ratings').querySelectorAll('[data-rate]')) {
+        const { short, long } = describeDelay(delays[button.dataset.rate]);
+        button.querySelector('[data-short]').textContent = short;
+        button.querySelector('[data-long]').textContent = `, vuelve en ${long}`;
+    }
+}
+
 $('#reveal').addEventListener('click', () => {
     paint($('#reverse'), card.instance.back);
+    renderDelays();
+    $('#self-note').textContent = selfNote(card.template.id);
     $('#reverse').hidden = false;
     makeScrollable($('#reverse'));
     $('#reveal').hidden = true;
@@ -489,12 +530,12 @@ $('#reveal').addEventListener('click', () => {
 });
 
 $('#ratings').addEventListener('click', (event) => {
-    const rating = event.target.dataset.rate;
+    const rating = event.target.closest('[data-rate]')?.dataset.rate;
     if (!rating || card.done) return;
     const failed = rating === AGAIN;
     for (const button of $('#ratings').querySelectorAll('button')) button.disabled = true;
-    const before = grade(failed, null, (earned) => {
-        let message = failed ? 'Volverá a salir' : '';
+    const before = grade(failed, { rating }, (earned) => {
+        let message = card.srs ? 'Volverá a salir' : '';
         if (earned) message = points(earned);
         if (card.stale) message = 'Ya no estaba pendiente';
         next();
@@ -533,6 +574,8 @@ document.addEventListener('keydown', (event) => {
         radio.checked = true;
         radio.focus();
         $('#choice-check').disabled = false;
+    } else if (card.plan.mode === 'self_grade' && !$('#ratings').hidden && /^[1-4]$/.test(event.key)) {
+        $('#ratings').querySelectorAll('[data-rate]')[Number(event.key) - 1].click();
     }
 });
 
@@ -596,7 +639,7 @@ function showBroken(list, { last = false, closing = false } = {}) {
     $('#broken-title').focus();
 }
 
-$('#broken-next').addEventListener('click', () => (queue.length ? show() : finish()));
+$('#broken-next').addEventListener('click', () => (upcoming() ? show() : finish()));
 
 function renderWeek(data, earned) {
     const week = weekView(data, mexicoDay());
@@ -665,10 +708,20 @@ function finish() {
 
 /* ---------- Arranque ---------- */
 
+let selfPoints = 0;
+
+function selfNote(id) {
+    if (!selfPoints) return 'Esta tarjeta no suma puntos.';
+    return solved.has(id) ? 'Hoy ya sumó sus puntos: esta vuelta es para afianzarla.' : `Si la recordaste, suma ${points(selfPoints)}.`;
+}
+
 async function loadSession() {
-    const [rows, currentMarks, rules] = await Promise.all([getQueue(), getMarks(), getPointRules()]);
-    marks = currentMarks;
+    let rules;
+    let rows;
+    [rows, { marks, solved }, rules, config] = await Promise.all([getQueue(), getMarks(), getPointRules(), getSrsConfig()]);
+    selfPoints = rules.self_graded;
     broken = [];
+    lastId = null;
     const daily = rows.filter((row) => row.session_kind === 'daily');
     const extended = rows.filter((row) => row.session_kind === 'extended');
 
@@ -684,16 +737,14 @@ async function loadSession() {
     const batch = daily.length || !wantsExtended ? daily : extended;
     templates = batch.length ? await getTemplates(batch) : new Map();
     // una que el profesor quitó entre las dos consultas ya no cuenta para nadie
-    queue = batch.map((row) => row.card_id).filter((id) => templates.has(id));
-    total = queue.length;
-    if (!total) return showEmpty({ any: await hasCards(), extendedCards: extended.length });
+    queue = batch.filter((row) => templates.has(row.card_id))
+        .map((row) => ({ id: row.card_id, position: row.queue_position, srs: templates.get(row.card_id).srs }));
+    goal = stepsPending();
+    if (!queue.length) return showEmpty({ any: await hasCards(), extendedCards: extended.length });
 
     const title = kind === 'extended' ? 'Sesión extra' : 'Sesión de estudio';
     $('#page-title').textContent = title;
     document.title = title;
-    $('#self-note').textContent = rules.self_graded
-        ? `Repaso: «Bien» suma ${points(rules.self_graded)}.`
-        : 'Repaso: esta tarjeta no suma puntos.';
     show();
 }
 

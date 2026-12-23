@@ -100,9 +100,15 @@
                 <button type="button" class="primary" id="reveal" aria-describedby="question">Mostrar respuesta</button>
                 <div id="ratings" hidden>
                     <p class="note" id="self-note"></p>
-                    <div class="pair">
-                        <button type="button" class="rate" data-rate="again">Otra vez</button>
-                        <button type="button" class="rate rate-good" data-rate="good">Bien</button>
+                    <div class="rates" role="group" aria-label="¿Qué tal la recordaste?">
+                        <button type="button" class="rate" data-rate="again"><span class="rate-name">Otra vez</span>
+                            <span class="rate-delay" data-short aria-hidden="true"></span><span class="sr-only" data-long></span></button>
+                        <button type="button" class="rate" data-rate="hard"><span class="rate-name">Difícil</span>
+                            <span class="rate-delay" data-short aria-hidden="true"></span><span class="sr-only" data-long></span></button>
+                        <button type="button" class="rate" data-rate="good"><span class="rate-name">Bien</span>
+                            <span class="rate-delay" data-short aria-hidden="true"></span><span class="sr-only" data-long></span></button>
+                        <button type="button" class="rate" data-rate="easy"><span class="rate-name">Fácil</span>
+                            <span class="rate-delay" data-short aria-hidden="true"></span><span class="sr-only" data-long></span></button>
                     </div>
                 </div>
             </div>

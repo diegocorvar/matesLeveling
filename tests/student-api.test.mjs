@@ -2,11 +2,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMark, rankState, sortPacks } from '../assets/js/student-api.js';
+import { applyMark, rankState, sortPacks, srsFromAnswer } from '../assets/js/student-api.js';
 import { createOutbox, uuid } from '../assets/js/outbox.js';
 import { splitList } from '../assets/js/math-engine.js';
 import { fromRow } from '../assets/js/templates.js';
-import { mexicoDay } from '../assets/js/srs.js';
+import { mexicoDay, newSrs, pickNext } from '../assets/js/srs.js';
 import { THEME_KEYS } from '../assets/js/ranks-theme.js';
 import { RANKS } from '../assets/js/gamification.js';
 
@@ -21,6 +21,13 @@ test('el siguiente rango se nombra según el género, y sin especificar usa el m
     const rank = rankState(row, RANK_ROWS, 'female');
     assert.deepEqual([rank.next.name, rank.missing, rank.progress], ['Archimaga Matemática', 1100, 8]);
     assert.equal(rankState(row, RANK_ROWS, 'unspecified').next.name, 'Archimago Matemático');
+});
+
+test('una nueva recién contestada sigue en la cola de hoy para su segundo paso', () => {
+    const answered = srsFromAnswer({ still_today: true, status: 'learning', step: 1, interval_days: 0, due_in: 600 });
+    const queue = [{ id: 'a', position: 1, srs: Object.assign(newSrs(), answered) }];
+    assert.equal(pickNext(queue, 'a')?.id, 'a');
+    assert.equal(srsFromAnswer({ still_today: false, status: 'review', step: 0, interval_days: 1, due_in: null }), null);
 });
 
 test('en el último rango no hay siguiente', () => {

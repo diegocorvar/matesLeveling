@@ -86,6 +86,7 @@
     color: var(--color-text);
     font-weight: 800;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .mute {
@@ -107,6 +108,22 @@
 
 .mute:hover {
     color: var(--color-text);
+}
+
+/* con la letra al doble, el contador baja a su propia fila */
+@media (max-width: 14em) {
+    .study-head {
+        grid-template-columns: auto 1fr auto;
+    }
+
+    .session-count {
+        grid-row: 2;
+        grid-column: 1 / -1;
+    }
+
+    .mute {
+        grid-column: 3;
+    }
 }
 
 .mute[aria-pressed='false'] .mute-off,
@@ -467,36 +484,80 @@ fieldset {
     text-align: center;
 }
 
-.pair {
+/* cuatro en fila, como en Anki: el nombre en su botón y debajo cuánto tarda en volver */
+.rates {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
     margin-top: var(--space-3);
 }
 
+/* con la letra ampliada no caben cuatro en fila */
+@media (max-width: 21em) {
+    .rates {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 .rate {
-    min-height: 3.25rem;
-    border: 2px solid var(--field-line);
+    --rate: var(--field-line);
+    display: grid;
+    gap: var(--space-1);
+    border: 0;
     border-radius: var(--radius);
-    background: var(--color-surface);
+    background: none;
     color: var(--color-text);
     font: inherit;
-    font-size: 1.0625rem;
-    font-weight: 800;
     cursor: pointer;
     touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 
-.rate-good {
-    border-color: var(--color-points);
+.rate-name {
+    display: grid;
+    place-items: center;
+    min-height: 3.25rem;
+    border: 2px solid var(--rate);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    font-size: 0.9375rem;
+    font-weight: 800;
 }
 
-.rate:active {
+.rate-delay {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.rate[data-rate='again'] {
+    --rate: var(--danger);
+}
+
+.rate[data-rate='hard'] {
+    --rate: var(--color-star);
+}
+
+.rate[data-rate='good'] {
+    --rate: var(--color-perfect);
+}
+
+.rate[data-rate='easy'] {
+    --rate: var(--color-points);
+}
+
+.rate:active .rate-name {
     background: var(--key-soft);
 }
 
+@media (hover: hover) {
+    .rate:hover:not(:disabled) .rate-name {
+        background: var(--key-soft);
+    }
+}
+
 .rate:disabled {
-    border-color: var(--color-border);
+    --rate: var(--color-border);
     color: #9a9a9a;
     cursor: default;
 }
