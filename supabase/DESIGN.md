@@ -6,7 +6,8 @@ la app**: hoy todo sigue en `localStorage`.
 | Archivo | Qué es |
 |---|---|
 | `migrations/20261222120000_esquema_inicial.sql` | Tablas, reglas, funciones, RLS, permisos y bucket |
-| `seed.sql` | Los 8 rangos del Grimorio Arcano |
+| `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano |
+| `tests/` | Pruebas en un PostgreSQL 17 temporal (`npm install && npm test` dentro de esa carpeta) |
 
 ## 1. Decisiones principales
 
@@ -21,6 +22,8 @@ la app**: hoy todo sigue en `localStorage`.
    dependen de que el código acierte: la base no admite la fila sobrante.
 6. **El alumno no escribe en ninguna tabla.** Envía su respuesta a una función, y ella decide
    puntos, repaso y premios.
+7. **Lo ajustable son datos, no código.** Rangos, puntajes y tope diario se cambian editando
+   filas.
 
 ## 2. Diagrama
 
@@ -59,12 +62,16 @@ erDiagram
     manual_rewards ||--o| manual_reward_notes : "nota"
     students ||--o{ prize_redemptions : "canjea"
 
+    students ||--o{ class_packs : "compra"
+    class_packs ||--o{ class_stamps : "sella"
+
     students {
         uuid id PK
         text username UK
         text display_name
         gender gender
         text avatar_path UK
+        smallint daily_card_limit "null = el general"
         smallint celebrated_rank_id FK
         timestamptz deactivated_at
     }
@@ -117,6 +124,7 @@ erDiagram
     study_sessions {
         uuid id PK
         uuid student_id FK
+        session_kind kind "daily o extended"
         timestamptz started_at
         timestamptz completed_at
         date study_date "generada"
@@ -158,6 +166,26 @@ erDiagram
         text prize
         date redeemed_on
     }
+    class_packs {
+        uuid id PK
+        uuid student_id FK
+        date starts_on
+        date expires_on
+    }
+    class_stamps {
+        uuid pack_id PK, FK
+        smallint slot PK "1 a 8"
+        date attended_on
+        text note
+    }
+    point_rules {
+        achievement achievement PK
+        smallint points
+    }
+    app_settings {
+        boolean id PK "siempre true"
+        smallint daily_card_limit
+    }
 ```
 
 ## 3. Tercera forma normal
@@ -169,7 +197,7 @@ erDiagram
 | Entidad | Llave | 1FN | 2FN | 3FN |
 |---|---|---|---|---|
 | `admins` | `id` | Sí | Llave simple | Nombre y fecha describen a la persona |
-| `students` | `id` (`username` también es única) | Sí | Llave simple | Rango actual y totales no están: dependen de los puntos |
+| `students` | `id` (`username` también es única) | Sí | Llave simple | Rango actual y totales no están: dependen de los puntos. El tope queda vacío si usa el general, sin copiarlo |
 | `rank_themes` | `key` | Seis colores con papeles distintos, no una lista | Llave simple | Los colores dependen del tema |
 | `ranks` | `id` (`min_points` también) | Sí | Llave simple | Colores fuera (dependen del tema); sin columna de «nivel» (depende de los puntos) |
 | `rank_names` | rango + género | Un nombre por fila, no `nombre_m`, `nombre_f` | El nombre necesita rango **y** género | Una sola columna aparte de la llave |
@@ -188,6 +216,10 @@ erDiagram
 | `manual_rewards` | `id` | Un premio por fila | Llave simple | `awarded_on` es independiente de `created_at` (se puede capturar después) |
 | `manual_reward_notes` | premio | Sí | Llave simple | Solo la nota |
 | `prize_redemptions` | `id` | Un canje por fila | Llave simple | Sin saldo: se calcula |
+| `class_packs` | `id` | Los sellos van aparte, no en 8 columnas | Llave simple | Sin estado ni clases restantes: dependen de los sellos y de la fecha de hoy |
+| `class_stamps` | paquete + casilla | Un sello por fila | La fecha es de *esa* casilla de *ese* paquete | La nota no depende de la fecha; el alumno se deduce del paquete |
+| `point_rules` | logro | Un puntaje por fila, no cuatro columnas | Llave simple | Una sola columna aparte de la llave |
+| `app_settings` | `id` (una sola fila) | Sí | Llave simple | Cada ajuste es independiente |
 
 ### Excepciones, y cómo sería la versión pura
 
@@ -204,7 +236,7 @@ erDiagram
    algoritmo. Se guardan porque son el estado del repaso, y para que cambiar el algoritmo no
    mueva las fechas ya prometidas. *Pura*: solo respuestas, y recorrerlas en cada consulta.
 3. **`points_awarded`**. Hoy se deduce de las respuestas y la tabla de puntos. Se guarda porque
-   es un hecho: si mañana un acierto vale 12, los de ayer siguen siendo 10. *Pura*: una tabla
+   es un hecho: si mañana un acierto vale 5, los de ayer siguen siendo 3. *Pura*: una tabla
    de tarifas con vigencias.
 4. **`student_id` y `study_date` en `perfect_awards`**. La sesión ya los determina, pero son la
    llave que impide dos Perfects el mismo día. Una llave foránea compuesta obliga a que
@@ -238,12 +270,68 @@ Gana la regla más específica: **tarjeta > sub-mazo > mazo padre**. Sin regla, 
   como vencida.
 - **Retirar contenido**: `archived_at` en una tarjeta o un mazo (con todo lo que contiene) lo
   oculta a todos. Una tarjeta ya estudiada no se puede borrar, para no perder historial.
+- **Alguien faltó a clase**: se le excluye solo la tarjeta nueva. Los demás la reciben y él
+  conserva el resto del mazo. Cuando se ponga al día, se borra la exclusión; si ya la había
+  repasado, sigue donde iba.
+
+### Tope diario y «Seguir estudiando»
+
+El tope es `students.daily_card_limit` o, si está vacío, el general de `app_settings` (10).
+Cambiar el general alcanza a todos los que no tengan uno propio. Admite de 1 a 100.
+
+`get_study_queue()` devuelve todas las pendientes de hoy con su `session_kind`:
+
+| | `daily` | `extended` |
+|---|---|---|
+| Qué tarjetas | Las primeras, hasta completar el tope | El resto de las pendientes |
+| Cuándo | Siempre primero | Solo si ya no queda nada de la diaria |
+| Puntos | Sí | Sí |
+| Perfect | Sí | **No**: quien falló en la diaria no tiene segunda oportunidad |
+| Dejarla a medias | Queda pendiente | No penaliza; los puntos ya son suyos |
+
+- **Quién decide el tipo es el servidor**, no el navegador.
+- **Qué gasta el tope**: una tarjeta *resuelta*. Una fallada conserva su lugar hasta acertarla.
+- **Terminar la diaria hace activo el día**, aunque queden tarjetas para la extendida.
+- **Sin farmeo**: una tarjeta acertada no vuelve hasta la fecha de su repaso, ni en la extendida.
+- «Pendientes» incluye las nuevas, igual que en la app: si no, quien reciba 30 tarjetas nuevas no
+  podría seguir después de 10.
+- El tope se cuenta por día de Ciudad de México y empieza de cero a medianoche.
 
 ### Sesiones y puntos
 
 `study_answers` guarda cada intento, incluidos los «casi». De ahí sale todo: primer intento,
 casi corregido, fallo corregido y autoevaluación (vista `session_results`). `completed_at`
-vacío significa que la dejó pendiente. Las reglas son las de `srs.js` y `gamification.js`.
+vacío significa que la dejó pendiente. Las reglas son las de `srs.js` y `gamification.js`, salvo
+el tope diario y los puntajes, que la app todavía no tiene.
+
+### Puntajes
+
+Están en `point_rules`. Cambiarlos afecta a las respuestas siguientes, no a lo ya ganado.
+
+| Logro | Antes (y la app hoy) | Ahora |
+|---|---|---|
+| Acierto a la primera | 10 | **3** |
+| «Casi» corregido | 8 | **2** |
+| Error corregido | 4 | **1** |
+| Autoevaluación | 2 | **1** |
+
+**Por qué**: en clase cada buena a la primera vale 1 punto. Con 10, una tarjeta del celular valía
+como diez ejercicios en el taller; con 3, la clase vuelve a pesar.
+
+**Cuánto se tarda en llegar a Archimago/a** (3500 puntos), con todo a la primera:
+
+| Por semana | Antes | Ahora |
+|---|---|---|
+| **40 tarjetas + 30 puntos de clase** (2 días de taller con 15 buenas) | 1.9 meses | **5.4 meses** |
+| 50 tarjetas + 30 puntos de clase | 1.5 | 4.5 |
+| 20 tarjetas (2 días de app con tope 10) + 30 puntos de clase | 3.5 | 8.9 |
+| 20 tarjetas, sin puntos de clase | 4.0 | 13.4 |
+
+La estimación de 5.4 meses supone la primera fila. Dos condiciones para que se cumpla:
+
+- **Los puntos de clase hay que registrarlos** con `grant_reward()`; no llegan solos.
+- **Hacen falta unas 180 tarjetas distintas** en ese tiempo: al espaciarse, cada una sale solo unas
+  5 veces en 5 meses.
 
 ### Estrellas, Perfects y su origen
 
@@ -256,7 +344,9 @@ vacío significa que la dejó pendiente. Las reglas son las de `srs.js` y `gamif
 | Corrección | `manual_rewards` · `adjustment` | Puede restar, sin dejar el total en negativo |
 
 Los premios manuales no se editan ni se borran: un error se corrige con otro movimiento.
-`reward_history` los muestra juntos y `student_totals` los suma. La nota va en su propia tabla
+`reward_history` los muestra con su origen y `student_totals` los suma; de los Perfects da además
+`app_perfects` y `manual_perfects`. Al atajo semanal solo llegan los de la app: el cálculo lee
+`perfect_awards`, donde los de clase no están. La nota va en su propia tabla
 porque RLS protege filas, no columnas: el alumno ve el premio, **no la nota**.
 
 ### Tarjetita física y canjes
@@ -275,6 +365,58 @@ que hay en la tarjetita:
 - **Al empezar**: las estrellas que cada alumno ya tenga en papel se cargan una vez con
   `grant_reward()` y la nota «saldo inicial».
 
+### Paquete de 8 clases
+
+`class_packs` es cada paquete comprado y `class_stamps`, sus sellos. Sin precios ni cobros: el
+paquete siempre cuesta lo mismo y guardarlo no ayuda a identificarlo.
+
+- **Casillas del 1 al 8**, sin repetir: la casilla es parte de la llave primaria.
+- **Estado**, calculado en `class_pack_status`: `agotada` con 8 sellos; si no, `vencida` cuando ya
+  pasó `expires_on`; si no, `activa`. El último día todavía vale.
+- **Fechas de los sellos**: dentro de la vigencia y nunca futuras. Se puede capturar tarde una
+  clase de cuando el paquete valía. Para aceptar una posterior, se amplía el vencimiento.
+- **Fecha y nota son opcionales.** Sin indicar fecha se usa hoy; se puede dejar vacía al pasar
+  sellos de una tarjeta de papel. **El alumno ve la nota**, a diferencia de las de los premios.
+- **Varios paquetes**: cada compra es una fila nueva y las anteriores quedan de historial. Se
+  permite comprar el siguiente antes de terminar el actual.
+
+### Consultas para «Mis tarjetas»
+
+La tarjetita de estrellas. `on_card` son las disponibles para canjear:
+
+```sql
+select earned, pending_delivery, spent, on_card, on_card >= 10 as can_redeem
+from public.star_cards
+where student_id = auth.uid();
+```
+
+Los paquetes con sus 8 casillas, primero el que está en uso:
+
+```sql
+select p.pack_id, p.starts_on, p.expires_on, p.status, p.remaining,
+       n.slot, s.slot is not null as stamped, s.attended_on, s.note
+from public.class_pack_status p
+cross join generate_series(1, 8) as n (slot)
+left join public.class_stamps s on s.pack_id = p.pack_id and s.slot = n.slot
+where p.student_id = auth.uid()
+order by p.status = 'activa' desc, p.starts_on desc, p.pack_id, n.slot;
+```
+
+Desde el navegador bastan tres lecturas, porque RLS ya filtra: `star_cards`,
+`class_pack_status` y `class_stamps`; las casillas vacías las pinta la interfaz.
+
+Para el profesor, a quién le debe estrellas y quién necesita paquete nuevo:
+
+```sql
+select st.display_name, sc.on_card, sc.pending_delivery,
+       (select count(*) from public.class_pack_status p
+        where p.student_id = st.id and p.status = 'activa') as active_packs
+from public.students st
+join public.star_cards sc on sc.student_id = st.id
+where st.deactivated_at is null
+order by st.display_name;
+```
+
 ### Rangos
 
 El rango actual se calcula desde los puntos (`student_ranks`). Agregar, renombrar, mover
@@ -286,7 +428,8 @@ tercer nombre, por ejemplo «Aprendiz del Cero», como fila `unspecified`.
 ### Fechas
 
 El servidor trabaja en UTC, donde a las 18:00 de México ya es el día siguiente. Todo día pasa
-por `America/Mexico_City` (`private.local_date()` y las columnas generadas); nunca se usa
+por `America/Mexico_City` (`private.local_date()` y las columnas generadas), también el tope
+diario y el vencimiento de los paquetes; nunca se usa
 `current_date`. La hora la pone el servidor: cambiar el reloj del celular no sirve de nada.
 
 ### Doble clic y pestañas simultáneas
@@ -332,7 +475,7 @@ nombres de los rangos.
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
 | Marcar estrellas entregadas, borrar un canje | Consulta directa del profesor | RLS y permiso solo sobre esa columna |
 | `save_card` | RPC normal | Guarda la tarjeta completa o nada; decide RLS |
-| Mazos, asignaciones, rangos, género y nombre | Consulta directa del profesor | RLS solo se lo permite a él |
+| Mazos, asignaciones, rangos, puntajes, topes, paquetes, sellos, género y nombre | Consulta directa del profesor | RLS solo se lo permite a él |
 | Alta, cambio de usuario, contraseña, baja y borrado | **Servidor** | Usan la API de administración de Auth |
 
 Las funciones que sí reciben un alumno están en el esquema `private`, que la API no publica y
@@ -360,12 +503,14 @@ navegador ni a git.
 | | Sin sesión | Alumno | Profesor |
 |---|---|---|---|
 | Rangos | — | Lee | Todo |
+| Puntajes y ajustes generales | — | Lee | Lee y cambia valores |
 | Tarjetas, variables, restricciones, distractores | — | Lee **las asignadas** | Todo |
 | Mazos | — | Lee los de sus tarjetas | Todo |
 | Etiquetas y asignaciones | — | — | Todo |
-| `students` | — | Lee su fila | Lee; edita nombre, género y foto |
+| `students` | — | Lee su fila | Lee; edita nombre, género, foto y tope diario |
 | Repaso, sesiones, respuestas y premios | — | Lee lo suyo | Lee; marca entregas |
 | Canjes | — | Lee los suyos | Lee y borra |
+| Paquetes de clases y sellos | — | Lee los suyos | Todo |
 | Notas de premios | — | — | Lee |
 
 Sin política, está prohibido. Los permisos se conceden uno por uno, porque los proyectos nuevos
@@ -383,7 +528,8 @@ todas. Se muestran con URL firmada de corta duración. Cambiarla es: subir archi
 **Un alumno con conocimientos técnicos puede hacer trampa en sus propias tarjetas.** Las
 respuestas se corrigen en el navegador, que recibe la fórmula y la solución y le dice al servidor
 si acertó. El daño está acotado: solo tarjetas asignadas y pendientes, una vez cada una, y
-nunca más de 2 estrellas por semana. Quedan guardados los números y lo que escribió, así que se
+nunca más de 2 estrellas por semana. El tope diario no lo frena, porque puede seguir con la
+extendida. Quedan guardados los números y lo que escribió, así que se
 puede revisar.
 
 Para cerrarlo haría falta una Edge Function que genere el ejercicio y lo corrija con el mismo
@@ -399,6 +545,10 @@ ahora.
 - **Una tarjeta rota impide cerrar la sesión.** Hoy la app la omite; el servidor la sigue viendo
   pendiente. El editor prueba 25 combinaciones antes de guardar, así que debería ser raro; se
   resuelve corrigiéndola o archivándola.
+- **Puntajes**: el JavaScript usa 10 / 8 / 4 / 2; la base, 3 / 2 / 1 / 1. Si algún alumno ya tiene
+  puntos de la escala anterior, habrá que convertirlos al cargarlos, por ejemplo entre 3.
+- La app no tiene tope diario: `study.js` deberá mostrar las `daily`, y al cerrar ofrecer «Seguir
+  estudiando» si `extended_cards` es mayor que 0.
 - El diálogo de perfil permite dejar el nombre vacío; la base pide de 1 a 24 caracteres.
 - Los `id` pasan de `tpl_…` a UUID y las listas con comas a filas (`splitList` ya las separa).
 - Los emblemas se eligen hoy por número de rango; habrá que elegirlos por `theme_key`.
@@ -407,24 +557,31 @@ ahora.
 
 - **Ranking semanal**: los datos ya están. Haría falta un apodo y una casilla para participar en
   `students`, y una función que devuelva solo el Top 3 y la posición propia.
-- **Asistencia**: una tabla alumno + fecha.
+- **Asistencia**: los sellos ya guardan la fecha de cada clase tomada. Una tabla alumno + fecha
+  solo haría falta para faltas o clases sueltas.
 - **Fuera de alcance**: cobros y pagos.
 
 ## 8. Qué se probó
 
-En **PostgreSQL 17.10 real**, temporal y fuera del proyecto, con los roles y esquemas de Supabase
-imitados y la migración ejecutada sin superusuario:
+En **PostgreSQL 17.10 real**, temporal, con los roles y esquemas de Supabase imitados y la
+migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tests/`:
 
-- La migración y la semilla se aplican; repetir la semilla no duplica.
-- **Mismas reglas que la app**: alumnos simulados durante 4 semanas, con miles de respuestas y la
-  mitad de las sesiones de noche, pasaron a la vez por el JavaScript actual y por el SQL. Cola,
-  puntos, estrellas, Perfects, repaso y rango: 0 diferencias.
-- **RLS, permisos y fotos**: 90 comprobaciones, incluidos los intentos de escritura desde DevTools.
-- **Asignación, integridad y premios**: 56.
-- **Entregas y canjes**: 25, incluidos 12 canjes a la vez.
-- **Concurrencia**: 6, con 12 conexiones simultáneas.
-- **Velocidad** con 40 alumnos y 200 000 respuestas: menos de 50 ms el inicio del alumno y
-  unos 0,1 s la lista del profesor.
+| Prueba | Qué cubre | Comprobaciones |
+|---|---|---|
+| `rls` | Lo que cada quien puede leer y escribir, también desde DevTools; fotos | 90 |
+| `rules` | Asignación, integridad, semana y 12 conexiones simultáneas | 61 |
+| `prizes` | Entregas y canjes | 25 |
+| `packs` | Casillas, vigencia, estado y permisos de los paquetes | 32 |
+| `points` | Los cuatro puntajes, cambiarlos y quién puede | 16 |
+| `limits` | Tope, sesión extendida, medianoche en México y farmeo | 35 |
+| `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
+| `docs` | Las consultas de este documento | 5 |
+| `parity` | Alumnos simulados 4 semanas en el JavaScript de la app y en el SQL: 0 diferencias | miles |
+| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s | — |
+
+`parity` iguala los puntajes solo dentro de la prueba, por los dos lados (la escala nueva en el
+JavaScript y la anterior en la base), y usa un tope que nadie alcanza, porque la app no tiene
+ninguno de los dos cambios. El tope se prueba en `limits`.
 
 **Sin probar**: un proyecto de Supabase de verdad. Faltan ahí el inicio de sesión, la API, las
 URL firmadas y los límites del bucket. El comportamiento de contraseñas y bloqueos se leyó en el
@@ -446,3 +603,12 @@ Confirmadas por el profesor el 22 de diciembre de 2026.
 8. Hay un solo profesor. Si algún día hay más, basta quitar el índice `admins_single_key`; todos
    verían a todos los alumnos.
 9. Los datos de quien deja el taller se guardan hasta que el profesor los borre.
+
+### Supuestos añadidos con los paquetes y el tope
+
+Sin confirmar todavía; así funciona hoy:
+
+1. La sesión extendida no da Perfect.
+2. «Seguir estudiando» incluye tarjetas nuevas, no solo repasos vencidos.
+3. El alumno ve la nota de los sellos.
+4. Todo paquete tiene fecha de vencimiento, y la escribe el profesor al crearlo.
