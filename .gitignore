@@ -15,5 +15,9 @@ desktop.ini
 .impeccable/
 node_modules/
 
+# Supabase CLI y secretos
+supabase/.temp/
+supabase/.env*
+
 # Audios originales sin optimizar (scripts/optimize-audio.mjs)
 .audio-originals/

@@ -1,0 +1,6 @@
+# Lo mínimo para desplegar las Edge Functions; el resto del proyecto se configura en el panel.
+project_id = "matesleveling"
+
+[functions.admin-students]
+# La plataforma rechaza las llamadas sin sesión; la función comprueba además que sea el profesor.
+verify_jwt = true
