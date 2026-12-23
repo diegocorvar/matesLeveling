@@ -5,16 +5,19 @@
 
 import { dayKey } from './srs.js';
 
-/** Rangos de menor a mayor; «min» son los puntos necesarios. Editable. */
+/**
+ * Rangos del Grimorio Arcano, de menor a mayor; «min» son los puntos necesarios. El
+ * aspecto de cada uno está en ranks-theme.js, en el mismo orden.
+ */
 export const RANKS = [
-    { name: 'Principiante', min: 0 },
-    { name: 'Aprendiz', min: 100 },
-    { name: 'Explorador', min: 250 },
-    { name: 'Calculista', min: 500 },
-    { name: 'Estratega', min: 900 },
-    { name: 'Experto', min: 1500 },
-    { name: 'Maestro', min: 2300 },
-    { name: 'Leyenda', min: 3500 },
+    { name: 'Novicio del Cero', min: 0 },
+    { name: 'Trazador Arcano', min: 100 },
+    { name: 'Tejedor de Cifras', min: 250 },
+    { name: 'Oráculo del Álgebra', min: 500 },
+    { name: 'Guardián de la Ecuación', min: 900 },
+    { name: 'Arcano de los Números', min: 1500 },
+    { name: 'Sabio Astral', min: 2300 },
+    { name: 'Archimago Matemático', min: 3500 },
 ];
 
 export const POINTS = {

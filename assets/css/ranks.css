@@ -1,0 +1,446 @@
+/*
+ * Rangos del Grimorio Arcano: forma y textura de cada barra, marco del avatar y
+ * celebración de subida. Los colores (--rank-*) los pone ranks-theme.js.
+ */
+
+/* ---------- Marco del avatar ---------- */
+
+.avatar {
+    position: relative;
+    align-self: center;
+    flex: none;
+    width: 10.5rem;
+    aspect-ratio: 1;
+}
+
+/* el disco mide lo mismo que el hueco del marco: radio 62 de 100 */
+.avatar-disc {
+    position: absolute;
+    inset: 19%;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--color-surface);
+}
+
+.avatar-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+/* ---------- Tarjeta de rango ---------- */
+
+.rank-card {
+    border-color: color-mix(in srgb, var(--rank-base, #363636) 38%, var(--color-border));
+    background:
+        radial-gradient(120% 70% at 50% 0%,
+            color-mix(in srgb, var(--rank-base, #242424) var(--rank-glow, 0%), transparent), transparent 75%),
+        var(--color-surface);
+}
+
+.rank-card[data-rank='3'] { --rank-glow: 9%; }
+.rank-card[data-rank='4'] { --rank-glow: 12%; }
+.rank-card[data-rank='5'] { --rank-glow: 14%; }
+.rank-card[data-rank='6'] { --rank-glow: 16%; }
+.rank-card[data-rank='7'] { --rank-glow: 20%; }
+
+.rank-name {
+    color: var(--rank-light, var(--color-text));
+    text-wrap: balance;
+}
+
+/* ---------- Barra ---------- */
+
+.rank-bar {
+    display: flex;
+    align-items: center;
+    margin-block: var(--space-2);
+}
+
+.rank-bar > .rank-emblem {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    width: 3.75rem;
+    height: 3.75rem;
+    margin-right: -0.375rem;
+    overflow: visible;
+}
+
+.rank-track {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    height: 3.75rem;
+    padding-right: 0.625rem;
+}
+
+/*
+ * La barra son tres capas: el engaste (.rank-progress), el interior oscuro y el avance.
+ * Engaste e interior comparten silueta (--shape), así el filo sigue cualquier forma.
+ */
+.rank-progress {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: var(--bar-height, 0.75rem);
+    padding: var(--edge, 1px);
+    border-radius: var(--round, 0.25rem);
+    background: var(--frame, var(--rank-shade, #5a5a5a));
+    clip-path: var(--shape, none);
+}
+
+.rank-progress-well {
+    display: block;
+    height: 100%;
+    padding-left: 0.375rem;
+    border-radius: var(--round, 0.25rem);
+    background: var(--well, var(--color-track));
+    clip-path: var(--shape, none);
+}
+
+.rank-progress-fill {
+    position: relative;
+    display: block;
+    width: var(--rank-progress, 0%);
+    max-width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--fill, #fff);
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rank-threads {
+    position: absolute;
+    top: 0;
+    right: 0.625rem;
+    left: 0;
+    width: calc(100% - 0.625rem);
+    height: 100%;
+    overflow: visible;
+}
+
+.rank-cap {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    right: 0;
+    width: 1.5rem;
+    height: 2.5rem;
+    overflow: visible;
+    transform: translateY(-50%);
+}
+
+.rank-keystone,
+.rank-foot {
+    position: absolute;
+    z-index: 2;
+    left: calc(50% - 0.3125rem);
+    width: 4rem;
+    overflow: visible;
+    transform: translateX(-50%);
+}
+
+.rank-keystone {
+    bottom: calc(50% + var(--bar-height) / 2 - 0.625rem);
+    height: 1.5rem;
+}
+
+.rank-foot {
+    top: calc(50% + var(--bar-height) / 2 - 0.3125rem);
+    height: 1rem;
+}
+
+.rank-particle {
+    position: absolute;
+    z-index: 3;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--rank-light);
+}
+
+/* 0 · hierro liso, sin adornos */
+[data-rank='0'] {
+    --bar-height: 0.625rem;
+    --fill: var(--rank-base);
+}
+
+/* 1 · hexágono apuntado con filo de bronce */
+[data-rank='1'] {
+    --bar-height: 0.875rem;
+    --edge: 2px;
+    --round: 0px;
+    --frame: linear-gradient(var(--rank-metal), var(--rank-shade));
+    --shape: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%);
+    --fill: linear-gradient(90deg, #0b6e93, var(--rank-base) 60%, var(--rank-light));
+}
+
+/* 2 · esquinas cortadas, muescas rúnicas y destello diagonal */
+[data-rank='2'] {
+    --bar-height: 1rem;
+    --edge: 2px;
+    --round: 0px;
+    --frame: linear-gradient(var(--rank-metal), var(--rank-shade));
+    --shape: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+    --fill: linear-gradient(#6ee7b7, var(--rank-base) 45%, #0f7a55);
+}
+
+[data-rank='2'] .rank-progress-well {
+    position: relative;
+}
+
+/* una muesca en cada octavo de la barra */
+[data-rank='2'] .rank-progress-well::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 0.375rem;
+    background:
+        linear-gradient(90deg, transparent calc(100% - 2px), rgb(0 0 0 / 0.6) 0) 0 0 / 12.5% 45% repeat-x,
+        linear-gradient(90deg, transparent calc(100% - 2px), rgb(255 255 255 / 0.35) 0) 0 100% / 12.5% 30% repeat-x;
+}
+
+/* 3 · cristal facetado sobre cielo estrellado */
+[data-rank='3'] {
+    --bar-height: 1.125rem;
+    --edge: 2px;
+    --round: 0px;
+    --frame: linear-gradient(var(--rank-metal), var(--rank-shade) 55%, var(--rank-metal));
+    --shape: polygon(9px 0, calc(100% - 9px) 0, 100% 34%, 100% 66%, calc(100% - 9px) 100%, 9px 100%, 0 66%, 0 34%);
+    --well:
+        radial-gradient(1px 1px at 58% 30%, #fff, transparent),
+        radial-gradient(1px 1px at 72% 70%, #cbd9ff, transparent),
+        radial-gradient(1px 1px at 86% 42%, #fff, transparent),
+        radial-gradient(1px 1px at 40% 64%, #cbd9ff, transparent),
+        #0b1232;
+    --fill:
+        repeating-linear-gradient(118deg, transparent 0 13px, rgb(255 255 255 / 0.28) 13px 17px, transparent 17px 22px, rgb(0 0 40 / 0.22) 22px 30px),
+        linear-gradient(#93c5fd, var(--rank-base) 50%, #2742b8);
+}
+
+/* 4 · doble filo antiguo y nebulosa */
+[data-rank='4'] {
+    --bar-height: 1.375rem;
+    --edge: 3px;
+    --round: 0px;
+    --frame: linear-gradient(var(--rank-metal) 0 2px, var(--rank-deep) 2px 3px, var(--rank-shade) 3px calc(100% - 3px), var(--rank-deep) calc(100% - 3px) calc(100% - 2px), var(--rank-metal) 0);
+    --shape: polygon(0 30%, 3px 30%, 8px 0, calc(100% - 8px) 0, calc(100% - 3px) 30%, 100% 30%, 100% 70%, calc(100% - 3px) 70%, calc(100% - 8px) 100%, 8px 100%, 3px 70%, 0 70%);
+    --well: #140f2e;
+    --fill:
+        radial-gradient(1px 1px at 12% 35%, #fff, transparent),
+        radial-gradient(1.5px 1.5px at 34% 68%, #fff, transparent),
+        radial-gradient(1px 1px at 57% 26%, #fff, transparent),
+        radial-gradient(1.5px 1.5px at 79% 58%, #fff, transparent),
+        radial-gradient(1px 1px at 91% 30%, #fff, transparent),
+        radial-gradient(40% 90% at 22% 70%, rgb(236 130 255 / 0.65), transparent),
+        radial-gradient(34% 90% at 66% 25%, rgb(124 139 255 / 0.9), transparent),
+        linear-gradient(90deg, #4c2f9e, var(--rank-base) 70%, #c4b5fd);
+}
+
+/* 5 · estandarte con cola de golondrina, hilos de oro y filo encendido */
+[data-rank='5'] {
+    --bar-height: 1.5rem;
+    --edge: 2px;
+    --round: 0px;
+    --frame: linear-gradient(#ffe9a3, var(--rank-metal) 45%, var(--rank-shade));
+    --shape: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%);
+    --well: linear-gradient(#1d050a, #35101a);
+}
+
+[data-rank='5'] {
+    --fill:
+        radial-gradient(60px 18px at 25% 105%, transparent 58%, rgb(247 201 72 / 0.85) 60% 64%, transparent 66%),
+        radial-gradient(70px 20px at 70% -5%, transparent 58%, rgb(247 201 72 / 0.85) 60% 64%, transparent 66%),
+        linear-gradient(#fb5574, var(--rank-base) 40%, #8b0f2c);
+}
+
+/* el resplandor vive dentro del avance, pegado a su extremo */
+[data-rank='5'] .rank-progress-fill::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 2.5rem;
+    background: linear-gradient(90deg, transparent, rgb(255 214 120 / 0.55) 60%, #fff3c4);
+}
+
+/* 6 · vaina celeste de oro y cuarzo con constelaciones */
+[data-rank='6'] {
+    --bar-height: 1.5rem;
+    --edge: 3px;
+    --round: 999px;
+    --frame: linear-gradient(#ffe7b0 0 2px, var(--rank-accent) 45%, var(--rank-shade) calc(100% - 2px), #ffe7b0 0);
+    --well:
+        radial-gradient(1px 1px at 55% 40%, #ffe7b0, transparent),
+        radial-gradient(1px 1px at 80% 65%, #f4a29b, transparent),
+        radial-gradient(1px 1px at 92% 35%, #ffe7b0, transparent),
+        #1f121e;
+    --fill:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='20'%3E%3Cpath d='M4 14L19 6L33 12L52 4L64 13L82 8' fill='none' stroke='%23fff' stroke-opacity='.75' stroke-width='.8'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='4' cy='14' r='1.4'/%3E%3Ccircle cx='19' cy='6' r='2'/%3E%3Ccircle cx='33' cy='12' r='1.2'/%3E%3Ccircle cx='52' cy='4' r='1.7'/%3E%3Ccircle cx='64' cy='13' r='1.2'/%3E%3Ccircle cx='82' cy='8' r='2'/%3E%3C/g%3E%3C/svg%3E") 0 50% / auto 100% repeat-x,
+        linear-gradient(90deg, #a2476a, var(--rank-accent) 45%, var(--rank-base) 85%, #fff0bd);
+}
+
+/* 7 · interior cósmico, doble filigrana y pulso de energía */
+[data-rank='7'] {
+    --bar-height: 1.75rem;
+    --edge: 4px;
+    --round: 0px;
+    --frame: linear-gradient(#fff7d1 0 2px, var(--rank-shade) 2px 3px, var(--rank-accent) 3px 4px, var(--rank-shade) 4px calc(100% - 4px), var(--rank-accent) calc(100% - 4px) calc(100% - 3px), var(--rank-shade) calc(100% - 3px) calc(100% - 2px), var(--rank-metal) 0);
+    --shape: polygon(0 50%, 6px 18%, 14px 0, calc(100% - 14px) 0, calc(100% - 6px) 18%, 100% 50%, calc(100% - 6px) 82%, calc(100% - 14px) 100%, 14px 100%, 6px 82%);
+    --well: #08142a;
+}
+
+[data-rank='7'] .rank-progress-fill {
+    background:
+        radial-gradient(1.5px 1.5px at 8% 40%, #fff, transparent),
+        radial-gradient(1px 1px at 19% 70%, #fff, transparent),
+        radial-gradient(2px 2px at 31% 28%, #fff, transparent),
+        radial-gradient(1px 1px at 44% 62%, #fff, transparent),
+        radial-gradient(1.5px 1.5px at 57% 34%, #fff, transparent),
+        radial-gradient(1px 1px at 68% 74%, #fff, transparent),
+        radial-gradient(2px 2px at 81% 38%, #fff, transparent),
+        radial-gradient(1px 1px at 93% 66%, #fff, transparent),
+        radial-gradient(30% 110% at 24% 30%, rgb(34 211 238 / 0.9), transparent),
+        radial-gradient(28% 110% at 62% 75%, rgb(252 211 77 / 0.95), transparent),
+        radial-gradient(24% 100% at 88% 20%, rgb(103 232 249 / 0.85), transparent),
+        linear-gradient(90deg, #12306b, #0e7490 35%, #6d5acd 55%, #b7791f 78%, #fde68a);
+}
+
+/* luz que recorre el avance en los rangos 2 y 7 */
+[data-rank='2'] .rank-progress-fill::after,
+[data-rank='7'] .rank-progress-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.55) 50%, transparent 62%);
+    transform: translateX(-100%);
+}
+
+/* ---------- Subida de rango (resumen de la sesión) ---------- */
+
+.rank-up {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.rank-up-crest {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 10.5rem;
+    aspect-ratio: 1;
+}
+
+/* rayos detrás del emblema */
+.rank-up-crest::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: repeating-conic-gradient(color-mix(in srgb, var(--rank-base) 50%, transparent) 0 5deg, transparent 5deg 20deg);
+    mask-image: radial-gradient(closest-side, #000 35%, transparent);
+}
+
+.rank-up-crest .rank-emblem {
+    position: relative;
+    width: 7rem;
+    height: 7rem;
+    overflow: visible;
+}
+
+.rank-up h3 {
+    font-size: 1.0625rem;
+    font-weight: 700;
+}
+
+.rank-up p {
+    color: var(--rank-light);
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.2;
+    text-wrap: balance;
+}
+
+/* ---------- Movimiento ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-rank='2'] .rank-progress-fill::after {
+        animation: rank-sweep 5.5s ease-in-out infinite;
+    }
+
+    [data-rank='7'] .rank-progress-fill::after {
+        animation: rank-sweep 2.8s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+    }
+
+    .rank-particle {
+        animation: rank-float 4.5s ease-in-out infinite;
+    }
+
+    .avatar-frame .twinkle {
+        animation: rank-twinkle 3.2s ease-in-out infinite;
+    }
+
+    .avatar-frame .late {
+        animation-delay: -1.6s;
+    }
+
+    .avatar-frame .aura {
+        animation: rank-aura 3.6s ease-in-out infinite;
+    }
+
+    .rank-up-crest .rank-emblem {
+        animation: rank-arrive 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.2s backwards;
+    }
+
+    .rank-up-crest::before {
+        animation: rank-rays 2.4s cubic-bezier(0.16, 1, 0.3, 1) 0.2s backwards;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rank-progress-fill {
+        transition: none;
+    }
+}
+
+@keyframes rank-sweep {
+    60%, 100% { transform: translateX(100%); }
+}
+
+@keyframes rank-float {
+    0%, 100% { opacity: 0.15; transform: translateY(2px); }
+    50% { opacity: 1; transform: translateY(-4px); }
+}
+
+@keyframes rank-twinkle {
+    50% { opacity: 0.2; }
+}
+
+@keyframes rank-aura {
+    50% { opacity: 0.5; }
+}
+
+@keyframes rank-arrive {
+    from { opacity: 0; transform: scale(0.35) rotate(-25deg); }
+}
+
+@keyframes rank-rays {
+    from { opacity: 0; transform: scale(0.4) rotate(-60deg); }
+}
+
+@media (forced-colors: active) {
+    .rank-progress-fill {
+        background: Highlight !important;
+    }
+
+    .rank-progress {
+        background: CanvasText;
+    }
+}
