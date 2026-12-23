@@ -56,11 +56,12 @@ export function verdictPool(failed, before) {
 }
 
 /**
- * Cómo fue la sesión, por orden de prioridad. «summary» es el de completeSession. Una
- * sesión terminada tiene todo corregido, así que nunca suena un ánimo de «session/retry».
+ * Cómo fue la sesión, por orden de prioridad. «summary» es el de completeSession(). Una
+ * sesión terminada tiene todo corregido, así que nunca suena un ánimo de «session/retry». La
+ * extendida no otorga Perfect: sus voces tampoco lo dicen.
  */
-export function sessionPool({ firstTry, corrected, evaluable, flawless }) {
-    if (flawless && evaluable > 0) return 'session/perfect';
+export function sessionPool({ firstTry, corrected, evaluable, flawless, kind = 'daily' }) {
+    if (flawless && evaluable > 0 && kind !== 'extended') return 'session/perfect';
     // dos o más corregidos, o todo lo acertado salió corrigiendo: es una remontada
     if (corrected >= 2 || (corrected > 0 && firstTry === 0)) return 'session/comeback';
     if (firstTry > corrected) return 'session/good';

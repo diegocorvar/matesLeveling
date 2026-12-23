@@ -70,3 +70,7 @@ test('sin fallos pero solo autoevaluación: bien, no perfecto', () => {
 test('mitad a la primera y un solo corregido: aceptable', () => {
     assert.equal(play([['a', true], ['b', false], ['b', true]]).end, 'session/ok');
 });
+
+test('extendida sin fallos: bien, sin prometer un Perfect', () => {
+    assert.equal(sessionPool({ firstTry: 3, corrected: 0, evaluable: 3, flawless: true, kind: 'extended' }), 'session/good');
+});
