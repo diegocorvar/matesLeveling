@@ -357,6 +357,14 @@ function mark(label, kind) {
     label.append(svg);
 }
 
+/** Dos columnas solo si las cuatro caben: se mide cada fórmula sin partirla. */
+function needsFullWidth(label) {
+    const room = label.clientWidth - 48;
+    const width = [...label.querySelectorAll('.katex-base')].reduce((sum, base) => sum + base.offsetWidth, 0);
+    const words = [...label.querySelectorAll('.text')].map((node) => node.textContent).join('');
+    return width > room || words.length > 24;
+}
+
 function renderOptions(options) {
     const list = $('#options');
     list.classList.remove('is-list');
@@ -374,12 +382,7 @@ function renderOptions(options) {
         label.append(radio, content);
         return label;
     }));
-    // dos columnas solo si las cuatro fórmulas caben
-    const tooWide = [...list.querySelectorAll('.math, .text')].some((node) => {
-        const room = node.closest('.option').clientWidth - 48;
-        return node.scrollWidth > room || node.textContent.length > 40;
-    });
-    list.classList.toggle('is-list', tooWide);
+    list.classList.toggle('is-list', [...list.children].some(needsFullWidth));
     $('#choice-check').hidden = false;
     $('#choice-check').disabled = true;
 }
