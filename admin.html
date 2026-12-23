@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#191919">
+    <meta name="robots" content="noindex">
+    <title>Creador de tarjetas</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
+        integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
+    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/admin.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"
+        integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/mathjs@15.3.0/lib/browser/math.js"
+        integrity="sha384-qtAdBaDwtTIu+MqA2/KmdKO8QZsTcH/aH3PMA6yXY+87YNAFQ6OlnRj7VgrvS+QN" crossorigin="anonymous"></script>
+    <script type="module" src="./assets/js/admin.js"></script>
+</head>
+<body class="admin">
+    <header class="appbar">
+        <nav class="tabs" aria-label="Secciones">
+            <a href="#mazos" data-tab="mazos">Mazos</a>
+            <a href="#agregar" data-tab="agregar">Agregar</a>
+            <a href="#explorar" data-tab="explorar">Explorar</a>
+        </nav>
+        <a class="exit" href="./index.html">Vista alumno</a>
+    </header>
+    <p class="banner" id="banner" role="alert" hidden></p>
+
+    <main class="views">
+        <!-- Mazos -->
+        <section class="view view-decks" data-view="mazos" aria-label="Mazos" hidden>
+            <div class="decks">
+                <table class="grid deck-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Mazo</th>
+                            <th scope="col" class="num">Total</th>
+                            <th scope="col" class="num" aria-label="Dinámicas"><span class="long">Dinámicas</span><span class="short" title="Dinámicas">Din.</span></th>
+                            <th scope="col" class="num" aria-label="Estáticas"><span class="long">Estáticas</span><span class="short" title="Estáticas">Est.</span></th>
+                            <th scope="col" class="menu-cell"><span class="sr-only">Opciones</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="deck-rows"></tbody>
+                </table>
+                <div class="decks-foot">
+                    <button type="button" class="btn" id="new-deck-btn">+ Nuevo mazo</button>
+                    <form class="new-deck" id="new-deck-form" hidden>
+                        <input type="text" id="new-deck-name" maxlength="80" autocomplete="off"
+                            placeholder="Nombre, o Padre::Hijo" aria-label="Nombre del nuevo mazo">
+                        <button type="submit" class="btn btn-solid">Crear</button>
+                        <button type="button" class="btn" id="new-deck-cancel">Cancelar</button>
+                    </form>
+                    <button type="button" class="btn btn-quiet" id="deck-examples" data-examples hidden>Cargar ejemplos</button>
+                </div>
+                <p class="status" id="deck-status" role="status"></p>
+            </div>
+        </section>
+
+        <!-- Agregar -->
+        <section class="view" data-view="agregar" aria-label="Agregar tarjeta" hidden>
+            <div class="editor" id="add-editor"></div>
+        </section>
+
+        <!-- Explorar -->
+        <section class="view view-browse" data-view="explorar" aria-label="Explorar tarjetas" hidden>
+            <div class="browse-bar">
+                <p class="crumbs" id="crumbs" hidden></p>
+                <input type="search" id="search" placeholder="Buscar texto, #etiqueta o mazo" aria-label="Buscar tarjetas" autocomplete="off">
+                <select id="deck-filter" aria-label="Filtrar por mazo"></select>
+                <p class="count" id="card-count" role="status"></p>
+            </div>
+            <div class="split" id="split">
+                <div class="list-pane">
+                    <table class="grid card-table" role="grid" aria-label="Tarjetas">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="col-front">Anverso</th>
+                                <th scope="col" class="col-deck">Mazo</th>
+                                <th scope="col" class="col-type">Tipo</th>
+                                <th scope="col" class="col-mode">Modo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="card-rows"></tbody>
+                    </table>
+                    <div class="empty" id="list-empty" hidden></div>
+                </div>
+                <div class="divider" id="divider" role="separator" tabindex="0" aria-orientation="vertical"
+                    aria-label="Ancho de la lista" aria-valuemin="28" aria-valuemax="70" aria-valuenow="48" hidden></div>
+                <div class="edit-pane" id="edit-pane" hidden>
+                    <button type="button" class="btn back-to-list" id="back-to-list">← Volver a la lista</button>
+                    <div class="editor" id="browse-editor"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Se clona una vez para «Agregar» y otra para el panel de «Explorar» -->
+    <template id="editor-template">
+        <div class="editor-head">
+            <div class="meta-row">
+                <label class="inline"><span>Tipo</span>
+                    <select data-el="type">
+                        <option value="dynamic">Dinámica</option>
+                        <option value="static">Estática</option>
+                    </select>
+                </label>
+                <label class="inline grow"><span>Mazo</span>
+                    <select data-el="deck"></select>
+                </label>
+            </div>
+            <div class="toolbar" role="toolbar" aria-label="Insertar en el campo activo">
+                <button type="button" class="btn tool tool-random" data-el="addVariable" data-dynamic title="Insertar un número aleatorio">+ Random</button>
+                <span class="sep" aria-hidden="true" data-dynamic></span>
+                <button type="button" class="btn tool" data-snippet="frac" title="Fracción" aria-label="Fracción"><span class="stack-frac" aria-hidden="true"><i>a</i><i>b</i></span></button>
+                <button type="button" class="btn tool" data-snippet="pow" title="Potencia" aria-label="Potencia">xⁿ</button>
+                <button type="button" class="btn tool" data-snippet="sqrt" title="Raíz cuadrada" aria-label="Raíz cuadrada">√</button>
+                <button type="button" class="btn tool" data-snippet="root" title="Raíz n-ésima" aria-label="Raíz n-ésima">ⁿ√</button>
+                <button type="button" class="btn tool" data-snippet="abs" title="Valor absoluto" aria-label="Valor absoluto">|x|</button>
+                <button type="button" class="btn tool" data-snippet="paren" title="Paréntesis" aria-label="Paréntesis">( )</button>
+                <button type="button" class="btn tool" data-snippet="times" title="Multiplicación" aria-label="Multiplicación">×</button>
+                <button type="button" class="btn tool" data-snippet="div" title="División" aria-label="División">÷</button>
+                <button type="button" class="btn tool" data-snippet="pm" title="Más o menos" aria-label="Más o menos">±</button>
+                <button type="button" class="btn tool" data-snippet="x" title="Variable algebraica x" aria-label="Variable x"><i>x</i></button>
+                <button type="button" class="btn tool tool-help" popovertarget="syntax-help" title="Ayuda de sintaxis" aria-label="Ayuda de sintaxis">?</button>
+            </div>
+        </div>
+
+        <div class="editor-body">
+            <div class="fields">
+                <section class="section" data-section="front">
+                    <div class="section-head">
+                        <button type="button" class="section-toggle" aria-expanded="true">Anverso</button>
+                    </div>
+                    <div class="section-body">
+                        <textarea data-el="front" rows="3" maxlength="2000" spellcheck="false" aria-label="Anverso"
+                            placeholder="Calcula: $frac({{a}}, {{b}}) + 1$"></textarea>
+                    </div>
+                </section>
+
+                <section class="section" data-section="back">
+                    <div class="section-head">
+                        <button type="button" class="section-toggle" aria-expanded="true">Reverso</button>
+                        <div class="section-tools">
+                            <select class="slim" data-el="backMode" data-dynamic aria-label="Modo del reverso">
+                                <option value="auto">Auto-calcular</option>
+                                <option value="manual">Manual</option>
+                            </select>
+                            <label class="check" data-el="decimalField" title="Mostrar también el decimal aproximado">
+                                <input type="checkbox" data-el="decimalHint"> Mostrar decimal
+                            </label>
+                        </div>
+                    </div>
+                    <div class="section-body">
+                        <p class="auto-note" data-el="autoNote">Se calcula a partir de la operación del Anverso, en fracciones exactas.</p>
+                        <textarea data-el="back" rows="2" maxlength="2000" spellcheck="false" aria-label="Reverso"
+                            placeholder="$x = {{= x}}$"></textarea>
+                    </div>
+                </section>
+
+                <section class="section" data-section="variables" data-dynamic>
+                    <div class="section-head">
+                        <button type="button" class="section-toggle" aria-expanded="true">Variables random</button>
+                        <p class="section-note" data-el="noVariables">Ninguna todavía. «+ Random» inserta un número que cambia en cada repaso.</p>
+                    </div>
+                    <div class="section-body" data-el="variablesBody">
+                        <div class="variables" data-el="variables"></div>
+                        <details class="advanced" data-el="advanced">
+                            <summary>Restricciones <span data-el="advancedSummary"></span></summary>
+                            <div class="advanced-row">
+                                <input type="text" class="code" data-el="constraints" maxlength="300" spellcheck="false" autocomplete="off"
+                                    aria-label="Restricciones separadas por coma" placeholder="a != b, a > b, a % b == 0">
+                                <label class="check"><input type="checkbox" data-el="integerOnly"> Solo resultado entero</label>
+                            </div>
+                        </details>
+                    </div>
+                </section>
+
+                <section class="section" data-section="tags">
+                    <div class="section-head">
+                        <button type="button" class="section-toggle" aria-expanded="true">Etiquetas</button>
+                    </div>
+                    <div class="section-body">
+                        <div class="tags" data-el="tags">
+                            <input type="text" data-el="tagInput" maxlength="30" autocomplete="off" aria-label="Agregar etiqueta" placeholder="Escribe y pulsa Enter">
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <section class="section preview" data-section="preview">
+                <div class="section-head">
+                    <button type="button" class="section-toggle" aria-expanded="true">Vista previa</button>
+                    <div class="section-tools">
+                        <button type="button" class="btn" data-el="toggleAnswer" aria-pressed="false">Mostrar respuesta</button>
+                        <button type="button" class="btn" data-el="regenerate" data-dynamic>Otro ejemplo</button>
+                    </div>
+                </div>
+                <div class="section-body">
+                    <p class="preview-error" data-el="previewError" role="alert" hidden></p>
+                    <div class="card-face">
+                        <div class="face" data-el="previewFront"></div>
+                        <div class="face face-back" data-el="previewBack" hidden></div>
+                    </div>
+                    <p class="preview-info" data-el="previewInfo"></p>
+                </div>
+            </section>
+        </div>
+
+        <div class="actionbar">
+            <p class="status" data-el="status" role="status"></p>
+            <button type="button" class="btn btn-quiet" data-el="examples" data-examples data-for="add">Cargar ejemplos</button>
+            <button type="button" class="btn" data-el="clear" data-for="add">Limpiar</button>
+            <button type="button" class="btn btn-quiet btn-danger" data-el="remove" data-for="browse">Eliminar</button>
+            <button type="button" class="btn" data-el="duplicate" data-for="browse">Duplicar</button>
+            <button type="button" class="btn btn-primary" data-el="save" title="Ctrl + Enter"></button>
+        </div>
+    </template>
+
+    <div class="popover help" id="syntax-help" popover>
+        <p>Lo que va entre <code>$…$</code> se dibuja como matemáticas. Lo demás es texto.</p>
+        <dl>
+            <dt><code>frac(a, b)</code> o <code>a/b</code></dt><dd>Fracción apilada</dd>
+            <dt><code>x^2</code>, <code>x^(n+1)</code></dt><dd>Potencia</dd>
+            <dt><code>sqrt(9)</code> o <code>√9</code></dt><dd>Raíz cuadrada</dd>
+            <dt><code>root(3, 8)</code></dt><dd>Raíz n-ésima (índice, número)</dd>
+            <dt><code>|a|</code> o <code>abs(a)</code></dt><dd>Valor absoluto</dd>
+            <dt><code>* × · ÷ ±</code></dt><dd>Operadores</dd>
+            <dt><code>{{a}}</code></dt><dd>Valor de la variable «a»</dd>
+            <dt><code>{{= a*x + b}}</code></dt><dd>Cálculo con las variables</dd>
+            <dt><code>0.5</code></dt><dd>Decimales con punto</dd>
+        </dl>
+    </div>
+
+    <div class="popover menu" id="deck-menu" popover>
+        <button type="button" data-action="add">Agregar tarjeta aquí</button>
+        <button type="button" data-action="rename">Renombrar</button>
+        <button type="button" data-action="delete" class="danger">Eliminar mazo</button>
+    </div>
+
+    <dialog class="confirm" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-body"></p>
+        <form method="dialog">
+            <button class="btn" value="cancel" id="confirm-cancel">Cancelar</button>
+            <button class="btn btn-solid" value="ok" id="confirm-ok"></button>
+        </form>
+    </dialog>
+</body>
+</html>

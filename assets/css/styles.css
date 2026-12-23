@@ -1,0 +1,295 @@
+@font-face {
+    font-family: 'SuperMario256';
+    src: url('../fonts/SuperMario256.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    color-scheme: dark;
+
+    /* Color */
+    --color-bg: #191919;
+    --color-surface: #242424;
+    --color-border: #363636;
+    --color-text: #f7f7f7;
+    --color-text-muted: #b8b8b8;
+    --color-primary: #333bac;
+    --color-primary-hover: #5565fa;
+    --color-primary-shadow: #1f246b;
+    --color-points: #7c8bff;
+    --color-star: #ffc629;
+    --color-perfect: #3ee6a8;
+    --color-progress: #ffffff;
+    --color-track: #111111;
+    --color-focus: #ffc629;
+
+    /* Tipografía */
+    --font-body: ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-display: 'SuperMario256', var(--font-body);
+
+    /* Espaciado (escala de 4px) */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+
+    --radius: 1rem;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    justify-content: center;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    line-height: 1.4;
+}
+
+.student-home {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: 26rem;
+    /* margin-block auto: centra en pantallas altas sin recortar en las bajas */
+    margin-block: auto;
+    padding:
+        max(var(--space-6), env(safe-area-inset-top))
+        max(var(--space-5), env(safe-area-inset-right))
+        max(var(--space-6), env(safe-area-inset-bottom))
+        max(var(--space-5), env(safe-area-inset-left));
+    text-align: center;
+}
+
+/* Avatar */
+.profile-photo-container {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    width: 6.5rem;
+    height: 6.5rem;
+    border: 2px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-surface);
+}
+
+.profile-photo {
+    width: 5rem;
+    height: 5rem;
+    /* el icono original es negro: se invierte para el fondo oscuro */
+    filter: invert(1);
+}
+
+/* Saludo */
+.welcome-message-container h1 {
+    font-size: clamp(1.75rem, 8vw, 2.25rem);
+    font-weight: 800;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+/* Pendientes y botón principal */
+.study-session-container {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    /* acerca el contador al saludo: forman un solo bloque */
+    margin-top: calc(var(--space-3) * -1);
+}
+
+.pending-cards {
+    color: var(--color-text-muted);
+    font-size: 1.0625rem;
+}
+
+#start-study-session-btn {
+    width: 100%;
+    min-height: 3.75rem;
+    padding: var(--space-4) var(--space-5);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--color-primary);
+    box-shadow: 0 5px 0 var(--color-primary-shadow);
+    color: #fff;
+    font: inherit;
+    font-size: 1.125rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s, transform 0.1s, box-shadow 0.1s;
+}
+
+@media (hover: hover) {
+    #start-study-session-btn:hover {
+        background: var(--color-primary-hover);
+    }
+}
+
+#start-study-session-btn:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 4px;
+}
+
+#start-study-session-btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 var(--color-primary-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #start-study-session-btn {
+        transition: none;
+    }
+}
+
+/* Separador */
+.section-divider {
+    margin-top: var(--space-2);
+    border: 0;
+    border-top: 1px solid var(--color-border);
+}
+
+/* Secciones */
+h2 {
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+    font-weight: 700;
+}
+
+.rank-card,
+.total-stars-container,
+.perfects-container,
+.total-points-container {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+}
+
+/* Rango */
+.rank-card {
+    margin-top: var(--space-2);
+    padding: var(--space-4);
+    overflow-wrap: anywhere;
+}
+
+.rank-name {
+    font-size: 1.375rem;
+    font-weight: 800;
+}
+
+.rank-progress {
+    height: 0.875rem;
+    margin-block: var(--space-3);
+    overflow: hidden;
+    border: 1px solid #5a5a5a;
+    border-radius: 999px;
+    background: var(--color-track);
+}
+
+/* El avance se controla con --rank-progress en .rank-progress */
+.rank-progress-fill {
+    display: block;
+    width: var(--rank-progress, 0%);
+    max-width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-progress);
+}
+
+.points-to-next {
+    font-size: 0.9375rem;
+    font-weight: 700;
+}
+
+.next-rank {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+@media (forced-colors: active) {
+    .rank-progress-fill {
+        background: Highlight;
+    }
+}
+
+/* Estadísticas: estrellas y perfects en 2 columnas, puntos a todo lo ancho */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+
+.total-stars-container,
+.perfects-container,
+.total-points-container {
+    padding: var(--space-3) var(--space-2);
+}
+
+.total-points-container {
+    grid-column: 1 / -1;
+}
+
+/* si el número no cabe junto al icono, baja a otra línea en vez de desbordar */
+.stat-value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: var(--space-2);
+    min-height: 3.5rem;
+    margin-top: var(--space-1);
+}
+
+.star-icon,
+.perfect-icon {
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+}
+
+.perfect-icon {
+    color: var(--color-perfect);
+}
+
+.stars-amount,
+.perfects-amount,
+.total-points-container p {
+    font-family: var(--font-display);
+    font-size: 2.5rem;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.stars-amount {
+    color: var(--color-star);
+}
+
+.perfects-amount {
+    color: var(--color-perfect);
+}
+
+.total-points-container p {
+    margin-top: var(--space-1);
+    color: var(--color-points);
+    font-size: 3.5rem;
+}
+
+.stat-hint {
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+}

@@ -1,0 +1,117 @@
+/*
+ * Persistencia en localStorage. Todo el acceso pasa por este módulo, para poder
+ * cambiarlo más adelante por una base de datos sin tocar la interfaz.
+ */
+
+const KEY = 'matesLeveling.admin';
+const VERSION = 1;
+const DEFAULT_DECKS = ['Aritmética', 'Fracciones', 'Álgebra'];
+
+export function newId() {
+    const random = globalThis.crypto?.randomUUID?.().replace(/-/g, '').slice(0, 12)
+        ?? Math.random().toString(36).slice(2, 14);
+    return `tpl_${random}`;
+}
+
+export function newSrs() {
+    return {
+        status: 'new',
+        intervalDays: 0,
+        easeFactor: 2.5,
+        repetitions: 0,
+        lapses: 0,
+        dueAt: null,
+        lastInstanceSignature: null,
+    };
+}
+
+/** Copia solo los campos del esquema, con valores por defecto. */
+export function createTemplate(data = {}) {
+    return {
+        id: data.id ?? newId(),
+        type: data.type === 'static' ? 'static' : 'dynamic',
+        deck: data.deck ?? DEFAULT_DECKS[0],
+        front: data.front ?? '',
+        backMode: data.backMode === 'manual' ? 'manual' : 'auto',
+        back: data.back ?? '',
+        showDecimalHint: Boolean(data.showDecimalHint),
+        variables: structuredClone(data.variables ?? []),
+        constraints: data.constraints ?? '',
+        requireIntegerResult: Boolean(data.requireIntegerResult),
+        tags: [...(data.tags ?? [])],
+        createdAt: data.createdAt ?? new Date().toISOString(),
+        srs: { ...newSrs(), ...data.srs },
+    };
+}
+
+/** Devuelve { data, warning }. Si lo guardado está dañado, lo respalda antes de seguir. */
+export function load() {
+    const empty = { version: VERSION, decks: [...DEFAULT_DECKS], templates: [] };
+    let raw = null;
+    try {
+        raw = localStorage.getItem(KEY);
+        if (raw === null) return { data: empty, warning: null };
+        const data = JSON.parse(raw);
+        if (!Array.isArray(data.templates) || !Array.isArray(data.decks)) throw new Error('formato');
+        return { data, warning: null };
+    } catch {
+        if (raw !== null) {
+            try { localStorage.setItem(`${KEY}.respaldo`, raw); } catch { /* sin espacio */ }
+        }
+        return {
+            data: empty,
+            warning: raw === null
+                ? 'El navegador no permite guardar datos: las tarjetas se perderán al cerrar.'
+                : `Los datos guardados estaban dañados. Quedó una copia en «${KEY}.respaldo».`,
+        };
+    }
+}
+
+export function save(data) {
+    try {
+        localStorage.setItem(KEY, JSON.stringify(data));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+const int = (name, min, max, excludeZero = false) => (
+    { name, type: 'int', min, max, step: 1, excludeZero }
+);
+
+export function examples() {
+    return [
+        createTemplate({
+            id: 'tpl_ejemplo_fracciones',
+            deck: 'Fracciones',
+            front: 'Calcula y simplifica:\n$frac({{a}}, {{b}}) + frac({{c}}, {{d}})$',
+            variables: [int('a', 1, 5, true), int('b', 2, 9, true), int('c', 1, 5, true), int('d', 2, 9, true)],
+            constraints: 'b != d',
+            showDecimalHint: true,
+            tags: ['fracciones', 'suma'],
+        }),
+        createTemplate({
+            id: 'tpl_ejemplo_potencias',
+            deck: 'Aritmética',
+            front: 'Calcula:\n$sqrt({{= r^2}}) + {{b}}^2$',
+            variables: [int('r', 2, 12, true), int('b', -6, 6, true)],
+            requireIntegerResult: true,
+            tags: ['potencias', 'raices'],
+        }),
+        createTemplate({
+            id: 'tpl_ejemplo_ecuacion',
+            deck: 'Álgebra',
+            front: 'Resuelve la ecuación:\n${{a}}x + {{b}} = {{c}}$',
+            backMode: 'manual',
+            back: '${{a}}x = {{= c - b}}$\n$x = {{= x}}$',
+            variables: [
+                int('a', 2, 9, true),
+                int('b', -12, 12, true),
+                int('x', -9, 9, true),
+                { name: 'c', type: 'expr', expr: 'a*x + b', excludeZero: false },
+            ],
+            tags: ['ecuacion-lineal', 'ley-de-signos'],
+        }),
+    ];
+}
