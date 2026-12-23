@@ -49,6 +49,22 @@ export const WEEK = {
 
 const HISTORY_LIMIT = 60;
 
+/** Perfil vacío del modelo. */
+export function newProfile() {
+    return {
+        points: 0,
+        stars: 0,
+        perfects: 0,
+        lastSessionDate: null,
+        /** Semana en curso: { id (lunes), days: { fecha: { solved, active, perfect } }, stars } */
+        week: null,
+        /** Último rango cuya subida ya se celebró (índice en RANKS). */
+        rankSeen: null,
+        sessions: [],
+        openSession: null,
+    };
+}
+
 export function rankFor(points) {
     let index = 0;
     while (index + 1 < RANKS.length && points >= RANKS[index + 1].min) index++;

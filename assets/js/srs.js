@@ -1,6 +1,6 @@
 /*
  * Repetición espaciada a nivel de plantilla, con dos calificaciones: «Otra vez» y «Bien».
- * Funciones puras sobre el objeto srs de storage.js: no tocan el DOM ni el almacenamiento.
+ * Funciones puras sobre el objeto srs (newSrs): no tocan el DOM ni el almacenamiento.
  * La cola y las fechas del alumno las lleva el servidor: buildQueue y schedule son el modelo con
  * el que supabase/tests/parity.mjs lo compara.
  */
@@ -17,6 +17,19 @@ const EASE_PENALTY = 0.2;
 const MAX_INTERVAL = 365;
 /** Cuántas tarjetas pasan antes de que vuelva una fallada. */
 export const REQUEUE_GAP = 3;
+
+/** Repaso de una tarjeta nueva. */
+export function newSrs() {
+    return {
+        status: 'new',
+        intervalDays: 0,
+        easeFactor: 2.5,
+        repetitions: 0,
+        lapses: 0,
+        dueAt: null,
+        lastInstanceSignature: null,
+    };
+}
 
 /** «2026-12-22» en hora local. */
 export function dayKey(date = new Date()) {

@@ -8,6 +8,7 @@ import { getClient, run } from './supabase-client.js';
 import { uuid } from './outbox.js';
 import { mexicoDay } from './srs.js';
 import { weekDays } from './gamification.js';
+import { fromRow } from './templates.js';
 
 const AVATARS = 'avatars';
 /** Segundos que sirve el enlace a la foto: lo justo para que la página la cargue. */
@@ -107,41 +108,6 @@ export async function getQueue() {
     return rows.sort((a, b) => a.queue_position - b.queue_position);
 }
 
-/** Una fila de cards con sus hijas, en la forma que entienden math-engine y answer-checker. */
-export function toTemplate(row, { deck = '', signature = null } = {}) {
-    const ordered = (list) => [...(list ?? [])].sort((a, b) => a.position - b.position);
-    return {
-        id: row.id,
-        type: row.card_type,
-        deck,
-        front: row.front,
-        backMode: row.back_mode,
-        back: row.back ?? '',
-        showDecimalHint: row.show_decimal_hint,
-        variables: ordered(row.card_variables).map((v) => ({
-            name: v.name,
-            type: v.var_type,
-            excludeZero: v.exclude_zero,
-            min: v.min_value,
-            max: v.max_value,
-            step: v.step ?? 1,
-            decimals: v.decimals,
-            numMin: v.num_min,
-            numMax: v.num_max,
-            denMin: v.den_min,
-            denMax: v.den_max,
-            expr: v.expression,
-        })),
-        constraints: ordered(row.card_constraints).map((c) => c.expression).join('\n'),
-        requireIntegerResult: row.require_integer_result,
-        answerMode: row.answer_mode,
-        answerValue: row.answer_value ?? '',
-        requireSimplified: row.require_simplified,
-        distractors: ordered(row.card_distractors).map((d) => d.content).join('\n'),
-        srs: { lastInstanceSignature: signature },
-    };
-}
-
 /** Las plantillas de esas filas de la cola: Map de id → plantilla. */
 export async function getTemplates(queue) {
     const batches = [];
@@ -156,7 +122,7 @@ export async function getTemplates(queue) {
     const signatureOf = new Map(queue.map((row) => [row.card_id, row.last_instance_signature]));
     return new Map(cards.flat().map((row) => [
         row.id,
-        toTemplate(row, { deck: pathOf.get(row.deck_id), signature: signatureOf.get(row.id) }),
+        { ...fromRow(row), deck: pathOf.get(row.deck_id) ?? '', srs: { lastInstanceSignature: signatureOf.get(row.id) ?? null } },
     ]));
 }
 

@@ -8,9 +8,9 @@ import { randomUUID } from 'node:crypto';
 import * as mathjs from 'mathjs';
 globalThis.math = mathjs;
 const R = new URL('../../assets/js/', import.meta.url).href;
-const { buildQueue, schedule, isDue, advance, dayKey, AGAIN, GOOD } = await import(R + 'srs.js');
+const { buildQueue, schedule, isDue, advance, dayKey, newSrs, AGAIN, GOOD } = await import(R + 'srs.js');
 const G = await import(R + 'gamification.js');
-const { newProfile, createTemplate } = await import(R + 'storage.js');
+const { createTemplate } = await import(R + 'templates.js');
 const { clone, check, report } = await import('./db.mjs');
 const c = await clone('par' + process.argv[2]);
 const q = (s, p) => c.query(s, p).then((r) => r.rows);
@@ -49,7 +49,7 @@ for (let s = 0; s < ALUMNOS; s++) {
     const n = 1 + rnd(14);
     const cards = [];
     const skill = 0.55 + Math.random() * 0.45;
-    const profile = newProfile();
+    const profile = G.newProfile();
     for (let i = 0; i < n; i++) {
         const self = Math.random() < 0.2;
         const cid = randomUUID();
@@ -61,6 +61,7 @@ for (let s = 0; s < ALUMNOS; s++) {
         await q('insert into card_assignments(student_id,card_id) values ($1,$2)', [id, cid]);
         cards.push({
             ...createTemplate({ id: cid, type: self ? 'static' : 'dynamic', createdAt: at.toISOString() }),
+            srs: newSrs(),
             self,
         });
     }

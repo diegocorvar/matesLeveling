@@ -2,9 +2,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMark, rankState, sortPacks, toTemplate } from '../assets/js/student-api.js';
+import { applyMark, rankState, sortPacks } from '../assets/js/student-api.js';
 import { createOutbox, uuid } from '../assets/js/outbox.js';
 import { splitList } from '../assets/js/math-engine.js';
+import { fromRow } from '../assets/js/templates.js';
 import { mexicoDay } from '../assets/js/srs.js';
 import { THEME_KEYS } from '../assets/js/ranks-theme.js';
 import { RANKS } from '../assets/js/gamification.js';
@@ -33,7 +34,7 @@ test('cada rango de la vista previa tiene su dibujo', () => {
 });
 
 test('las listas de una tarjeta conservan su orden y sus comas internas', () => {
-    const template = toTemplate({
+    const template = fromRow({
         id: 'x', card_type: 'dynamic', front: '1', back_mode: 'auto', back: null, answer_value: null,
         card_variables: [
             { name: 'b', position: 1, var_type: 'expr', expression: 'a+1' },
@@ -41,11 +42,10 @@ test('las listas de una tarjeta conservan su orden y sus comas internas', () => 
         ],
         card_constraints: [{ position: 1, expression: 'b != 3' }, { position: 0, expression: 'a != 2' }],
         card_distractors: [{ position: 0, content: 'frac(1,2)' }, { position: 1, content: '3' }],
-    }, { deck: 'A::B', signature: 'a=1' });
+    });
     assert.deepEqual(template.variables.map((v) => v.name), ['a', 'b']);
     assert.deepEqual(splitList(template.constraints), ['a != 2', 'b != 3']);
     assert.deepEqual(splitList(template.distractors), ['frac(1,2)', '3']);
-    assert.equal(template.srs.lastInstanceSignature, 'a=1');
 });
 
 test('primero los paquetes activos, el que vence antes arriba', () => {

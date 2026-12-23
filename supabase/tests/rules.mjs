@@ -3,7 +3,7 @@ import * as mathjs from 'mathjs';
 globalThis.math = mathjs;
 import { clone, connect, as, check, denied, report } from './db.mjs';
 const R = new URL('../../assets/js/', import.meta.url).href;
-const { examples } = await import(R + 'storage.js');
+const { examples } = await import(R + 'templates.js');
 const { generate, splitList } = await import(R + 'math-engine.js');
 const c = await clone('rules');
 const q = (s, p) => c.query(s, p).then((r) => r.rows);
@@ -81,6 +81,7 @@ for (const t of examples()) {
     const id = await card(mz, {
         ...t,
         id: u(),
+        deckId: mz,
         constraints: splitList(t.constraints),
         distractors: splitList(t.distractors),
     });
