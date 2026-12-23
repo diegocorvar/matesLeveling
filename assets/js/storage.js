@@ -7,6 +7,7 @@ const KEY = 'matesLeveling.admin';
 const VERSION = 1;
 /** El perfil del alumno va aparte de las plantillas: en la base de datos será otra tabla. */
 const STUDENT_KEY = 'matesLeveling.student';
+const AUDIO_KEY = 'matesLeveling.audio';
 const DEFAULT_DECKS = ['Aritmética', 'Fracciones', 'Álgebra'];
 export const ANSWER_MODES = ['auto', 'input', 'multiple_choice', 'self_grade'];
 
@@ -132,6 +133,21 @@ export function saveProfile(profile) {
     } catch {
         return false;
     }
+}
+
+/** Sonido: silencio elegido y última voz de cada contexto, para no repetirla. */
+export function loadAudioPrefs() {
+    let data = null;
+    try {
+        data = JSON.parse(localStorage.getItem(AUDIO_KEY));
+    } catch { /* sin preferencias guardadas */ }
+    return { muted: data?.muted === true, last: { ...data?.last } };
+}
+
+export function saveAudioPrefs(prefs) {
+    try {
+        localStorage.setItem(AUDIO_KEY, JSON.stringify(prefs));
+    } catch { /* sin espacio: solo no se recuerda */ }
 }
 
 /** Trae el repaso que la vista de estudio haya guardado desde otra pestaña. */

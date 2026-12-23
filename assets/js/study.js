@@ -11,6 +11,7 @@ import { ALMOST, CORRECT, checkAnswer, resolveAnswer } from './answer-checker.js
 import {
     completeSession, recordAlmost, recordFail, recordGood, weekHint, weekStatus,
 } from './gamification.js';
+import { sound } from './audio.js';
 
 const $ = (selector) => document.querySelector(selector);
 const ALLOWED = /[^\d\-./()√]/g;
@@ -151,6 +152,8 @@ function grade(failed, selfGraded = false) {
     const { profile } = loadProfile();
     const template = data.templates.find((t) => t.id === card.template.id);
     const today = dayKey();
+    // cómo iba hoy la tarjeta antes de esta respuesta: 'failed', 'almost' o nada
+    const before = profile.openSession?.date === today ? profile.openSession.cards[card.template.id] : undefined;
     let earned = 0;
     card.done = true;
     card.failed = failed;
@@ -162,8 +165,13 @@ function grade(failed, selfGraded = false) {
         const saved = [save(data), saveProfile(profile)].every(Boolean);
         if (!saved) showBanner('No se pudo guardar tu progreso en este navegador.');
     }
-    return earned;
+    return { earned, before };
 }
+
+const verdictVoice = (failed, before) => {
+    if (failed) return 'incorrect';
+    return before ? 'corrected' : 'correct';
+};
 
 const points = (n) => `+${n} ${n === 1 ? 'punto' : 'puntos'}`;
 
@@ -326,6 +334,7 @@ $('#input-form').addEventListener('submit', (event) => {
             const { profile } = loadProfile();
             recordAlmost(profile, card.template.id, dayKey());
             saveProfile(profile);
+            sound.almost(result.reason);
         }
         input.classList.add('is-almost');
         $('#hint').textContent = result.message;
@@ -335,7 +344,8 @@ $('#input-form').addEventListener('submit', (event) => {
     }
 
     const correct = result.status === CORRECT;
-    const earned = grade(!correct);
+    const { earned, before } = grade(!correct);
+    sound.card(verdictVoice(!correct, before));
     input.readOnly = true;
     input.className = `answer-input ${correct ? 'is-correct' : 'is-wrong'}`;
     $('#keypad').hidden = true;
@@ -398,7 +408,8 @@ $('#choice-form').addEventListener('submit', (event) => {
     const { options } = card.plan;
     const index = Number(chosen.value);
     const correct = options[index].correct;
-    const earned = grade(!correct);
+    const { earned, before } = grade(!correct);
+    sound.card(verdictVoice(!correct, before));
 
     const labels = [...$('#options').children];
     mark(labels[options.findIndex((o) => o.correct)], 'correct');
@@ -424,7 +435,9 @@ $('#ratings').addEventListener('click', (event) => {
     const rating = event.target.dataset.rate;
     if (!rating || card.done) return;
     const failed = rating === AGAIN;
-    const earned = grade(failed, true);
+    const { earned, before } = grade(failed, true);
+    if (failed) sound.again();
+    else sound.card(verdictVoice(false, before));
     let message = failed ? 'Volverá a salir' : '';
     if (earned) message = points(earned);
     next();
@@ -498,6 +511,7 @@ function finish() {
     if (!summary) return showEmpty(load().data.templates.length > 0);
 
     closeCard();
+    sound.sessionEnd(summary);
     $('#sum-first').textContent = summary.firstTry;
     $('#sum-corrected').textContent = summary.corrected;
     $('#sum-points').textContent = `+${summary.points}`;
@@ -507,7 +521,17 @@ function finish() {
     $('#summary-title').focus();
 }
 
+const mute = $('#mute');
+const renderMute = () => mute.setAttribute('aria-pressed', sound.muted);
+
+mute.addEventListener('click', () => {
+    sound.muted = !sound.muted;
+    renderMute();
+});
+
 function start() {
+    sound.init();
+    renderMute();
     if (!globalThis.math || !globalThis.katex) {
         showBanner('No se pudieron cargar las fórmulas. Revisa tu conexión a internet y recarga la página.');
         return;

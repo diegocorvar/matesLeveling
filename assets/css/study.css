@@ -43,7 +43,7 @@
 
 .study-head {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto 1fr auto auto;
     align-items: center;
     column-gap: var(--space-3);
 }
@@ -63,6 +63,7 @@
 }
 
 .exit svg,
+.mute svg,
 .keypad svg {
     width: 1.25rem;
     height: 1.25rem;
@@ -85,6 +86,32 @@
     color: var(--color-text);
     font-weight: 800;
     font-variant-numeric: tabular-nums;
+}
+
+.mute {
+    display: grid;
+    grid-column: 4;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    /* el icono se alinea con el borde de la columna, no el área táctil */
+    margin-right: -0.625rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mute:hover {
+    color: var(--color-text);
+}
+
+.mute[aria-pressed='false'] .mute-off,
+.mute[aria-pressed='true'] .mute-on {
+    display: none;
 }
 
 .session-progress {

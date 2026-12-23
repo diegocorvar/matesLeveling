@@ -101,44 +101,44 @@ function shape(tree) {
 
 const gcd = (a, b) => (b === 0n ? a : gcd(b, a % b));
 
-/** Por qué una respuesta con el valor correcto todavía no se acepta; null si vale. */
-function formHint(form, expected, requireSimplified) {
-    if (form.kind === 'expression') return HINTS.expression;
+/** Por qué una respuesta con el valor correcto todavía no se acepta (clave de HINTS). */
+function formProblem(form, expected, requireSimplified) {
+    if (form.kind === 'expression') return 'expression';
     const { d: den, rad } = valueInfo(expected);
     const integer = rad === 1n && den === 1n;
 
     // a una fracción exacta se responde con fracción, no con su decimal
-    if (form.kind === 'number' && form.decimal && !integer && rad === 1n && !expected.dec) return HINTS.decimal;
-    if (form.minus > 1) return requireSimplified ? HINTS.sign : null;
+    if (form.kind === 'number' && form.decimal && !integer && rad === 1n && !expected.dec) return 'decimal';
+    if (form.minus > 1) return requireSimplified ? 'sign' : null;
     if (!requireSimplified) return null;
-    if (form.minusBelow) return HINTS.sign;
+    if (form.minusBelow) return 'sign';
 
     if (form.kind === 'fraction') {
-        if (form.n.includes('.') || form.d.includes('.')) return HINTS.whole;
-        if (integer) return HINTS.integer;
-        return form.d === '1' || gcd(BigInt(form.n), BigInt(form.d)) !== 1n ? HINTS.fraction : null;
+        if (form.n.includes('.') || form.d.includes('.')) return 'whole';
+        if (integer) return 'integer';
+        return form.d === '1' || gcd(BigInt(form.n), BigInt(form.d)) !== 1n ? 'fraction' : null;
     }
     if (form.kind === 'root') {
-        if (rad === 1n) return HINTS.solveRoot;
-        if (BigInt(Math.trunc(Number(form.radicand))) !== rad || form.radicand.includes('.')) return HINTS.root;
+        if (rad === 1n) return 'solveRoot';
+        if (BigInt(Math.trunc(Number(form.radicand))) !== rad || form.radicand.includes('.')) return 'root';
         const coefficient = BigInt(Math.trunc(Number(form.coefficient ?? 1)));
         const below = BigInt(Math.trunc(Number(form.d ?? 1)));
         const reduced = gcd(coefficient, below) === 1n && form.d !== '1' && form.coefficient !== '1';
-        return reduced ? null : HINTS.root;
+        return reduced ? null : 'root';
     }
     return null;
 }
 
 /**
  * correct: mismo valor y bien escrito. almost: mismo valor, pero falta simplificar o el
- * formato es otro. incorrect: otro valor, o no se entiende (invalid: true).
+ * formato es otro (reason dice cuál). incorrect: otro valor, o no se entiende (invalid: true).
  */
 export function checkAnswer(raw, expected, { requireSimplified = true } = {}) {
     const read = readAnswer(raw);
     if (read.error) return { status: INCORRECT, invalid: true, message: read.error };
     if (!expected.q || valueKey(read.value) !== valueKey(expected)) return { status: INCORRECT };
-    const hint = formHint(shape(read.tree), expected, requireSimplified);
-    return hint ? { status: ALMOST, message: hint } : { status: CORRECT };
+    const reason = formProblem(shape(read.tree), expected, requireSimplified);
+    return reason ? { status: ALMOST, reason, message: HINTS[reason] } : { status: CORRECT };
 }
 
 /* ---------- Qué modo usa cada tarjeta ---------- */

@@ -1,0 +1,255 @@
+/*
+ * Voces de la sesión de estudio. Suenan de una en una: la de una tarjeta corta a la
+ * anterior; las del final se encadenan con una pausa. Con Web Audio las voces ya están
+ * decodificadas en memoria; si no se puede, se usa <audio>. Un fallo nunca se muestra.
+ * La primera mitad son funciones puras, sin navegador.
+ */
+
+import { loadAudioPrefs, saveAudioPrefs } from './storage.js';
+
+/** Carpeta de assets/audio/ → archivos (.mp3). La carpeta es el contexto en que suenan. */
+export const POOLS = {
+    'card/correct': ['clavado', 'correcto', 'exacto', 'listo'],
+    'card/corrected': ['corregido', 'eso_es', 'mucho_mejor'],
+    'card/almost': ['casi', 'muy_cerca'],
+    'card/almost/simplify': ['simplificala'],
+    'card/almost/format': ['revisa_la_forma'],
+    'card/incorrect': ['casi_mal', 'no_era_esa', 'ups'],
+    'session/perfect': ['impecable', 'perfecto', 'sin_fallos'],
+    'session/good': ['bien_hecho', 'buen_trabajo'],
+    'session/ok': ['no_esta_mal'],
+    'session/comeback': ['asi_se_corrige', 'buena_recuperacion', 'que_remontada'],
+    'session/retry': ['la_proxima_es_tuya', 'no_te_rindas', 'respira_y_vuelve', 'sigue_intentando', 'tu_puedes'],
+    'milestone/star': ['estrella_ganada'],
+    'milestone/rank_up': ['subiste_de_rango'],
+};
+
+export const clipsOf = (folder) => POOLS[folder].map((name) => `${folder}/${name}`);
+
+/** Pausa entre dos voces encadenadas. */
+export const GAP_MS = 300;
+/** En un «casi», cuántas veces suena la voz del motivo en lugar de la general. */
+const REASON_SHARE = 0.7;
+/** Motivos de «casi» que son de simplificar; el resto son de forma. */
+const SIMPLIFY = new Set(['fraction', 'integer', 'root', 'solveRoot']);
+
+/** Una voz al azar, distinta de la última si hay más de una. */
+export function pickClip(clips, last, random = Math.random) {
+    const options = clips.length > 1 ? clips.filter((clip) => clip !== last) : clips;
+    return options[Math.floor(random() * options.length)];
+}
+
+export function pickAlmost(reason, last, random = Math.random) {
+    const specific = clipsOf(SIMPLIFY.has(reason) ? 'card/almost/simplify' : 'card/almost/format');
+    const general = clipsOf('card/almost');
+    const wantsSpecific = random() < REASON_SHARE && !specific.includes(last);
+    return pickClip(wantsSpecific ? specific : general, last, random);
+}
+
+/** Cómo fue la sesión, por orden de prioridad. «summary» es el de completeSession. */
+export function sessionPool({ firstTry, corrected, evaluable, flawless }) {
+    if (firstTry === 0) return 'session/retry';
+    if (flawless && evaluable > 0) return 'session/perfect';
+    if (corrected >= 2) return 'session/comeback';
+    if (firstTry > corrected) return 'session/good';
+    return 'session/ok';
+}
+
+/**
+ * Cola de una sola voz. start(clip, done) devuelve { cancel } y llama a done cuando
+ * termina (nunca antes de devolver).
+ */
+export function createQueue(start, gap = GAP_MS) {
+    let pending = [];
+    let active = null;
+    let timer = null;
+
+    function pump() {
+        if (active || timer !== null || !pending.length) return;
+        active = start(pending.shift(), () => {
+            active = null;
+            if (!pending.length) return;
+            timer = setTimeout(() => {
+                timer = null;
+                pump();
+            }, gap);
+        });
+    }
+
+    return {
+        add(...clips) {
+            pending.push(...clips);
+            pump();
+        },
+        clear() {
+            pending = [];
+            clearTimeout(timer);
+            timer = null;
+            active?.cancel();
+            active = null;
+        },
+    };
+}
+
+/* ---------- Navegador ---------- */
+
+const url = (clip) => new URL(`../audio/${clip}.mp3`, import.meta.url).href;
+
+const loading = new Map();
+const buffers = new Map();
+let context = null;
+let prefs = null;
+
+/** Descarga y decodifica sin esperar a ningún gesto. */
+function preload(clip) {
+    const Decoder = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
+    if (!Decoder) return Promise.resolve();
+    if (!loading.has(clip)) {
+        loading.set(clip, fetch(url(clip))
+            .then((response) => {
+                if (!response.ok) throw new Error(response.status);
+                return response.arrayBuffer();
+            })
+            // con callbacks: Safari antiguo no devuelve una promesa
+            .then((data) => new Promise((resolve, reject) => {
+                new Decoder(1, 1, 44100).decodeAudioData(data, resolve, reject);
+            }))
+            .then((buffer) => { buffers.set(clip, buffer); })
+            .catch(() => { /* se intentará con <audio> */ }));
+    }
+    return loading.get(clip);
+}
+
+/** Los navegadores solo dejan sonar después de un toque o una tecla. */
+function unlock() {
+    const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+    if (!Context) return;
+    try {
+        if (!context) {
+            context = new Context();
+            // iOS necesita que suene algo dentro del gesto
+            const silence = context.createBufferSource();
+            silence.buffer = context.createBuffer(1, 1, 22050);
+            silence.connect(context.destination);
+            silence.start();
+        }
+        if (context.state !== 'running') context.resume().catch(() => {});
+    } catch {
+        context = null;
+    }
+}
+
+function start(clip, done) {
+    let over = false;
+    let timeout = null;
+    let stop = () => {};
+    const finish = () => {
+        if (over) return;
+        over = true;
+        clearTimeout(timeout);
+        done();
+    };
+    // si nunca llega el aviso de fin, se corta para que no suene más tarde encima de otra
+    const giveUp = (ms) => {
+        timeout = setTimeout(() => {
+            stop();
+            finish();
+        }, ms);
+    };
+
+    const buffer = buffers.get(clip);
+    try {
+        if (context && buffer) {
+            const source = context.createBufferSource();
+            source.buffer = buffer;
+            source.connect(context.destination);
+            source.onended = finish;
+            stop = () => source.stop();
+            source.start();
+            giveUp(buffer.duration * 1000 + 500);
+        } else {
+            const element = new Audio(url(clip));
+            element.onended = finish;
+            element.onerror = finish;
+            stop = () => element.pause();
+            giveUp(8000);
+            element.play().catch(finish);
+        }
+    } catch {
+        giveUp(0);
+    }
+
+    return {
+        cancel() {
+            over = true;
+            clearTimeout(timeout);
+            try { stop(); } catch { /* ya había terminado */ }
+        },
+    };
+}
+
+const queue = createQueue(start);
+
+/** Elige la voz de un contexto y la recuerda, también entre sesiones. */
+function choose(key, pick) {
+    const clip = pick(prefs.last[key]);
+    prefs.last[key] = clip;
+    saveAudioPrefs(prefs);
+    return clip;
+}
+
+const fromPool = (folder) => choose(folder, (last) => pickClip(clipsOf(folder), last));
+
+/** Voz de una tarjeta: interrumpe lo que estuviera sonando. */
+function say(clip) {
+    queue.clear();
+    queue.add(clip);
+}
+
+export const sound = {
+    /** Prepara las voces: primero las de tarjeta, que son las que corren prisa. */
+    init() {
+        prefs = loadAudioPrefs();
+        // «pointerup», «click» y «keydown» cuentan como gesto del usuario; «pointerdown» no siempre
+        for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+            document.addEventListener(type, unlock, { capture: true, passive: true });
+        }
+        const folders = Object.keys(POOLS);
+        const isCard = (folder) => folder.startsWith('card/');
+        Promise.all(folders.filter(isCard).flatMap(clipsOf).map(preload))
+            .then(() => folders.filter((f) => !isCard(f)).flatMap(clipsOf).forEach(preload));
+    },
+
+    get muted() {
+        return prefs?.muted ?? false;
+    },
+
+    set muted(value) {
+        prefs.muted = Boolean(value);
+        saveAudioPrefs(prefs);
+        if (prefs.muted) queue.clear();
+    },
+
+    /** kind: 'correct', 'corrected' o 'incorrect'. */
+    card(kind) {
+        if (!this.muted) say(fromPool(`card/${kind}`));
+    },
+
+    almost(reason) {
+        if (!this.muted) say(choose('card/almost', (last) => pickAlmost(reason, last)));
+    },
+
+    /** «Otra vez» en la autoevaluación: un «ups», sin juzgar una respuesta que no se escribió. */
+    again() {
+        if (!this.muted) say('card/incorrect/ups');
+    },
+
+    /** Resultado de la sesión y después los hitos, a continuación de lo que esté sonando. */
+    sessionEnd(summary, { rankUp = false } = {}) {
+        if (this.muted) return;
+        const clips = [fromPool(sessionPool(summary))];
+        if (rankUp) clips.push(fromPool('milestone/rank_up'));
+        if (summary.stars) clips.push(fromPool('milestone/star'));
+        queue.add(...clips);
+    },
+};

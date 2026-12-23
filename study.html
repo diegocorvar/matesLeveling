@@ -28,6 +28,13 @@
             </a>
             <p class="flash" id="flash" aria-hidden="true"></p>
             <p class="session-count" id="count" aria-hidden="true" hidden></p>
+            <button type="button" class="mute" id="mute" aria-label="Silenciar voces" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M4 9.5h3.5L13 5v14l-5.5-4.5H4z"/>
+                    <path class="mute-on" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>
+                    <path class="mute-off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>
+                </svg>
+            </button>
             <div class="session-progress" id="progress" role="progressbar" aria-label="Progreso de la sesión" aria-valuemin="0" hidden>
                 <span></span>
             </div>
