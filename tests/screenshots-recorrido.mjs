@@ -1002,10 +1002,13 @@ scene('celebraciones', 'sin-conexion', 360, 'Sin internet al cerrar: el aviso se
     const page = await home('sin.anotar', size);
     await openNews(page);
     await page.route('**/rpc/acknowledge_celebrations', (route) => route.abort());
+    // la red no vuelve hasta salir de la página: ella misma reintenta, y lo anotaría
+    const cut = page.waitForEvent('requestfailed', (request) => request.url().includes('acknowledge_celebrations'));
     await page.keyboard.press('Escape');
     await page.waitForSelector('#news', { state: 'hidden' });
-    await page.unroute('**/rpc/acknowledge_celebrations');
+    await cut;
     await page.goto(`${BASE}/index.html`);
+    await page.unroute('**/rpc/acknowledge_celebrations');
     await homeReady(page);
     if (!await visible(page, '#news')) fail('se perdieron las novedades');
     page.problems = page.problems.filter((text) => !text.includes('ERR_FAILED'));
