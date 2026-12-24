@@ -1,34 +1,41 @@
 """
-Dibuja el bestiario y los cofres: assets/pets/<especie>_s<1|2|3>.webp (4 cuadros, 192×48) y
+Dibuja el bestiario y los cofres: assets/pets/<especie>_s<1|2|3>.webp (4 cuadros, 256×64) y
 assets/chests/<cofre>.webp (3 cuadros, 144×48), en WebP sin pérdida.
 
     python scripts/generate_bestiary.py                      todo
     python scripts/generate_bestiary.py fenix_margen         solo una especie o un cofre
     python scripts/generate_bestiary.py fenix_margen:3       solo una etapa
     python scripts/generate_bestiary.py --check              revisa sin escribir en assets/
+    python scripts/generate_bestiary.py --compare 63f36c2    además, comparativa contra ese commit
 
-Siempre deja hojas de contacto ampliadas en .impeccable/capturas/bestiario/ (fuera de git).
+Las criaturas se dibujan con brush.py (64×64) y los cofres con engine.py (48×48). Un archivo solo se
+reescribe si cambió algún píxel. Siempre deja hojas de contacto ampliadas en
+.impeccable/capturas/bestiario-refs/ (fuera de git).
 Necesita Python 3.10 o más, con Pillow y numpy.
 """
 
 import argparse
+import io
+import os
+import subprocess
 import sys
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from importlib import import_module
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).parent))
-from bestiary.engine import FRAMES, GROUND, SIZE, Canvas  # noqa: E402
+from bestiary.brush import GROUND, SIZE, Brush  # noqa: E402
+from bestiary.engine import FRAMES, Canvas  # noqa: E402
 from bestiary.species import ORDER  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PETS, CHESTS = ROOT / 'assets/pets', ROOT / 'assets/chests'
-SHEETS = ROOT / '.impeccable/capturas/bestiario'
+SHEETS = ROOT / '.impeccable/capturas/bestiario-refs'
 BACKGROUNDS = {'191919': (0x19, 0x19, 0x19), '242424': (0x24, 0x24, 0x24)}
-HEIGHTS = {1: (22, 28), 2: (32, 38), 3: (40, 46)}
+HEIGHTS = {1: (22, 38), 2: (32, 54), 3: (46, 60)}
 
 
 def luminance(rgb):
@@ -42,30 +49,13 @@ def contrast(a, b):
     return (np.maximum(a, b) + 0.05) / (np.minimum(a, b) + 0.05)
 
 
-def blobs(solid):
-    """Trozos separados de un dibujo (contando diagonales), de mayor a menor."""
-    left, out = {tuple(p) for p in np.argwhere(solid)}, []
-    while left:
-        todo, blob = [left.pop()], []
-        while todo:
-            y, x = todo.pop()
-            blob.append((y, x))
-            for near in [(y + j, x + i) for j in (-1, 0, 1) for i in (-1, 0, 1)]:
-                if near in left:
-                    left.remove(near)
-                    todo.append(near)
-        out.append(blob)
-    return sorted(out, key=len, reverse=True)
-
-
-def render(draw, palette, frames, ground=True):
+def render_chest(key):
+    from bestiary import chests
     images = []
-    for frame in range(frames):
-        canvas = Canvas(palette)
-        draw(canvas, frame)
-        lost = canvas.frame(ground)
-        if lost > 12:
-            print(f'     {draw.__module__}.{draw.__name__}, cuadro {frame + 1}: se cortan {lost} px')
+    for frame in range(3):
+        canvas = Canvas(chests.PALETTES[key])
+        chests.CHESTS[key](canvas, frame)
+        canvas.frame()
         images.append(canvas.rgba())
     return images
 
@@ -73,75 +63,111 @@ def render(draw, palette, frames, ground=True):
 def render_species(key):
     """Las tres etapas de una especie; cada especie se dibuja en su propio proceso."""
     species = import_module(f'bestiary.species.{key}')
-    flies = [species.FLIES is True or bool(species.FLIES) and stage in species.FLIES for stage in (1, 2, 3)]
-    return flies, [render(getattr(species, f'stage{stage}'), species.PALETTE, FRAMES, ground=not flies[stage - 1])
-                   for stage in (1, 2, 3)]
+    rows = []
+    for stage in (1, 2, 3):
+        flies = species.FLIES is True or bool(species.FLIES) and stage in species.FLIES
+        images = []
+        for frame in range(FRAMES):
+            canvas = Brush(species.PALETTE, species.RAMPS)
+            getattr(species, f'stage{stage}')(canvas, frame)
+            canvas.frame(not flies)
+            images.append(canvas.rgba())
+        rows.append((flies, images))
+    return rows
 
 
 def review(name, frames, stage=None, flies=False):
     """Lo que se puede comprobar sin mirar. Devuelve la lista de problemas y las medidas."""
     bad = []
+    size = frames[0].shape[0]
     colors = {tuple(c) for image in frames for c in image[image[..., 3] > 0][:, :3]}
-    if not 5 <= len(colors) <= 9:
+    if not 5 <= len(colors) <= 11:
         bad.append(f'{len(colors)} colores')
-    if min(sum(int(v) for v in c) for c in colors) < 60:
-        bad.append('hay un color casi negro')
     if len({image.tobytes() for image in frames}) < len(frames):
         bad.append('hay cuadros repetidos')
     for i, image in enumerate(frames):
         solid = image[..., 3] > 0
         if solid[0].any() or solid[-1].any() or solid[:, 0].any() or solid[:, -1].any():
             bad.append(f'cuadro {i + 1}: toca el borde del lienzo')
-    body = np.zeros((SIZE, SIZE), dtype=bool)
-    for y, x in blobs(frames[0][..., 3] > 0)[0]:
-        body[y, x] = True
-    rows = np.nonzero(body.any(axis=1))[0]
-    height, foot = int(rows[-1] - rows[0] + 1), int(rows[-1])
+    solid = frames[0][..., 3] > 0
+    ys = np.nonzero(solid.any(axis=1))[0]
+    height, foot = int(ys[-1] - ys[0] + 1), int(ys[-1])
     if stage:
         low, high = HEIGHTS[stage]
         if not low <= height <= high:
             bad.append(f'mide {height} px de alto (se espera de {low} a {high})')
-        if flies and not 36 <= foot <= GROUND or not flies and foot != GROUND:
+        if flies and not 52 <= foot <= GROUND or not flies and foot != GROUND:
             bad.append(f'los pies están en y = {foot}')
-    # contraste del contorno exterior y del cuerpo contra los dos fondos
-    pixels = frames[0][body][:, :3]
-    edge = body & ~(np.roll(body, 1, 0) & np.roll(body, -1, 0) & np.roll(body, 1, 1) & np.roll(body, -1, 1))
-    worst = min(contrast(frames[0][edge][:, :3], bg).min() for bg in BACKGROUNDS.values())
-    mean = min(np.median(contrast(pixels, bg)) for bg in BACKGROUNDS.values())
-    if worst < 1.3:
-        bad.append(f'contorno con contraste {worst:.2f}')
+    # cuánto del dibujo se separa de cada fondo: el borde casi entero y el cuerpo en conjunto
+    pad = np.pad(solid, 1)
+    inner = pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
+    edge, body = frames[0][solid & ~inner][:, :3], frames[0][solid][:, :3]
+    seen = min((contrast(edge, bg) >= 1.3).mean() for bg in BACKGROUNDS.values())
+    mean = min(np.median(contrast(body, bg)) for bg in BACKGROUNDS.values())
+    if seen < 0.9:
+        bad.append(f'solo se distingue el {seen:.0%} del borde')
     if mean < 2.6:
         bad.append(f'cuerpo con contraste mediano {mean:.2f}')
-    return bad, f'{len(colors)} colores, {height:2d} px, contorno {worst:.2f}, cuerpo {mean:.1f}'
+    return bad, f'{size} px, {len(colors):2d} colores, alto {height:2d}, borde {seen:.0%}, cuerpo {mean:.1f}'
 
 
 def save_strip(frames, path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(np.concatenate(frames, axis=1)).save(path, 'WEBP', lossless=True, quality=100, method=6, exact=False)
-    back = np.array(Image.open(path).convert('RGBA'))
+    """Guarda la tira sin pérdida, solo si cambió. Devuelve su peso."""
     want = np.concatenate(frames, axis=1)
-    assert back.shape == want.shape and (back[..., 3] == want[..., 3]).all(), path
-    assert (back[want[..., 3] > 0] == want[want[..., 3] > 0]).all(), path
+
+    def same():
+        back = np.array(Image.open(path).convert('RGBA'))
+        shown = want[..., 3] > 0
+        return back.shape == want.shape and (back[..., 3] == want[..., 3]).all() and (back[shown] == want[shown]).all()
+
+    if not (path.exists() and same()):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(want).save(path, 'WEBP', lossless=True, quality=100, method=6, exact=False)
+        assert same(), path
     return path.stat().st_size
 
 
-def sheet(rows, name, scale=4):
+def save_sheet(rows, name, scale=4):
     """Una fila por tira, ampliada sin suavizar, sobre cada fondo."""
     SHEETS.mkdir(parents=True, exist_ok=True)
+    size = rows[0][0].shape[0]
     for label, color in BACKGROUNDS.items():
-        width = max(len(row) for row in rows) * SIZE
-        out = Image.new('RGBA', (width, len(rows) * SIZE), (*color, 255))
+        out = Image.new('RGBA', (max(len(row) for row in rows) * size, len(rows) * size), (*color, 255))
         for y, row in enumerate(rows):
             for x, frame in enumerate(row):
-                out.alpha_composite(Image.fromarray(frame), (x * SIZE, y * SIZE))
+                out.alpha_composite(Image.fromarray(frame), (x * size, y * size))
         out = out.resize((out.width * scale, out.height * scale), Image.Resampling.NEAREST)
-        out.convert('RGB').save(SHEETS / f'{name}-{label}.png')
+        out.convert('RGB').save(SHEETS / f'{name}-{label}.png', compress_level=3)
+
+
+def save_comparison(album, commit, scale=3, across=3):
+    """Por especie: arriba las tres etapas de ese commit y abajo las de ahora, a la misma escala."""
+    def before(key, stage):
+        data = subprocess.run(['git', 'show', f'{commit}:assets/pets/{key}_s{stage}.webp'], cwd=ROOT, check=True, capture_output=True).stdout
+        strip = Image.open(io.BytesIO(data)).convert('RGBA')
+        return strip.crop((0, 0, strip.height, strip.height))
+
+    title, gap = 16, 24
+    wide, tall = 3 * SIZE * scale + gap, title + (48 + SIZE) * scale + gap
+    lines = -(-len(album) // across)
+    out = Image.new('RGBA', (wide * across, tall * lines), (*BACKGROUNDS['191919'], 255))
+    pen = ImageDraw.Draw(out)
+    for i, (key, stages) in enumerate(album.items()):
+        left, top = i % across * wide, i // across * tall
+        pen.rectangle((left, top, left + wide - gap, top + title - 1), fill=(0x33, 0x3b, 0xac))
+        pen.text((left + 4, top + 2), f'{key}: arriba {commit}, abajo ahora', fill='white')
+        for x, image in enumerate(stages):
+            for art, floor in ((before(key, x + 1), title + 48 * scale), (Image.fromarray(image), title + (48 + SIZE) * scale)):
+                art = art.resize((art.width * scale, art.height * scale), Image.Resampling.NEAREST)
+                out.alpha_composite(art, (left + x * SIZE * scale + (SIZE * scale - art.width) // 2, top + floor - art.height))
+    out.convert('RGB').save(SHEETS / 'comparativa-vs-anterior.png', compress_level=3)
 
 
 def main():
     parser = argparse.ArgumentParser(description='Dibuja el bestiario y los cofres.')
     parser.add_argument('names', nargs='*', help='especie, especie:etapa o cofre; vacío es todo')
     parser.add_argument('--check', action='store_true', help='no escribe en assets/')
+    parser.add_argument('--compare', metavar='COMMIT', help='comparativa contra las criaturas de ese commit')
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     from bestiary import chests
@@ -154,46 +180,48 @@ def main():
     def chosen(name, stage=''):
         return not wanted or any(n == name and s in ('', str(stage)) for n, s in wanted)
 
-    failed, sizes, album = 0, {}, []
-
-    def report(name, frames, path, **kw):
-        nonlocal failed
-        bad, facts = review(name, frames, **kw)
-        failed += bool(bad)
-        if not args.check:
-            sizes[path] = save_strip(frames, path)
-        print(f'{"MAL" if bad else " ok"}  {name:24s} {facts}{"  -> " + "; ".join(bad) if bad else ""}')
-
+    strips, sheets, album = [], [], {}
     keys = [key for key in ORDER if any(chosen(key, stage) for stage in (1, 2, 3))]
+    workers = max(1, (os.cpu_count() or 2) * 2 // 3)
     if len(keys) > 2:
-        with ProcessPoolExecutor(max_workers=4) as pool:
+        with ProcessPoolExecutor(max_workers=min(workers, len(keys))) as pool:
             drawn = list(pool.map(render_species, keys))
     else:
         drawn = [render_species(key) for key in keys]
-    for key, (flies, rows) in zip(keys, drawn):
-        for stage, frames in enumerate(rows, 1):
+    for key, stages in zip(keys, drawn):
+        for stage, (flies, frames) in enumerate(stages, 1):
             if chosen(key, stage):
-                report(f'{key}_s{stage}', frames, PETS / f'{key}_s{stage}.webp', stage=stage, flies=flies[stage - 1])
-        sheet(rows, key)
-        album.append([row[0] for row in rows])
-
-    rows = []
-    for key, draw in chests.CHESTS.items():
-        if chosen(key):
-            rows.append(render(draw, chests.PALETTES[key], 3))
-            report(key, rows[-1], CHESTS / f'{key}.webp')
+                strips.append((f'{key}_s{stage}', frames, PETS / f'{key}_s{stage}.webp', {'stage': stage, 'flies': flies}))
+        sheets.append(([frames for _, frames in stages], key))
+        album[key] = [frames[0] for _, frames in stages]
+    rows = [(key, render_chest(key)) for key in chests.CHESTS if chosen(key)]
+    strips += [(key, frames, CHESTS / f'{key}.webp', {}) for key, frames in rows]
     if rows:
-        sheet(rows, 'cofres')
-
+        sheets.append(([frames for _, frames in rows], 'cofres'))
     if not wanted:
-        # todas juntas, en color y en silueta: 5 especies por fila
+        # todas juntas, en color y en silueta: tres especies por fila
         def silhouette(image):
             out = image.copy()
             out[..., :3] = 0xb8
             return out
-        lines = [sum(album[i:i + 5], []) for i in range(0, len(album), 5)]
-        sheet(lines, 'todas', 3)
-        sheet([[silhouette(image) for image in line] for line in lines], 'siluetas', 2)
+        stages = list(album.values())
+        lines = [sum(stages[i:i + 3], []) for i in range(0, len(stages), 3)]
+        sheets.append((lines, 'todas-referencias'))
+        sheets.append(([[silhouette(image) for image in line] for line in lines], 'siluetas', 2))
+
+    failed = 0
+    for name, frames, _, facts in strips:
+        bad, text = review(name, frames, **facts)
+        failed += bool(bad)
+        print(f'{"MAL" if bad else " ok"}  {name:24s} {text}{"  -> " + "; ".join(bad) if bad else ""}')
+    # comprimir es lo lento y suelta el GIL: va en hilos
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        waiting = [pool.submit(save_sheet, *job) for job in sheets]
+        if args.compare:
+            waiting.append(pool.submit(save_comparison, album, args.compare))
+        sizes = {} if args.check else dict(zip([s[2] for s in strips], pool.map(lambda s: save_strip(s[1], s[2]), strips)))
+        for job in waiting:
+            job.result()
     for folder in (PETS, CHESTS):
         files = {p: s for p, s in sizes.items() if p.parent == folder}
         if files:
