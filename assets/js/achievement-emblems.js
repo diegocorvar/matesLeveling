@@ -20,10 +20,10 @@ const trefoil = () => [0, 1, 2].map((turn) => `M${Array.from({ length: 25 }, (_,
     return `${x.toFixed(1)} ${(26.2 + 4.6 * (Math.cos(t) - 2 * Math.cos(2 * t))).toFixed(1)}`;
 }).join(' L')}`).join('');
 
-const path = (d, className = 'emblem-glyph') => `<path class="${className}" d="${d}"/>`;
-const dot = (x, y, r = 2.4) => `<circle class="emblem-dot" cx="${x}" cy="${y}" r="${r}"/>`;
+export const path = (d, className = 'emblem-glyph') => `<path class="${className}" d="${d}"/>`;
+export const dot = (x, y, r = 2.4) => `<circle class="emblem-dot" cx="${x}" cy="${y}" r="${r}"/>`;
 
-const FRAMES = {
+export const FRAMES = {
     common: '<circle class="emblem-frame" cx="24" cy="24" r="22"/>',
     rare: path('M24 2 43 13v22L24 46 5 35V13Z', 'emblem-frame'),
     epic: `${path('M15 2h18l13 13v18L33 46H15L2 33V15Z', 'emblem-frame')}<circle class="emblem-ring" cx="24" cy="24" r="18"/>`,
