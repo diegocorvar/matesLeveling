@@ -1789,6 +1789,18 @@ button.assign-name:hover .cut {
     font-size: 0.8125rem;
 }
 
+/* Bestiario */
+.pet-companion {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.pet-companion span {
+    color: var(--muted);
+}
+
 /* Paquetes */
 .pack-item {
     margin-top: 0.875rem;

@@ -186,3 +186,34 @@ export async function getAchievements(studentId) {
     const when = new Map(unlocked.map((row) => [row.achievement_key, row.unlocked_at]));
     return catalog.map((row) => ({ ...row, unlocked_at: when.get(row.key) ?? null }));
 }
+
+/* ---------- Bestiario (solo lectura) ---------- */
+
+/** Las especies del catálogo, las que tiene este alumno, su familiar, su esencia y sus cofres. */
+export async function getBestiary(studentId) {
+    const mine = (table, columns) => db().from(table).select(columns).eq('student_id', studentId);
+    const [rarities, species, stages, owned, [state], chests, rules] = await Promise.all([
+        query(db().from('pet_rarities').select('key, name').order('sort_order')),
+        query(db().from('pet_species').select('key, name, rarity, is_active').order('sort_order')),
+        query(db().from('pet_species_stages').select('species_key, stage, name')),
+        query(mine('student_pets', 'species_key, stage, xp')),
+        query(mine('student_bestiary_state', 'equipped_species_key, essence_balance')),
+        all(() => mine('student_chests', 'id, opened_at').order('id')),
+        query(db().from('app_settings').select('stage2_xp:pet_stage2_xp, stage3_xp:pet_stage3_xp').single()),
+    ]);
+    const ownedBy = new Map(owned.map((row) => [row.species_key, row]));
+    // la que ya no sale en los sorteos solo cuenta para quien la tiene, como en get_bestiary()
+    const catalog = species.filter((row) => row.is_active || ownedBy.has(row.key));
+    const pets = catalog.filter((row) => ownedBy.has(row.key)).map((row) => {
+        const pet = { ...row, ...ownedBy.get(row.key) };
+        return { ...pet, stage_name: stages.find(({ species_key: key, stage }) => key === pet.key && stage === pet.stage).name };
+    });
+    const opened = chests.filter((chest) => chest.opened_at).length;
+    return {
+        rarities, pets, rules,
+        species: catalog,
+        equipped: pets.find((pet) => pet.key === state?.equipped_species_key) ?? null,
+        essence: state?.essence_balance ?? 0,
+        chests: { opened, pending: chests.length - opened },
+    };
+}
