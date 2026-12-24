@@ -360,7 +360,7 @@ datos, la evolución y `pets.html`.
   están para que quepan alas y colas: no hay que llenarlos. Los cofres usan el motor anterior (`engine.py`).
 - **Redibujar**: editar `scripts/bestiary/species/<especie>.py` (o `chests.py`) y ejecutar
   `python scripts/generate_bestiary.py <especie>` (`<especie>:2` para una etapa, `--check` para no escribir,
-  `--compare <commit>` para la comparativa contra otra versión, `--sheet <nombre>` para nombrarla). Revisa alto, suelo (`y = 60`), de 5 a 11 colores,
+  `--compare <commit>…` para la comparativa contra otras versiones, `--sheet <nombre>` para nombrarla). Revisa alto, suelo (`y = 60`), de 5 a 11 colores,
   bordes del lienzo, contraste sobre `#191919` y `#242424`, y que los cuadros sean distintos.
 - Las hojas de contacto quedan en `.impeccable/capturas/bestiario-refs/`. `node tests/screenshots-bestiario.mjs`
   revisa la galería con axe y deja ahí sus capturas; no necesita base de datos.
