@@ -16,10 +16,10 @@ const GROUPS = [
         { key: 'escarabajo_compas', name: 'Escarabajo Compás', shadow: [[30, 37], [28, 49], [33, 58]], flies: [3] },
     ] },
     { title: 'Raras', species: [
-        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [[38, 41], [32, 39], [35, 48]] },
+        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [[38, 41], [30, 38], [28, 41]] },
         { key: 'murcielago_astral', name: 'Murciélago Astral', shadow: [[34, 53], [32, 61], [32, 59]], flies: [1, 2, 3] },
         { key: 'tigre_cuarzo', name: 'Tigre de Cuarzo', shadow: [[32, 37], [31, 38], [27, 46]] },
-        { key: 'serpiente_fractal', name: 'Serpiente Fractal', shadow: [[34, 49], [34, 55], [32, 61]] },
+        { key: 'serpiente_fractal', name: 'Serpiente Fractal', shadow: [[32, 52], [34, 55], [32, 61]] },
     ] },
     { title: 'Épicas', species: [
         { key: 'hipogrifo_runico', name: 'Hipogrifo Rúnico', shadow: [[30, 31], [30, 37], [20, 27]] },
