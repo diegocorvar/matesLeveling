@@ -1,189 +1,145 @@
-"""Quimera del Grimorio: nace dentro de un libro, crece sobre él y termina con sus páginas por alas."""
+"""Quimera del Grimorio: león violeta, cuernos de cabra y cola de serpiente; adulta, sus alas son páginas."""
 
-from ..engine import wave
+from ..parts import blade, eye, horn, leg, twinkle, wave
 
 NAME, RARITY, FLIES = 'Quimera del Grimorio', 'mythic', False
 PALETTE = {
-    'k': '#51308a', 'd': '#7142b8', 'm': '#a26be4', 'l': '#d7aaff',
-    'g': '#c78a2c', 'G': '#ffd970', 't': '#1fb5b5', 'T': '#90fff0', 'p': '#fff3d6',
+    'k': '#1f1038', 'd': '#6a3cb0', 'm': '#a672ea', 'l': '#e0c0ff',
+    'G': '#ffcf5e', 't': '#1ba7ac', 'T': '#8dfff0', 'p': '#fff1d2',
 }
 
-CUB = """
-.....kkkkkkk.....
-...kklllllmmkk...
-..klllllmmmmmdk..
-.kllmmmlllmmmmdk.
-.kmmmmmlllmmmmdk.
-.kmmmmmlllmmmmdk.
-.kmmmmmlllmmmmdk.
-.kmmmmpppppmmmdk.
-.kdmmppkkkppmddk.
-..kdmpppkpppddk..
-...kkpkkpkkpkk...
-.....kkkkkkk.....
-"""
-LION = """
-....kkkkkkkkk....
-...kllllllmmmk...
-..kllmmlllmmmdk..
-.kmmmmmlllmmmmdk.
-kmmmmmmlllmmmmmdk
-kmmmmmmlllmmmmmdk
-kmmmmmmlllmmmmmdk
-kmmmmmpppppmmmddk
-.kmmmppkkkppmmdk.
-.kdmmpppkpppmddk.
-..kdmpkkpkkpddk..
-..kkpGkkkkkGpkk..
-...kpppppppppk...
-....kkppppkkk....
-......kkkk.......
-"""
+
+def lion(c, x, y, k, f, cub=False):
+    """León de frente: melena clara en puntas y cuernos de carnero enroscados."""
+    def at(dx, dy):
+        return x + dx * k, y + dy * k
+    tufts = ((9, -8), (14, -3), (14.5, 4), (11, 10), (5, 14)) if not cub else ((11, -2), (11.5, 4), (8, 9))
+    for side in (-1, 1):
+        for i, (dx, dy) in enumerate(tufts):
+            blade(c, 'kml' if not cub else 'kl', at(side * dx * 0.3, dy * 0.3), at(side * dx, dy + wave(f, i * 0.1) * 0.6), 3.4 * k)
+    c.poly('kdm', [at(-9, -1), at(-6.5, -7), at(0, -8.4), at(6.5, -7), at(9, -1), at(7, 5), at(3, 8.4), at(-3, 8.4), at(-7, 5)], smooth=True, bevel=4)
+    c.poly('kp', [at(-4, 3.4), at(0, 1.8), at(4, 3.4), at(3.4, 7.6), at(0, 8.8), at(-3.4, 7.6)], smooth=True, seam='d', outline=False)
+    c.stamp(round(x) - 2, round(at(0, 1)[1]), 'kkkkk\n.kkk.')
+    c.line('k', at(-3, 6), at(-1, 6.6), at(0, 4.4), at(1, 6.6), at(3, 6))
+    for side in (-1, 1):
+        if cub:
+            eye(c, round(x + side * 4.6 * k - 2.5), at(0, -3.6)[1], f, '.kkk.\nkppkk\nkpkkk\nkkkTk\n.kkk.')
+            horn(c, 'kG', (*at(side * 4, -7), 2.1 * k), (*at(side * 7, -11), 1.7 * k), (*at(side * 11, -9), 0.8), rings=1)
+        else:
+            left = at(-7.6, 0)[0] if side < 0 else at(7.6, 0)[0] - 5
+            eye(c, left, at(0, -3.8)[1], f, 'kk...\nkkkk.\nkTTpk\n.kkkk', '.....\nkk...\n.kkkk\n.....', flip=side > 0)
+            horn(c, 'kG', (*at(side * 4, -7), 2.3 * k), (*at(side * 9, -13), 2.2 * k), (*at(side * 15, -10), 1.9 * k), (*at(side * 14, -4.6), 0.8), rings=3)
+    c.stamp(round(x) - 1, round(at(0, -7)[1]), '.G.\nGGG\n.G.')
 
 
-def fire(c, x, y, tip_x, tip_y, w, f, phase=0.0):
-    """Llama turquesa de la melena."""
-    sway = wave(f, phase, 1.1)
-    c.tube('ktT', [(x, y, w), ((x + tip_x) / 2 + sway, (y + tip_y) / 2, w * 0.8), (tip_x - sway * 0.5, tip_y, 0.4)], seam='t')
-
-
-def horn(c, x, y, side, k=1.0):
-    """Cuerno de carnero: sube, sale y se enrosca."""
-    c.tube('kgG', [(x, y, 1.9 * k), (x + side * 3 * k, y - 4 * k, 1.8 * k), (x + side * 7 * k, y - 3 * k, 1.6 * k), (x + side * 7.5 * k, y + 2 * k, 1.2 * k),
-                   (x + side * 4.5 * k, y + 2.5 * k, 0.6)])
-    for i in (0.35, 0.6):
-        c.px('g', (x + side * 7 * k * i, y - 4.6 * k * i - 1))
-
-
-def snake(c, points, f, face=-1):
-    """Cola con cabeza de serpiente."""
+def snake(c, points, f, k=1.0, side=1):
+    """Cola de serpiente con su propia cabeza mirando hacia fuera."""
     c.tube('ktT', points)
     x, y, _ = points[-1]
-    c.poly('ktT', [(x + 2.6, y - 2), (x, y - 2.6), (x + face * 4.6, y - 0.6), (x + face * 4.6, y + 1.6), (x, y + 2.4), (x + 2.6, y + 1.8)], smooth=True)
-    c.px('k', (x + face, y - 1))
-    c.px('G', (x + face, y - 2))
+    def at(dx, dy):
+        return x + side * dx * k, y + dy * k
     if f in (1, 2):
-        c.px('G', (x + face * 6, y + 1), (x + face * 7, y), (x + face * 7, y + 2))
+        c.line('G', at(6, 2.4), at(8.6, 3))
+    c.poly('ktT', [at(-3.6, -1), at(-1, -4), at(4, -2.6), at(7, 0.6), at(6, 3), at(0, 4), at(-3.4, 3)], smooth=True, bevel=3)
+    c.line('k', at(6, 2), at(1, 1.8))
+    ex = at(0.4, 0)[0] if side > 0 else at(0.4, 0)[0] - 2
+    c.stamp(round(ex), round(at(0, -2.2)[1]), 'kkk' if f == 3 else 'kGk\nkkk', side < 0)
 
 
-def eyes(c, y, x1, x2, f, fierce=False):
-    for x, flip in ((x1, False), (x2, True)):
-        if f == 3:
-            c.line('k', (x, y + 1), (x + 2, y + 1))
-        elif fierce:
-            c.stamp(x, y, 'kk..\nkTkk\nkTTk\n.kkk', flip)
-        else:
-            c.stamp(x, y, 'kkk\nkTk\nktk\nkkk')
+def page_wing(c, root, wrist, tips, w, ramp='klp', ink=True):
+    """Ala de páginas: hojas anchas con renglones, separadas entre sí."""
+    last = len(tips) - 1
+    (x, y), (wx, wy) = root, wrist
+    for i, (tx, ty) in enumerate(tips):
+        t = 1 - i / last * 0.8
+        sx, sy = x + (wx - x) * t, y + (wy - y) * t
+        dx, dy = tx - sx, ty - sy
+        size = (dx * dx + dy * dy) ** 0.5
+        nx, ny = -dy / size * w, dx / size * w
+        # página: rectángulo con la esquina doblada
+        mask = c.poly(ramp, [(sx + nx * 0.4, sy + ny * 0.4), (tx - dx * 0.12 + nx, ty - dy * 0.12 + ny), (tx, ty), (tx - nx, ty - ny), (sx - nx * 0.4, sy - ny * 0.4)], bevel=2)
+        if ink:
+            for j in (0.62, 0.8):
+                c.line('m', (sx + dx * j + nx * 0.5, sy + dy * j + ny * 0.5), (sx + dx * j - nx * 0.6, sy + dy * j - ny * 0.6), within=mask)
+    c.tube('kG', [(x, y, w * 0.6), ((x + wx) / 2, (y + wy) / 2, w * 0.5), (wx, wy, w * 0.36)])
 
 
-def rune(c, x, y, kind, color='T'):
-    c.stamp(x, y, ('T.T\n.T.\nTTT', '.T.\nT.T\n.T.', 'TT.\n.T.\n.TT')[kind].replace('T', color))
+def goat(c, x, y, k, f):
+    """Cabeza de cabra hacia la derecha, con cuernos hacia atrás y barba."""
+    def at(dx, dy):
+        return x + dx * k, y + dy * k
+    for dx in (0, 3):
+        horn(c, 'kG', (*at(dx, -4), 1.8 * k), (*at(dx - 2, -10), 1.6 * k), (*at(dx - 7, -13), 0.7), rings=1)
+    c.poly('kl', [at(4, 5), at(7, 5), at(6, 11 + wave(f) * 0.6), at(4, 8)], bevel=2)
+    c.poly('kdl', [at(-4, 0), at(-9, 1.6), at(-4, 3)], bevel=2)
+    c.poly('kml', [at(-4, -3), at(1, -5), at(5, -3), at(11, 2), at(11, 5), at(7, 6.4), at(1, 5), at(-3, 4)], smooth=True, bevel=4)
+    c.stamp(round(at(9, 0)[0]), round(at(0, 2.6)[1]), 'k')
+    c.line('k', at(10, 4.6), at(7, 4.4))
+    eye(c, at(1, 0)[0], at(0, -2.4)[1], f, 'kkk\nkGk\nkkk')
+
+
+def book(c, y, x1=8, x2=56, h=8):
+    """Grimorio cerrado: tapa, canto de hojas y cantoneras de oro."""
+    c.poly('kdm', [(x1, y), (x2, y), (x2, y + 3), (x1, y + 3)], bevel=2)
+    c.poly('kp', [(x1 + 3, y + 3), (x2 - 1, y + 3), (x2 - 1, y + h - 2), (x1 + 3, y + h - 2)])
+    c.line('l', (x1 + 5, y + 5), (x2 - 3, y + 5))
+    c.poly('kd', [(x1, y + h - 2), (x2, y + h - 2), (x2, y + h), (x1, y + h)], bevel=1)
+    c.poly('kdm', [(x1 - 1, y), (x1 + 3, y), (x1 + 3, y + h), (x1 - 1, y + h)], smooth=False, bevel=2)
+    for x in (x1 + 7, x2 - 4):
+        c.poly('kG', [(x - 2, y - 0.5), (x + 2, y - 0.5), (x + 2, y + 3), (x - 2, y + 3)])
 
 
 def stage1(c, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # asoma de un libro abierto
-    c.poly('kgG', [(5, 36), (42, 36), (43, 44), (4, 44)], bevel=2)
+    # cachorro que asoma de un libro abierto
+    snake(c, [(38, 52, 2.4), (45, 50, 2.2), (49, 45 + s * 0.5, 2), (50, 40 + s, 1.8)], f, 0.8)
     with c.at(0, b):
-        snake(c, [(31, 38, 1.8), (36, 34, 1.7), (37, 29 + s, 1.5)], f, 1)
-        for x, side in ((15, -1), (32, 1)):
-            c.poly('kdml', [(x - side * 3, 27), (x + side * 2, 23), (x + side * 3.5, 27), (x, 31)], smooth=True)
-            c.px('l', (x + side, 26), (x + side, 27))
-        for x, tx, p in ((20, 18.5, 0), (27, 28.5, 0.5), (23.5, 23.5, 0.25)):
-            fire(c, x, 23, tx, 18.4 + abs(tx - 23.5) * 0.12, 1.7, f, p)
-        c.stamp(15, 22, CUB)
-        eyes(c, 25, 18, 26, f)
-        horn(c, 18, 23.5, -1, 0.55)
-        horn(c, 29, 23.5, 1, 0.55)
-    # páginas por delante, con las patas encima
-    c.poly('kgp', [(6, 35), (14, 33.5), (23.5, 37), (23.5, 43), (14, 40), (6, 41)], bevel=1.5, bias=0.5)
-    c.poly('kgp', [(24, 37), (33, 33.5), (41, 35), (41, 41), (33, 40), (24, 43)], bevel=1.5, bias=0.5)
-    for y in (37, 39):
-        c.line('g', (9, y - 0.4), (15, y - 1), (19, y + 0.6))
-        c.line('g', (28, y + 0.6), (32, y - 1), (38, y - 0.4))
-    for x in (18.5, 28.5):
-        c.ellipse('kml', x, 35 + b * 0.5, 2.5, 1.9)
-        c.px('k', (x - 0.5, 36 + b * 0.5))
-
-
-def book(c, y=37):
-    """Grimorio cerrado, acostado: tapas, lomo, canto de páginas y broche."""
-    c.poly('kdml', [(7, y - 0.5), (41, y - 0.5), (41, y + 6.5), (7, y + 6.5)], bevel=2)
-    c.poly('kp', [(10, y + 1), (42.4, y + 1), (42.4, y + 5), (10, y + 5)], bevel=1)
-    c.line('g', (11, y + 2), (41, y + 2))
-    c.line('g', (11, y + 4), (41, y + 4))
-    c.poly('kgG', [(28, y - 1), (33, y - 1), (33, y + 7), (28, y + 7)], bevel=1.5)
-    c.px('T', (30, y + 2), (30, y + 3))
-    c.px('t', (31, y + 2), (31, y + 3))
+        c.ellipse('kdm', 31, 50, 9, 8)
+        c.ellipse('kl', 31, 51, 4.6, 6, seam='d')
+        lion(c, 31, 40.4, 1.06, f, True)
+    for side in (-1, 1):
+        def at(x, y, side=side):
+            return 31 + side * x, y
+        c.poly('kd', [at(0, 56), at(22, 52), at(23, 58), at(0, 60)], bevel=2)
+        page = c.poly('klp', [at(0, 53), at(6, 50.5), at(14, 50), at(21, 49), at(21, 56), at(12, 56), at(5, 57), at(0, 59)], bevel=2)
+        for y in (52, 54):
+            c.line('m', at(9, y), at(18, y - 0.6), within=page)
+        c.ellipse('kdm', *at(6, 51.4), 3.2, 2.5)
+        c.stamp(round(at(6, 0)[0]) - 1, 52, 'k.k')
 
 
 def stage2(c, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    snake(c, [(31, 34, 2.4), (39, 34, 2.3), (42, 28 + s, 2), (38, 22 + s, 1.8), (40, 17 + s, 1.7)], f, 1)
-    book(c)
-    # sentada sobre el libro
-    c.ellipse('kdml', 29.5, 31, 5.4, 5)
-    c.ellipse('kdml', 17.5, 31, 5.4, 5)
-    c.poly('kdml', [(17, 20 + b), (30, 20 + b), (31, 30), (28, 36), (19, 36), (16, 30)], smooth=True)
-    c.poly('ktT', [(18, 23 + b), (29, 23 + b), (27, 29 + b), (25, 27 + b), (23.5, 33 + b), (22, 27 + b), (20, 29 + b)], bevel=2, seam='t', outline=False)
-    for x in (19.5, 27.5):
-        c.tube('kdml', [(x, 28, 2.4), (x, 34, 2)], seam='d')
-        c.ellipse('kdml', x, 35.5, 2.9, 1.6)
-        c.px('G', (x - 1.5, 36), (x + 0.5, 36))
+    book(c, 53)
+    snake(c, [(44, 40, 2.8), (52, 41, 2.6), (56, 35 + s * 0.4, 2.4), (52, 29 + s * 0.7, 2.2), (54, 22 + s, 2)], f, 0.9)
+    leg(c, 'kd', (31, 41 + b, 3), (33, 46, 2.2), (31, 51, 1.9), foot=False)
+    leg(c, 'kd', (41, 41 + b, 3), (39, 46, 2.2), (41, 51, 1.9), foot=False)
     with c.at(0, b):
-        for x, tx, ty, p in ((16, 9.5, 17, 0), (31, 37, 18, 0.4), (16, 10.5, 23, 0.2), (31, 36, 24, 0.7), (20, 19, 9.6, 0.5), (27, 28, 9.6, 0.1), (23.5, 23.5, 8.8, 0.3)):
-            fire(c, x, 17 if ty > 10 else 13, tx, ty, 2.5, f, p)
-        horn(c, 18, 12.5, -1, 0.85)
-        horn(c, 29, 12.5, 1, 0.85)
-        c.stamp(15, 11, LION.replace('kkpGkkkkkGpkk', 'kkpppppppppkk'))
-        eyes(c, 14, 18, 26, f)
-        c.px('G', (23, 11), (22, 12), (23, 12), (24, 12), (23, 13))
-
-
-def page(c, side, root, tip, width, tilt):
-    """Una página del ala, con sus renglones."""
-    (rx, ry), (tx, ty) = root, tip
-    dx, dy = tx - rx, ty - ry
-    size = (dx * dx + dy * dy) ** 0.5
-    nx, ny = -dy / size * side, dx / size * side
-    mask = c.poly('kgp', [(rx, ry), (tx, ty), (tx + nx * width, ty + ny * width + tilt), (rx + nx * width * 0.8, ry + ny * width * 0.8)], bevel=1.3, bias=0.55)
-    for t in (0.35, 0.62):
-        a = (rx + dx * 0.45 + nx * width * t, ry + dy * 0.45 + ny * width * t)
-        z = (rx + dx * 0.86 + nx * width * t, ry + dy * 0.86 + ny * width * t + tilt * t)
-        c.line('g', a, z, within=mask)
+        page_wing(c, (32, 36), (36, 26 + s), ((36, 14.6 + s), (43, 17 + s), (47, 24 + s), (46, 31 + s)), 2.7)
+        c.poly('kdm', [(19, 33), (29, 33), (40, 35), (47, 36), (47, 41), (42, 44), (33, 42), (27, 45), (20, 43)], smooth=True, bevel=5)
+    for x, shift in ((43, 2), (25, -1)):
+        c.tube('kdm', [(x, 41 + b, 4), (x + shift, 46, 2.6), (x - 1, 51, 2.2)], curve=False)
+        c.poly('kml', [(x - 5, 50), (x + 1, 49), (x + 2, 53), (x - 6, 53)], smooth=True, bevel=2)
+        c.line('k', (x - 3, 51), (x - 3, 52))
+    with c.at(0, b):
+        lion(c, 20, 29, 0.88, f)
 
 
 def stage3(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f, amount=1.3)
-    # alas de páginas, de atrás hacia delante
-    for side in (-1, 1):
-        def at(x, y, side=side):
-            return 23.5 + side * x, y
-        for x, y in ((20, 24 + s * 0.6), (21, 15 + s * 0.8), (18.5, 7 + s)):
-            page(c, side, at(6, 24 + b), at(x, y), 6.5, 0.5)
-        c.tube('kgG', [(*at(6, 24 + b), 1.5), (*at(14, 11 + b + s * 0.5), 1.3), (*at(20, 4 + s), 0.7)])
-    snake(c, [(32, 39, 2.6), (40, 40.5, 2.3), (43, 36 + s, 1.9), (39.5, 32.5 + s, 1.7)], f, 1)
-    # ancas, torso y brazos
-    for x in (15.5, 31.5):
-        c.ellipse('kdml', x, 37.5, 5.6, 5.4)
-        c.ellipse('kdml', x + (-1 if x < 20 else 1), 42.4, 4, 1.7)
-    c.poly('kdml', [(15, 24 + b), (32, 24 + b), (33, 32), (29, 41), (18, 41), (14, 32)], smooth=True, bevel=6)
-    for x in (19, 28):
-        c.tube('kdml', [(x, 32, 3.2), (x, 38, 2.4), (x, 42, 2.4)], seam='d')
-        c.ellipse('kdml', x, 42.4, 3.5, 1.8)
-        c.px('G', (x - 2, 43), (x, 43), (x + 2, 43))
+    b, s = (0, 0, 1, 1)[f], wave(f)
+    snake(c, [(48, 43, 3.2), (55, 47, 2.9), (59.4, 43 + s * 0.4, 2.6), (56.6, 37 + s * 0.7, 2.4), (55, 31 + s, 2.2)], f, 0.84)
+    leg(c, 'kd', (31, 42 + b, 3.4), (34, 49, 2.3), (32, 58, 2), w=4.4, h=3.6, toes=0)
+    leg(c, 'kd', (45, 42 + b, 3.4), (42, 49, 2.3), (45, 58, 2), w=4.4, h=3.6, toes=0)
     with c.at(0, b):
-        # melena de fuego
-        for x, y, tx, ty, p in ((17, 22, 11, 26, 0.1), (30, 22, 36, 26, 0.6), (18, 25, 15, 31, 0.3), (29, 25, 32, 31, 0.8), (16, 17, 10, 18, 0.4),
-                                (31, 17, 37, 18, 0.9), (17, 12, 12, 4, 0.2), (30, 12, 35, 4, 0.7), (21, 10, 19, 2.4, 0.5), (26, 10, 28, 2.4, 0.0)):
-            fire(c, x, y, tx, ty, 3, f, p)
-        c.poly('ktT', [(16, 22), (31, 22), (29, 31), (26.5, 28), (23.5, 36 + s * 0.5), (20.5, 28), (18, 31)], bevel=3, seam='t')
-        horn(c, 18.5, 11, -1, 1.15)
-        horn(c, 28.5, 11, 1, 1.15)
-        c.stamp(15, 10, LION)
-        eyes(c, 13, 17, 26, f, True)
-        # tercer ojo del grimorio
-        c.poly('kgG', [(23.5, 5.5), (26, 9), (23.5, 13), (21, 9)], bevel=1.5)
-        c.px('T', (23, 8), (23, 9), (23, 10))
-    rune(c, 2 + (f in (1, 2)), 38 - (f in (2, 3)), 0)
-    c.px('G', (7, 35 + s), (3, 33 - s))
+        # páginas en abanico: el ala lejana en sombra y la cercana escrita
+        page_wing(c, (30, 33), (27, 17 - s), ((21, 4.6 - s), (28, 3.4 - s), (34, 6 - s)), 3, 'kl', False)
+        page_wing(c, (34, 34), (39, 18 + s), ((41, 3.4 + s), (49, 4.4 + s), (55.5, 9.6 + s), (59, 17 + s)), 3.4)
+        c.poly('kdm', [(17, 33), (29, 32), (42, 35), (52, 36), (53, 43), (47, 48), (35, 45), (27, 49), (17, 45)], smooth=True, bevel=6)
+        # la cabeza de cabra nace del lomo
+        c.tube('kml', [(37.5, 38, 4.4), (38, 31, 3.4)])
+        goat(c, 38.6, 27.4, 0.9, f)
+    leg(c, 'kdm', (48, 42 + b, 5), (52, 50, 3), (49, 57.4, 2.5), w=5.2, h=4.4, toes=3, claw='G')
+    leg(c, 'kdm', (23, 42 + b, 4.8), (21, 50, 3), (19, 57.4, 2.5), w=5.2, h=4.4, toes=3, claw='G')
+    with c.at(0, b):
+        lion(c, 18.5, 25, 0.98, f)
+    twinkle(c, 6, 6 + s, 'T', 'p')
