@@ -17,6 +17,7 @@ import { ALMOST, CORRECT, checkAnswer, resolveAnswer } from './answer-checker.js
 import { weekHint, weekView } from './gamification.js';
 import { sound } from './audio.js';
 import { applyTheme, emblemSvg, setPalettes } from './ranks-theme.js';
+import { RARITIES, badgeSvg } from './achievement-emblems.js';
 
 const $ = (selector) => document.querySelector(selector);
 const ALLOWED = /[^\d\-./()√]/g;
@@ -657,7 +658,30 @@ function renderRankUp({ rank, themes }) {
     $('#rank-up-crest').innerHTML = emblemSvg(rank.themeKey);
     $('#rank-up-name').textContent = rank.name;
     $('#rank-up').hidden = false;
-    announce(`¡Subiste de rango! Ahora eres ${rank.name}.`);
+    return `¡Subiste de rango! Ahora eres ${rank.name}.`;
+}
+
+/** Los logros que acaba de desbloquear. Devuelve lo que hay que anunciar. */
+function renderUnlocked(achievements) {
+    $('#unlocked').hidden = !achievements.length;
+    if (!achievements.length) return '';
+    const title = achievements.length === 1 ? '¡Nuevo logro!' : `¡${achievements.length} logros nuevos!`;
+    $('#unlocked-title').textContent = title;
+    $('#unlocked-list').replaceChildren(...achievements.map((achievement, i) => {
+        const item = document.createElement('li');
+        item.className = `rarity-${achievement.rarity}`;
+        item.style.setProperty('--turn', i);
+        item.innerHTML = badgeSvg(achievement);
+        const text = document.createElement('p');
+        const name = document.createElement('strong');
+        name.textContent = achievement.title;
+        const rarity = document.createElement('span');
+        rarity.textContent = RARITIES[achievement.rarity];
+        text.append(name, rarity);
+        item.append(text);
+        return item;
+    }));
+    return `${title} ${achievements.map((achievement) => achievement.title).join(', ')}.`;
 }
 
 async function showSummary(summary) {
@@ -669,7 +693,8 @@ async function showSummary(summary) {
     const extended = summary.kind === 'extended';
     showOnly('#summary');
     sound.sessionEnd(summary, { rankUp: summary.rankUp });
-    if (ranked) renderRankUp(ranked);
+    const news = [ranked && renderRankUp(ranked), renderUnlocked(summary.achievements)].filter(Boolean);
+    if (news.length) announce(news.join(' '));
     $('#summary-title').textContent = extended ? '¡Sesión extra completada!' : '¡Sesión completada!';
     $('#sum-first').textContent = summary.firstTry;
     $('#sum-corrected').textContent = summary.corrected;

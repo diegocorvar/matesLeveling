@@ -757,6 +757,57 @@ fieldset {
     }
 }
 
+/* ---------- Logros nuevos ---------- */
+
+.unlocked h3 {
+    font-size: 1.25rem;
+    font-weight: 800;
+}
+
+.unlocked ul {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: var(--space-2);
+    list-style: none;
+}
+
+.unlocked li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    width: min(100%, 17rem);
+    padding-block: var(--space-2);
+    text-align: left;
+}
+
+.unlocked li p {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+}
+
+.unlocked li span {
+    color: var(--rarity);
+    font-size: 0.875rem;
+    font-weight: 800;
+}
+
+/* el sello cae sobre el papel, uno detrás de otro */
+@media (prefers-reduced-motion: no-preference) {
+    .unlocked .emblem {
+        animation: stamp 0.5s cubic-bezier(0.16, 1, 0.3, 1) calc(0.25s + var(--turn, 0) * 0.15s) backwards;
+    }
+}
+
+@keyframes stamp {
+    from {
+        opacity: 0;
+        transform: scale(1.7) rotate(-18deg);
+    }
+}
+
 /* ---------- Pantallas ---------- */
 
 /* móviles bajos: teclas algo menores para no tener que desplazarse */

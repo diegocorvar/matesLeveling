@@ -80,6 +80,14 @@ export async function getAchievements() {
     return run(db().from('achievement_album').select('*').order('category_order').order('sort_order'));
 }
 
+/** Los que desbloqueó una sesión, por si se perdió la respuesta que los anunciaba. */
+async function unlockedBy(sessionId) {
+    const rows = await run(db().from('student_achievements').select('achievement_key').eq('source_session_id', sessionId));
+    if (!rows.length) return [];
+    const keys = new Set(rows.map((row) => row.achievement_key));
+    return (await getAchievements()).filter((row) => keys.has(row.key));
+}
+
 /* ---------- Inicio ---------- */
 
 export async function getHome(gender) {
@@ -246,11 +254,20 @@ async function lastClosed(kind) {
         .order('completed_at', { ascending: false })
         .limit(1));
     if (!session) return null;
-    const [result, perfects] = await Promise.all([
+    const [result, perfects, unlocked] = await Promise.all([
         run(db().from('session_results').select('*').eq('session_id', session.id).single()),
         run(db().from('perfect_awards').select('session_id').eq('session_id', session.id)),
+        unlockedBy(session.id),
     ]);
-    return { ...result, completed: true, stars: 0, flawless: result.failures === 0, perfect: perfects.length > 0, rank_up_id: null };
+    return {
+        ...result,
+        completed: true,
+        stars: 0,
+        flawless: result.failures === 0,
+        perfect: perfects.length > 0,
+        rank_up_id: null,
+        new_achievements: unlocked,
+    };
 }
 
 /**
@@ -277,6 +294,7 @@ export async function completeSession({ retryOf = null } = {}) {
         flawless: row.flawless,
         perfect: row.perfect,
         rankUp: row.rank_up_id !== null,
+        achievements: row.new_achievements ?? [],
     };
 }
 
