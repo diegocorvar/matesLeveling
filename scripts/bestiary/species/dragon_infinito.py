@@ -1,21 +1,38 @@
-"""Dragón del Infinito: azul noche con crestas de oro viejo; adulto, su cola se anuda en un ∞."""
+"""Dragón del Infinito: azul noche con crestas de oro viejo; adulto, lo rodea la energía del ∞."""
 
-from ..brush import curve, eye, leg, polar, spark, wave, web
+from ..brush import curve, eye, leg, polar, shift, wave, web
 
 NAME, RARITY, FLIES = 'Dragón del Infinito', 'mythic', False
 PALETTE = {
     'k': '#263d78', 'd': '#3563ad', 'm': '#4f93d9', 'l': '#97d3f2', 'w': '#eefaff',
     'g': '#b87a34', 'G': '#f5cd74', 'n': '#171a38', 'r': '#f0707c',
 }
-RAMPS = ('kdmlw', 'gG')
+RAMPS = ('kdmlw', 'gG', 'cC')
+# el mítico: escamas de cosmos más hondo y energía cian
+PALETTES = {3: {**PALETTE, 'k': '#2b3790', 'd': '#3146b8', 'm': '#3f68e0', 'l': '#7db0ff', 'c': '#22c3e6', 'C': '#a4f7ff'}}
 
 INFINITY = '''
-.GGg...GGg.
-G..Gg.G..Gg
-G...GG...Gg
-G...GG...Gg
-G..G.gG..Gg
-.GGg..gGGg.
+.GGG.....GGG.
+GG.GG...GG.GG
+GG..GG.GG..GG
+GG...GGG...GG
+GG..gG.Gg..GG
+gG.gg...gg.Gg
+.ggg.....ggg.
+'''.strip()
+
+HALO = '''
+.CCCC...CCCC.
+C....C.C....C
+C.....C.....C
+C....c.c....C
+.cccc...cccc.
+'''.strip()
+
+RUNE = '''
+.CC.CC.
+C..C..C
+.CC.CC.
 '''.strip()
 
 
@@ -23,9 +40,16 @@ def horn(p, x, y, dx, dy, w=1.6, tones='gG'):
     p.fill(p.tube((x, y, w), (x + dx * 0.5, y + dy * 0.75, w * 0.8), (x + dx, y + dy, 0.5)), tones, shade=1)
 
 
-def head(p, x, y, f, k=1.0, roar=0, cub=False):
+def great_horn(p, x, y, k, tones='gG'):
+    """Cuerno largo que barre hacia atrás y vuelve a subir."""
+    p.fill(p.tube((x, y, 2 * k), (x - 4 * k, y - 3.4 * k, 1.8 * k), (x - 10 * k, y - 3.8 * k, 1.4 * k), (x - 15 * k, y - 9 * k, 0.5)), tones, shade=1)
+
+
+def head(p, x, y, f, k=1.0, roar=0, cub=False, mythic=False):
     """Hocico largo a la derecha, cresta de la ceja, cuernos hacia atrás y aleta en la mejilla."""
-    if not cub:
+    if mythic:
+        great_horn(p, x + 1 * k, y - 4 * k, k, 'kg')
+    elif not cub:
         horn(p, x + 0.5 * k, y - 4 * k, -7 * k, -4.4 * k, 1.5 * k, 'kg')
     p.fill(p.hard((x - 1, y + 2 * k), (x + 10 * k, y + (3 + roar) * k), (x + 9 * k, y + (5 + roar) * k), (x + 1, y + 6 * k)), 'dm', shade=1)
     if roar:
@@ -38,7 +62,10 @@ def head(p, x, y, f, k=1.0, roar=0, cub=False):
     # aleta de la mejilla
     for dx, dy in ((-8, 1), (-7, 5)):
         p.fill(p.hard((x - 2 * k, y), (x + dx * k, y + dy * k + wave(f, 0.2) * 0.5), (x - 1 * k, y + 4 * k)), 'gG', shade=1)
-    horn(p, x - 1.6 * k, y - 3.6 * k, (-5 if cub else -9) * k, (-3.4 if cub else -5.4) * k, (1.7 if cub else 2) * k)
+    if mythic:
+        great_horn(p, x - 1.6 * k, y - 3.4 * k, k * 1.12)
+    else:
+        horn(p, x - 1.6 * k, y - 3.6 * k, (-5 if cub else -9) * k, (-3.4 if cub else -5.4) * k, (1.7 if cub else 2) * k)
     if cub:
         eye(p, x + 2, y - 2.4, f, 'nnn\nwnn\nnnn\n.nn', '...\n...\nnnn')
     else:
@@ -102,25 +129,40 @@ def stage2(p, f):
         head(p, 45, 21, f, 1.0)
 
 
+def rim(p, skin, tone='c', core='C'):
+    """Canto encendido de la membrana: el borde de fuera, más claro en las puntas."""
+    out = shift(skin, 1, -1)
+    p.patch(skin, ~out, tone)
+    p.patch(skin, ~out & ~shift(skin, 1, 0) & ~shift(skin, 0, -1), core)
+
+
 def stage3(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # la cola sube y remata en un ∞ de oro
-    p.fill(p.tube((26, 50, 4.6), (18, 55.4, 3.8), (9, 54, 3.1), (5, 48, 2.5), (8, 41 + s, 1.5)), 'dml', shade=1, shine=1)
-    p.stamp(2, 36 + round(s), INFINITY)
+    # la cola sube y sostiene el sello de oro
+    p.fill(p.tube((26, 50, 4.8), (18, 55.4, 4), (9, 55, 3.2), (5, 50, 2.5), (8.4, 45 + s, 1.6)), 'dml', shade=1, shine=1)
     with p.at(0, b):
-        web(p, (39, 35), (45, 12 + s), ((38, 2.6 + s), (29, 5 + s), (24, 13 + s), (24, 23 + s)), (30, 38), 'kd', 'dm', 0.2, 'G')
+        # ala lejana, abierta detrás de la cabeza
+        with p.mirror(46):
+            far = web(p, (50, 36), (42, 5 + s), ((30.4, 2.6 + s), (29.4, 14 + s), (30, 27 + s), (34, 37 + s)), (46, 40), 'kd', 'dl', 0.16)
+        p.patch(far, ~shift(far, -1, -1), 'c')
     haunches(p, b)
     with p.at(0, b):
-        p.fill(p.hard(curve((17, 47), (23, 39), (32, 39), (39, 34)), curve((48, 39), (47, 48), (39, 53)), curve((30, 51), (21, 53))), 'dml', shade=3, shine=1)
-        # cuello en ese, con garganta clara
-        neck = p.fill(p.tube((41, 43, 6.4), (48, 36, 5), (48, 27, 4.4), (44, 20, 4.2), (46, 14, 4)), 'dml', shade=1, shine=1, seam=False)
-        p.patch(neck, p.tube((46, 49, 3), (53.6, 37, 3), (52.6, 27, 2.2), (48.6, 20, 1.6)), 'l')
-        crest(p, ((41, 25, 175), (40, 19, 160), (42, 31, 185), (36, 35, 130)), 3.6)
-        web(p, (34, 41), (31, 19 + s), ((23, 6 + s), (12, 10 + s), (5, 19 + s), (8, 31 + s)), (21, 44), 'dm', 'ml', 0.2, 'G')
-        # constelación en la membrana
-        for i, (x, y) in enumerate(((22, 15), (16, 20), (22, 25), (14, 28), (25, 33))):
-            p.px('w' if (i + f) % 4 == 0 else 'l', (x, y + s))
+        body = p.fill(p.hard(curve((17, 47), (22, 39), (31, 38), (38, 33)), curve((49, 38), (48, 48), (39, 53)), curve((30, 51), (21, 53))), 'dml', shade=3, shine=1)
+        # melena de energía, cuello y placas del pecho
+        for x, y, size in ((41, 25, 8), (41, 29, 9), (41, 33, 9), (39, 37, 7)):
+            tip = (x - size, y - size * 0.5 + wave(f, y * 0.03) * 0.6)
+            p.fill(p.hard((x, y - 2.4), tip, (x + 1, y + 2.4)), 'cC', shade=1, seam=False)
+        neck = p.fill(p.tube((41, 44, 6.6), (47, 37, 5.6), (46, 30, 5), (44, 25, 4.6)), 'dml', shade=1, shine=1, seam=False)
+        plates = p.patch(body | neck, p.tube((45, 51, 3.2), (53, 40, 3.4), (51.4, 31, 2.6)), 'G')
+        for y in (33, 37, 41, 45, 49):
+            p.line('g', (40, y + 1), (56, y - 1), within=plates)
+        # ala cercana: ocupa todo el costado
+        near = web(p, (33, 42), (27, 12 + s), ((23, 2 + s), (9, 3 + s), (2, 12 + s), (1.6, 24 + s), (7, 34 + s)), (21, 45), 'dm', 'mC', 0.18, 'G')
+        rim(p, near)
+        p.stamp(12, 18 + round(s), RUNE, within=near)
+    p.stamp(1, 38 + round(s), INFINITY)
     haunches(p, b, True)
     with p.at(0, b):
-        head(p, 48, 13, f, 1.04, 1.6)
-    spark(p, 58, 34 - s, 'G', 'w')
+        head(p, 45, 21, f, 1.14, 1.6, mythic=True)
+    # halo que late sobre los cuernos
+    p.stamp(30, 3 + (f in (1, 2)), HALO)
