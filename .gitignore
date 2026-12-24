@@ -22,3 +22,6 @@ supabase/.env*
 
 # Audios originales sin optimizar (scripts/optimize-audio.mjs)
 .audio-originals/
+
+# Python (scripts/bestiary)
+__pycache__/
