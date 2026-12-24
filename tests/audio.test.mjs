@@ -6,7 +6,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sessionPool, verdictPool } from '../assets/js/audio.js';
+import { existsSync } from 'node:fs';
+import { POOLS, clipsOf, createQueue, endPools, sessionPool, verdictPool } from '../assets/js/audio.js';
 import { completeSession, recordFail, recordGood } from '../assets/js/gamification.js';
 
 const DAY = '2026-12-16';
@@ -73,4 +74,34 @@ test('mitad a la primera y un solo corregido: aceptable', () => {
 
 test('extendida sin fallos: bien, sin prometer un Perfect', () => {
     assert.equal(sessionPool({ firstTry: 3, corrected: 0, evaluable: 3, flawless: true, kind: 'extended' }), 'session/good');
+});
+
+test('los logros suenan al final, después del resultado y los demás hitos, y una sola vez', () => {
+    const summary = { firstTry: 5, corrected: 0, evaluable: 5, flawless: true, stars: 1, achievements: [{}, {}] };
+    assert.deepEqual(endPools(summary, { rankUp: true }),
+        ['session/perfect', 'milestone/rank_up', 'milestone/star', 'milestone/achievement']);
+    assert.deepEqual(endPools({ ...summary, stars: 0, achievements: [] }), ['session/perfect']);
+    // una base sin la migración de logros no manda la lista
+    assert.deepEqual(endPools({ ...summary, stars: 0, achievements: undefined }), ['session/perfect']);
+});
+
+test('la cola no empieza una voz hasta que termina la anterior', async () => {
+    const log = [];
+    let done = null;
+    const queue = createQueue((clip, end) => {
+        log.push(clip);
+        done = end;
+        return { cancel() {} };
+    }, 1);
+    queue.add('resultado', 'logro');
+    assert.deepEqual(log, ['resultado']);
+    done();
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    assert.deepEqual(log, ['resultado', 'logro']);
+});
+
+test('cada voz declarada tiene su archivo', () => {
+    for (const clip of Object.keys(POOLS).flatMap(clipsOf)) {
+        assert.ok(existsSync(new URL(`../assets/audio/${clip}.mp3`, import.meta.url)), clip);
+    }
 });

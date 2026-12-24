@@ -22,6 +22,7 @@ export const POOLS = {
     'session/retry': ['la_proxima_es_tuya', 'no_te_rindas', 'respira_y_vuelve', 'sigue_intentando', 'tu_puedes'],
     'milestone/star': ['estrella_ganada'],
     'milestone/rank_up': ['subiste_de_rango'],
+    'milestone/achievement': ['logro'],
 };
 
 export const clipsOf = (folder) => POOLS[folder].map((name) => `${folder}/${name}`);
@@ -66,6 +67,19 @@ export function sessionPool({ firstTry, corrected, evaluable, flawless, kind = '
     if (corrected >= 2 || (corrected > 0 && firstTry === 0)) return 'session/comeback';
     if (firstTry > corrected) return 'session/good';
     return 'session/ok';
+}
+
+/**
+ * Lo que suena al terminar una sesión, en orden: el resultado y después los hitos. El de los
+ * logros suena una sola vez, aunque lleguen varios.
+ */
+export function endPools(summary, { rankUp = false } = {}) {
+    return [
+        sessionPool(summary),
+        rankUp && 'milestone/rank_up',
+        summary.stars && 'milestone/star',
+        summary.achievements?.length && 'milestone/achievement',
+    ].filter(Boolean);
 }
 
 /**
@@ -286,11 +300,7 @@ export const sound = {
     },
 
     /** Resultado de la sesión y después los hitos, a continuación de lo que esté sonando. */
-    sessionEnd(summary, { rankUp = false } = {}) {
-        if (this.muted) return;
-        const clips = [fromPool(sessionPool(summary))];
-        if (rankUp) clips.push(fromPool('milestone/rank_up'));
-        if (summary.stars) clips.push(fromPool('milestone/star'));
-        queue.add(...clips);
+    sessionEnd(summary, options) {
+        if (!this.muted) queue.add(...endPools(summary, options).map(fromPool));
     },
 };
