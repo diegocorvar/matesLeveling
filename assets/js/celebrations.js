@@ -1,19 +1,23 @@
 /*
  * Celebraciones del Grimorio: un solo diálogo que presenta, paso a paso, los premios que el alumno
- * todavía no ha visto. Lo usan el inicio (con lo de get_pending_celebrations()), el final del estudio
- * y dev/celebrations-tour.html. Aquí no se consulta ni se guarda nada: celebrate() devuelve los «refs»
- * de lo mostrado para que la página los confirme.
+ * todavía no ha visto. Lo usan el inicio (con lo de get_pending_celebrations()), el final del estudio,
+ * el Bestiario y los recorridos de dev/. Aquí no se consulta ni se guarda nada: celebrate() devuelve los
+ * «refs» de lo mostrado para que la página los confirme, y un cofre lo abre la función que le pasen.
  *
  * Un evento es una fila de get_pending_celebrations(): { kind, source, amount, awarded_on, title,
- * description, rarity, icon_key, theme_key, refs }. La primera mitad son funciones puras.
+ * description, rarity, icon_key, theme_key, refs }. «evolution» no viene de ahí: la arma pets.html con
+ * { kind, species_key, stage, title, rarity, refs }. La primera mitad son funciones puras.
  */
 
-import { CHIME, sound } from './audio.js';
+import { CHEST, CHIME, EVOLVE, sound } from './audio.js';
 import { RARITIES, badgeSvg } from './achievement-emblems.js';
 import { applyTheme, emblemSvg } from './ranks-theme.js';
+import { ESSENCE_ICON, LAST_STAGE, PET_RARITIES, chestSprite, petSprite } from './bestiary.js';
 
 /** Con más logros que estos a la vez, van todos en una sola tarjeta. */
 export const MAX_SINGLE_ACHIEVEMENTS = 3;
+/** Cofres que se abren en un mismo diálogo. Los demás esperan en el Bestiario. */
+export const MAX_CHESTS = 3;
 
 /** Carpetas de voces que puede pedir una celebración, para tenerlas listas. */
 export const VOICE_FOLDERS = ['session/perfect', 'milestone/star', 'milestone/rank_up', 'milestone/achievement'];
@@ -25,6 +29,7 @@ const VOICES = {
     rank_up: 'milestone/rank_up/subiste_de_rango',
     achievement: 'milestone/achievement/logro',
     achievements: 'milestone/achievement/logro',
+    evolution: EVOLVE,
 };
 
 /* ---------- Qué se muestra ---------- */
@@ -43,18 +48,52 @@ export function dayRange(dates) {
     return days.length === 2 ? `el ${first} y el ${last}` : `del ${first} al ${last}`;
 }
 
-/** Los eventos como tarjetas: iguales, salvo que muchos logros a la vez se juntan. */
+/** Los eventos como tarjetas: iguales, salvo que muchos logros a la vez se juntan y sobran cofres. */
 export function toSteps(events) {
-    const achievements = events.filter((event) => event.kind === 'achievement');
-    if (achievements.length <= MAX_SINGLE_ACHIEVEMENTS) return events;
+    let chests = 0;
+    const kept = events.filter((event) => event.kind !== 'chest' || ++chests <= MAX_CHESTS);
+    const achievements = kept.filter((event) => event.kind === 'achievement');
+    if (achievements.length <= MAX_SINGLE_ACHIEVEMENTS) return kept;
     return [
-        ...events.filter((event) => event.kind !== 'achievement'),
+        ...kept.filter((event) => event.kind !== 'achievement'),
         { kind: 'achievements', items: achievements, refs: achievements.flatMap((event) => event.refs) },
     ];
 }
 
+/** Las tarjetas que faltan, con los logros que acaban de caer sumados a los que ya esperaban. */
+export const withAchievements = (steps, unlocked) => toSteps([
+    ...steps.flatMap((step) => step.items ?? [step]),
+    ...unlocked.map((row) => ({ ...row, kind: 'achievement', refs: [`achievement:${row.key}`] })),
+]);
+
+const CHEST_ORIGIN = {
+    daily: 'Por terminar tu sesión diaria.',
+    extended: 'Por seguir estudiando con buena puntería.',
+    perfect_upgrade: 'Tu Perfect lo subió de nivel.',
+};
+
+/** Lo que salió de un cofre: «found» es la respuesta de open_chest(). */
+export function describeFind({ species_name: name, rarity, is_duplicate: repeated, essence, pity, is_equipped: equipped }) {
+    const luck = pity ? `El seguro te garantizó una ${PET_RARITIES[pity].toLowerCase()}. ` : '';
+    if (repeated) {
+        return {
+            title: 'Ya la conocías',
+            name,
+            tag: PET_RARITIES[rarity],
+            essence: `+${essence} esencia`,
+            text: `${luck}La repetida se volvió esencia.`,
+        };
+    }
+    return {
+        title: '¡Nueva especie!',
+        name,
+        tag: PET_RARITIES[rarity],
+        text: `${luck}${equipped ? 'Es tu familiar: tus puntos nuevos la harán crecer.' : 'Ya está en tu Bestiario.'}`,
+    };
+}
+
 /** Los textos de una tarjeta. «spoken» sustituye al título en el lector de pantalla. */
-export function describe({ kind, source, amount, awarded_on: dates, title, description, rarity, items, refs }) {
+export function describe({ kind, source, amount, awarded_on: dates, title, description, rarity, items, refs, stage, found }) {
     const one = amount === 1;
     if (kind === 'points_class') {
         return {
@@ -83,11 +122,20 @@ export function describe({ kind, source, amount, awarded_on: dates, title, descr
         };
     }
     if (kind === 'rank_up') return { title: '¡Subiste de rango!', name: title, text: 'Tu nuevo título en el Grimorio.' };
+    if (kind === 'chest') return found ? describeFind(found) : { title: '¡Ganaste un cofre!', name: title, text: CHEST_ORIGIN[source] };
+    if (kind === 'evolution') {
+        return {
+            title: '¡Evolucionó!',
+            name: title,
+            tag: `Etapa ${stage} de ${LAST_STAGE}`,
+            text: stage === LAST_STAGE ? 'Llegó a su etapa máxima.' : 'Le queda una etapa más por descubrir.',
+        };
+    }
     if (kind === 'achievements') return { title: `¡${items.length} logros nuevos!`, text: '' };
     return { title: '¡Nuevo logro!', name: title, tag: RARITIES[rarity], text: description };
 }
 
-/** Lo que dice el aviso del inicio: «+15 pts, 1 Perfect, nuevo rango y 2 logros». */
+/** Lo que dice el aviso del inicio: «+15 pts, 1 Perfect, nuevo rango, 1 cofre por abrir y 2 logros». */
 export function digest(events) {
     const total = (kind) => events.filter((event) => event.kind === kind).reduce((sum, event) => sum + (event.amount ?? 1), 0);
     const count = (n, one, many) => n > 0 && `${n} ${n === 1 ? one : many}`;
@@ -97,6 +145,7 @@ export function digest(events) {
         count(total('perfect'), 'Perfect', 'Perfects'),
         count(total('star'), 'estrella', 'estrellas'),
         total('rank_up') > 0 && 'nuevo rango',
+        count(total('chest'), 'cofre por abrir', 'cofres por abrir'),
         count(total('achievement'), 'logro', 'logros'),
     ].filter(Boolean));
 }
@@ -107,8 +156,9 @@ export function digest(events) {
  */
 export function wonIn(summary, events) {
     const titles = new Set(summary.achievements.map((achievement) => achievement.title));
-    return events.filter(({ kind, source, title }) => {
+    return events.filter(({ kind, source, title, refs }) => {
         if (kind === 'rank_up') return summary.rankUp;
+        if (kind === 'chest') return refs[0] === `chest:${summary.chest?.id}`;
         if (kind === 'achievement') return titles.has(title);
         return source === 'app' && Boolean(kind === 'perfect' ? summary.perfect : summary.stars);
     });
@@ -162,11 +212,20 @@ function shiningBadge(event) {
 
 const SPARKS = Array.from({ length: 12 }, (_, i) => `<i class="spark" style="--angle:${i * 30 + 15}deg;--far:${i % 2 ? 1 : 0.78}"></i>`).join('');
 
+/** Doce destellos alrededor, uno sí y uno no más largo. */
+const RAYS = Array.from({ length: 12 }, (_, i) => `<path transform="rotate(${i * 30} 60 60)" d="M60 ${i % 2 ? 12 : 4}l2.500 14h-5Z"/>`).join('');
+
 const ART = {
     perfect: ({ source }) => wave() + svg('0 0 120 120', SEALS[source], 'seal-art'),
     star: () => `<i class="warmth"></i>${svg('0 0 120 120', `${STAR_BODY}${glint(20, 30, 11)}${glint(101, 24, 8)}${glint(98, 98, 10)}`, 'star-art')}`,
     rank_up: ({ theme_key: theme }) => `<i class="halo"></i>${wave(0)}${wave(1)}${SPARKS}${emblemSvg(theme)}`,
     achievement: (event) => shiningBadge(event),
+    chest: ({ icon_key: type, found }) => (found
+        ? `<i class="glow"></i>${wave(0)}${wave(1)}${petSprite(found.species_key, 1)}`
+        : `${wave(0)}${wave(1)}${chestSprite(type)}`),
+    // la etapa anterior, que se vuelve luz, y la nueva encima
+    evolution: ({ species_key: key, stage }) => `<i class="glow"></i>${svg('0 0 120 120', RAYS, 'rays')}${wave(0)}${wave(1)}`
+        + `<div class="evolving-from">${petSprite(key, stage - 1)}</div><div class="evolving-to">${petSprite(key, stage)}</div>`,
 };
 
 /* ---------- Diálogo ---------- */
@@ -231,7 +290,8 @@ function paint(stage, step, animated) {
     const texts = describe(step);
     const heading = step.kind === 'points_class' ? pointsTitle(step, texts, animated) : create('h2', '', texts.title);
     heading.id = 'celebration-title';
-    stage.className = `celebration-step is-${step.kind.replaceAll('_', '-')}${step.rarity ? ` rarity-${step.rarity}` : ''}`;
+    const rarity = step.found?.rarity ?? step.rarity;
+    stage.className = `celebration-step is-${step.kind.replaceAll('_', '-')}${step.found ? ' is-found' : ''}${rarity ? ` rarity-${rarity}` : ''}`;
     stage.removeAttribute('style');
     if (step.kind === 'rank_up') applyTheme(stage, step.theme_key);
     else delete stage.dataset.rank;
@@ -247,6 +307,12 @@ function paint(stage, step, animated) {
     copy.append(heading);
     if (texts.name) copy.append(create('p', 'celebration-name', texts.name));
     if (texts.tag) copy.append(create('p', 'celebration-tag', texts.tag));
+    if (texts.essence) {
+        const essence = create('p', 'celebration-essence');
+        essence.innerHTML = ESSENCE_ICON;
+        essence.append(texts.essence);
+        copy.append(essence);
+    }
     if (texts.text) copy.append(create('p', 'celebration-text', texts.text));
     if (texts.note) copy.append(create('p', 'celebration-text', texts.note));
     parts.push(copy);
@@ -258,18 +324,24 @@ function paint(stage, step, animated) {
     else stage.removeAttribute('tabindex');
 
     const names = step.items?.map((item) => item.title).join(', ');
-    return [texts.spoken ?? texts.title, texts.name, texts.tag, texts.text, texts.note, names]
+    return [texts.spoken ?? texts.title, texts.name, texts.tag, texts.essence, texts.text, texts.note, names]
         .filter(Boolean).map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(' ');
 }
+
+/** Lo mínimo que se sacude un cofre, aunque el servidor conteste antes, y lo que se ve abierto. */
+const SHAKE_MS = 900;
+const BURST_MS = 420;
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
  * Abre el diálogo con esos eventos y espera a que el alumno lo cierre: «Listo», «Saltar» o Escape.
  * Devuelve los refs de todos, vistos o saltados. chained: viene del final del estudio, así que la
  * primera voz espera a la del resultado, y la del Perfect sobra porque esa ya lo dice.
+ * openChest(id): pide abrir ese cofre y devuelve lo que salió; sin ella, los cofres no se muestran.
  * reducedMotion: solo para probar sin cambiar el sistema.
  */
-export function celebrate(events, { chained = false, reducedMotion = false } = {}) {
-    const steps = toSteps(events);
+export function celebrate(events, { chained = false, openChest = null, reducedMotion = false } = {}) {
+    let steps = toSteps(events.filter((event) => event.kind !== 'chest' || openChest));
     if (!steps.length) return Promise.resolve([]);
     const animated = !reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -294,14 +366,53 @@ export function celebrate(events, { chained = false, reducedMotion = false } = {
             visible.setAttribute('aria-hidden', 'true');
             count.append(visible, create('span', 'sr-only', `Novedad ${index + 1} de ${steps.length}`));
         }
+        const sealed = step.kind === 'chest' && !step.found;
         next.textContent = last ? 'Listo' : 'Siguiente';
-        // en la última, «Listo» hace lo mismo
-        skip.hidden = last;
+        if (sealed) next.textContent = 'Abrir cofre';
+        // en la última, «Listo» hace lo mismo; un cofre cerrado se puede dejar para después
+        skip.hidden = last && !sealed;
         $('[role=status]').textContent = spoken;
 
+        // un cofre suena al abrirse, no al llegar
+        if (step.kind === 'chest') {
+            if (index > 0 && sealed) sound.stop();
+            return;
+        }
         if (chained && step.kind === 'perfect') return;
         if (chained && index === 0) sound.follow(VOICES[step.kind]);
         else sound.play(VOICES[step.kind]);
+    }
+
+    /** Pide lo que hay dentro mientras se sacude, y lo enseña. Si falla, sigue cerrado y se puede repetir. */
+    async function unseal() {
+        const step = steps[index];
+        const chest = $('.sprite.is-chest');
+        $('.celebration-error')?.remove();
+        next.setAttribute('aria-disabled', 'true');
+        next.textContent = 'Abriendo…';
+        chest.dataset.state = animated ? 'opening' : 'cracked';
+        try {
+            const [found] = await Promise.all([openChest(step.refs[0].slice('chest:'.length)), animated && wait(SHAKE_MS)]);
+            if (!dialog.open) return;
+            sound.play(CHEST);
+            if (animated) {
+                stage.classList.add(`rarity-${found.rarity}`, 'is-bursting');
+                chest.dataset.state = 'open';
+                await wait(BURST_MS);
+            }
+            step.found = found;
+            steps = [...steps.slice(0, index + 1), ...withAchievements(steps.slice(index + 1), found.new_achievements)];
+            if (dialog.open) show();
+        } catch (error) {
+            console.warn(error);
+            chest.dataset.state = 'closed';
+            const message = create('p', 'celebration-error', `${error.message} Tu cofre sigue guardado.`);
+            message.setAttribute('role', 'alert');
+            $('.celebration-copy').append(message);
+            next.textContent = 'Reintentar';
+        } finally {
+            next.removeAttribute('aria-disabled');
+        }
     }
 
     const renderMute = () => mute.setAttribute('aria-pressed', sound.muted);
@@ -311,7 +422,9 @@ export function celebrate(events, { chained = false, reducedMotion = false } = {
     });
     skip.addEventListener('click', () => dialog.close());
     next.addEventListener('click', () => {
-        if (++index < steps.length) show();
+        if (next.getAttribute('aria-disabled')) return;
+        if (steps[index].kind === 'chest' && !steps[index].found) unseal();
+        else if (++index < steps.length) show();
         else dialog.close('done');
     });
     dialog.addEventListener('keydown', (event) => {

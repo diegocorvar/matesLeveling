@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_SINGLE_ACHIEVEMENTS, VOICE_FOLDERS, dayRange, describe, digest, toSteps, wonIn } from '../assets/js/celebrations.js';
+import { MAX_CHESTS, MAX_SINGLE_ACHIEVEMENTS, VOICE_FOLDERS, dayRange, describe, digest, toSteps, withAchievements, wonIn } from '../assets/js/celebrations.js';
 import { POOLS } from '../assets/js/audio.js';
 
 const award = (kind, source, amount, dates = ['2026-12-23'], refs = dates.map((_, i) => `${kind}:${source}:${i}`)) => (
@@ -68,4 +68,47 @@ test('el estudio celebra solo lo de esa sesión; lo de clase espera al inicio', 
 
 test('las voces de las celebraciones existen', () => {
     for (const folder of VOICE_FOLDERS) assert.ok(POOLS[folder], folder);
+});
+
+const chest = (id, source = 'daily') => ({ kind: 'chest', source, amount: 1, title: 'Cofre de Pergamino', icon_key: 'pergamino', refs: [`chest:${id}`] });
+const found = (fields) => ({ species_key: 'zorro_grafito', species_name: 'Zorro de Grafito', rarity: 'common', is_duplicate: false, essence: 0, pity: null, is_equipped: false, new_achievements: [], ...fields });
+
+test('un cofre cerrado dice de dónde salió; abierto, qué traía', () => {
+    assert.equal(describe(chest(1)).name, 'Cofre de Pergamino');
+    assert.match(describe(chest(1, 'perfect_upgrade')).text, /Perfect/);
+    const fresh = describe({ ...chest(1), found: found() });
+    assert.deepEqual([fresh.title, fresh.name, fresh.tag, fresh.essence], ['¡Nueva especie!', 'Zorro de Grafito', 'Común', undefined]);
+    assert.match(describe({ ...chest(1), found: found({ is_equipped: true }) }).text, /familiar/);
+    const repeated = describe({ ...chest(1), found: found({ is_duplicate: true, essence: 10 }) });
+    assert.deepEqual([repeated.title, repeated.essence], ['Ya la conocías', '+10 esencia']);
+    assert.match(describe({ ...chest(1), found: found({ rarity: 'mythic', pity: 'mythic' }) }).text, /^El seguro te garantizó una mítica\./);
+});
+
+test('los cofres que no caben esperan, con sus refs fuera', () => {
+    const steps = toSteps([...Array.from({ length: MAX_CHESTS + 2 }, (_, i) => chest(i)), badge('a')]);
+    assert.deepEqual(steps.map((step) => step.kind), [...Array(MAX_CHESTS).fill('chest'), 'achievement']);
+    assert.ok(!steps.some((step) => step.refs.includes(`chest:${MAX_CHESTS}`)));
+});
+
+test('los logros de un cofre se suman a los que esperaban, y se juntan si son muchos', () => {
+    const row = (key) => ({ key, title: key, description: '', rarity: 'rare', icon_key: key });
+    const two = withAchievements([chest(2), badge('a')], [row('x')]);
+    assert.deepEqual(two.map((step) => step.refs[0]), ['chest:2', 'achievement:a', 'achievement:x']);
+    const many = withAchievements(toSteps(['a', 'b', 'c', 'd'].map(badge)), [row('x')]);
+    assert.equal(many.length, 1);
+    assert.equal(many[0].items.length, 5);
+    assert.equal(many[0].refs.at(-1), 'achievement:x');
+});
+
+test('la evolución dice la etapa a la que llegó', () => {
+    const evolution = { kind: 'evolution', species_key: 'zorro_grafito', rarity: 'common', stage: 3, title: 'Zorro mayor', refs: [] };
+    assert.deepEqual([describe(evolution).name, describe(evolution).tag], ['Zorro mayor', 'Etapa 3 de 3']);
+    assert.match(describe(evolution).text, /máxima/);
+});
+
+test('el aviso cuenta los cofres, y el estudio celebra solo el de esa sesión', () => {
+    assert.equal(digest([rank, chest(1), chest(2), badge('a')]), 'nuevo rango, 2 cofres por abrir y 1 logro');
+    const summary = { achievements: [], rankUp: null, perfect: false, stars: 0, chest: { id: 2 } };
+    assert.deepEqual(wonIn(summary, [chest(1), chest(2)]).map((event) => event.refs[0]), ['chest:2']);
+    assert.deepEqual(wonIn({ ...summary, chest: null }, [chest(1)]), []);
 });

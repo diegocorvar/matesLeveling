@@ -25,8 +25,21 @@ export const POOLS = {
     'milestone/achievement': ['logro'],
 };
 
-/** Campanazo de los puntos de clase: se sintetiza aquí, no tiene archivo. */
+/** Sonidos que se sintetizan aquí, sin archivo: el campanazo de clase, abrir un cofre y evolucionar. */
 export const CHIME = 'synth/chime';
+export const CHEST = 'synth/chest';
+export const EVOLVE = 'synth/evolve';
+
+/** De cada uno, sus notas: frecuencia y cuándo entra, en segundos. */
+const TUNES = {
+    [CHIME]: [[784, 0], [1174.7, 0.13]],
+    // acorde mayor que se abre hacia arriba
+    [CHEST]: [[523.3, 0], [659.3, 0.08], [784, 0.16], [1046.5, 0.24]],
+    // sube, espera y se resuelve
+    [EVOLVE]: [[392, 0], [523.3, 0.18], [659.3, 0.36], [784, 0.54], [1046.5, 0.9], [1318.5, 0.9]],
+};
+/** Cuánto tarda en apagarse cada nota. */
+const RING_SECONDS = 0.7;
 
 export const clipsOf = (folder) => POOLS[folder].map((name) => `${folder}/${name}`);
 
@@ -173,23 +186,23 @@ function unlock() {
     }
 }
 
-/** Dos notas suaves que se apagan solas. */
-function ring() {
+/** Notas suaves que se apagan solas. */
+function ring(tune) {
     const out = context.createGain();
     out.connect(context.destination);
     const at = context.currentTime;
-    for (const [hertz, delay] of [[784, 0], [1174.7, 0.13]]) {
+    for (const [hertz, delay] of tune) {
         const note = context.createOscillator();
         const volume = context.createGain();
         note.frequency.value = hertz;
         volume.gain.setValueAtTime(0.0001, at + delay);
         volume.gain.exponentialRampToValueAtTime(0.16, at + delay + 0.015);
-        volume.gain.exponentialRampToValueAtTime(0.0001, at + delay + 0.7);
+        volume.gain.exponentialRampToValueAtTime(0.0001, at + delay + RING_SECONDS);
         note.connect(volume).connect(out);
         note.start(at + delay);
-        note.stop(at + delay + 0.7);
+        note.stop(at + delay + RING_SECONDS);
     }
-    return { ms: 850, stop: () => out.disconnect() };
+    return { ms: (tune.at(-1)[1] + RING_SECONDS) * 1000 + 20, stop: () => out.disconnect() };
 }
 
 function start(clip, done) {
@@ -214,9 +227,9 @@ function start(clip, done) {
     tell('start', clip);
     const buffer = buffers.get(clip);
     try {
-        if (clip === CHIME) {
-            // sin Web Audio no hay campanazo, y no pasa nada
-            const bell = context ? ring() : { ms: 0, stop };
+        if (TUNES[clip]) {
+            // sin Web Audio no suena, y no pasa nada
+            const bell = context ? ring(TUNES[clip]) : { ms: 0, stop };
             stop = bell.stop;
             giveUp(bell.ms);
         } else if (context && buffer) {

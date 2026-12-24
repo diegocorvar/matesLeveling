@@ -6,7 +6,7 @@
 import { leaveIfSignedOut, requireStudentSession } from './auth.js';
 import {
     acknowledgeCelebrations, applyMark, completeSession, getCelebrations, getMarks, getPointRules, getQueue, getRank, getSrsConfig, getTemplates,
-    getWeek, hasCards, submitAnswer,
+    getWeek, hasCards, openChest, submitAnswer,
 } from './student-api.js';
 import { toApiError } from './supabase-client.js';
 import { createOutbox } from './outbox.js';
@@ -690,13 +690,13 @@ let noting = null;
 
 /** Celebra lo que ganó esta sesión y lo da por visto al cerrar. El resumen queda detrás, de recuerdo. */
 async function present(events) {
-    const refs = await celebrate(events, { chained: true });
+    const refs = await celebrate(events, { chained: true, openChest });
     renderMute();
     noting = acknowledgeCelebrations(refs).finally(() => { noting = null; });
 }
 
 async function showSummary(summary) {
-    const won = summary.perfect || summary.stars || summary.rankUp || summary.achievements.length;
+    const won = summary.perfect || summary.stars || summary.rankUp || summary.chest || summary.achievements.length;
     // la sesión ya está cerrada: si falla un adorno, el resultado se muestra igual
     const [week, ranked, pending] = await Promise.all([
         getWeek().catch(() => null),

@@ -4,7 +4,7 @@
  * Los nombres de tablas, vistas y funciones son los de supabase/migrations/.
  */
 
-import { getClient, run } from './supabase-client.js';
+import { ApiError, getClient, run } from './supabase-client.js';
 import { uuid } from './outbox.js';
 import { mexicoDay } from './srs.js';
 import { weekDays } from './gamification.js';
@@ -117,10 +117,41 @@ export async function acknowledgeCelebrations(refs, { retries = 2, delay = 1500 
     }
 }
 
+/* ---------- Bestiario y cofres ---------- */
+
+/**
+ * Todo el Bestiario: especies (las que no tiene, sin nombre), cofres sin abrir, esencia, seguro y
+ * reglas. La forma está en get_bestiary(), en la migración.
+ */
+export const getBestiary = () => rpc('get_bestiary');
+
+/** Si el servidor rechaza la jugada (otra pestaña se adelantó), su mensaje ya viene en español. */
+const play = (name, args) => rpc(name, args).catch((error) => {
+    if (error.code !== '22023') throw error;
+    throw new ApiError('server', { message: error.cause.message, code: error.code, cause: error.cause });
+});
+
+/** Abre un cofre y devuelve lo que salió. Repetirla no sortea otra vez: sirve para reintentar. */
+export const openChest = (id) => play('open_chest', { p_chest_id: id });
+
+export const equipPet = (key) => play('equip_pet', { p_species_key: key });
+
+/** { invested, xp, essence_balance }: solo gasta lo que hace falta. */
+export const investEssence = async (key, amount) => [await play('invest_essence', { p_species_key: key, p_amount: amount })].flat()[0];
+
+/** { stage, stage_name, new_achievements }. */
+export const evolvePet = async (key) => [await play('evolve_pet', { p_species_key: key })].flat()[0];
+
+/** El que dio una sesión, por si se perdió la respuesta que lo anunciaba. */
+async function chestOf(sessionId) {
+    const [row] = await run(db().from('student_chests').select('id').eq('source_session_id', sessionId).is('opened_at', null));
+    return row ?? null;
+}
+
 /* ---------- Inicio ---------- */
 
 export async function getHome(gender) {
-    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, news] = await Promise.all([
+    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, bestiary, news] = await Promise.all([
         getRank(gender),
         run(db().from('student_totals').select('points, stars, perfects, app_perfects, manual_perfects').single()),
         getStarCard(),
@@ -134,6 +165,10 @@ export async function getHome(gender) {
             console.warn(`Sin logros: ${error.message}`);
             return null;
         }),
+        getBestiary().catch((error) => {
+            console.warn(`Sin Bestiario: ${error.message}`);
+            return null;
+        }),
         getCelebrations(),
     ]);
     const daily = queue.filter((row) => row.session_kind === 'daily').length;
@@ -144,6 +179,7 @@ export async function getHome(gender) {
         starCard,
         week,
         achievements,
+        bestiary,
         news: news ?? [],
         study: {
             daily,
@@ -285,10 +321,11 @@ async function lastClosed(kind) {
         .order('completed_at', { ascending: false })
         .limit(1));
     if (!session) return null;
-    const [result, perfects, unlocked] = await Promise.all([
+    const [result, perfects, unlocked, chest] = await Promise.all([
         run(db().from('session_results').select('*').eq('session_id', session.id).single()),
         run(db().from('perfect_awards').select('session_id').eq('session_id', session.id)),
         unlockedBy(session.id),
+        chestOf(session.id),
     ]);
     return {
         ...result,
@@ -298,6 +335,7 @@ async function lastClosed(kind) {
         perfect: perfects.length > 0,
         rank_up_id: null,
         new_achievements: unlocked,
+        awarded_chest: chest,
     };
 }
 
@@ -326,6 +364,7 @@ export async function completeSession({ retryOf = null } = {}) {
         perfect: row.perfect,
         rankUp: row.rank_up_id !== null,
         achievements: row.new_achievements ?? [],
+        chest: row.awarded_chest ?? null,
     };
 }
 
