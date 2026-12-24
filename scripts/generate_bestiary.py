@@ -7,6 +7,7 @@ assets/chests/<cofre>.webp (3 cuadros, 144×48), en WebP sin pérdida.
     python scripts/generate_bestiary.py fenix_margen:3       solo una etapa
     python scripts/generate_bestiary.py --check              revisa sin escribir en assets/
     python scripts/generate_bestiary.py --compare 63f36c2    además, comparativa contra ese commit
+    (con --sheet NOMBRE se elige el nombre de esa hoja)
 
 Las criaturas se dibujan con brush.py (64×64) y los cofres con engine.py (48×48). Un archivo solo se
 reescribe si cambió algún píxel. Siempre deja hojas de contacto ampliadas en
@@ -68,7 +69,7 @@ def render_species(key):
         flies = species.FLIES is True or bool(species.FLIES) and stage in species.FLIES
         images = []
         for frame in range(FRAMES):
-            canvas = Brush(species.PALETTE, species.RAMPS)
+            canvas = Brush(getattr(species, 'PALETTES', {}).get(stage, species.PALETTE), species.RAMPS)
             getattr(species, f'stage{stage}')(canvas, frame)
             canvas.frame(not flies)
             images.append(canvas.rgba())
@@ -140,27 +141,37 @@ def save_sheet(rows, name, scale=4):
         out.convert('RGB').save(SHEETS / f'{name}-{label}.png', compress_level=3)
 
 
-def save_comparison(album, commit, scale=3, across=3):
-    """Por especie: arriba las tres etapas de ese commit y abajo las de ahora, a la misma escala."""
+def save_comparison(album, commit, name, scale=3):
+    """
+    Por especie: arriba las tres etapas de ese commit y abajo las de ahora, a la misma escala. Con pocas
+    especies va una por fila y sobre los dos fondos; con más, tres por fila y sobre el primero.
+    """
     def before(key, stage):
         data = subprocess.run(['git', 'show', f'{commit}:assets/pets/{key}_s{stage}.webp'], cwd=ROOT, check=True, capture_output=True).stdout
         strip = Image.open(io.BytesIO(data)).convert('RGBA')
-        return strip.crop((0, 0, strip.height, strip.height))
+        return np.array(strip.crop((0, 0, strip.height, strip.height)))
 
+    backs = list(BACKGROUNDS.values())
+    few = len(album) <= 5
+    cells = [(key, back) for key in album for back in backs] if few else [(key, backs[0]) for key in album]
+    across = 2 if few else 3
+    old = {key: [before(key, stage) for stage in (1, 2, 3)] for key in album}
+    past = old[next(iter(old))][0].shape[0]  # lado de los cuadros de antes: 48 o 64
     title, gap = 16, 24
-    wide, tall = 3 * SIZE * scale + gap, title + (48 + SIZE) * scale + gap
-    lines = -(-len(album) // across)
-    out = Image.new('RGBA', (wide * across, tall * lines), (*BACKGROUNDS['191919'], 255))
+    wide, tall = 3 * SIZE * scale, title + (past + SIZE) * scale
+    out = Image.new('RGBA', ((wide + gap) * across - gap, (tall + gap) * -(-len(cells) // across) - gap), (0x3a, 0x3a, 0x3a, 255))
     pen = ImageDraw.Draw(out)
-    for i, (key, stages) in enumerate(album.items()):
-        left, top = i % across * wide, i // across * tall
-        pen.rectangle((left, top, left + wide - gap, top + title - 1), fill=(0x33, 0x3b, 0xac))
+    for i, (key, back) in enumerate(cells):
+        left, top = i % across * (wide + gap), i // across * (tall + gap)
+        pen.rectangle((left, top, left + wide - 1, top + tall - 1), fill=back)
+        pen.rectangle((left, top, left + wide - 1, top + title - 1), fill=(0x33, 0x3b, 0xac))
         pen.text((left + 4, top + 2), f'{key}: arriba {commit}, abajo ahora', fill='white')
-        for x, image in enumerate(stages):
-            for art, floor in ((before(key, x + 1), title + 48 * scale), (Image.fromarray(image), title + (48 + SIZE) * scale)):
+        for stage in range(3):
+            for image, floor in ((old[key][stage], title + past * scale), (album[key][stage], tall)):
+                art = Image.fromarray(image)
                 art = art.resize((art.width * scale, art.height * scale), Image.Resampling.NEAREST)
-                out.alpha_composite(art, (left + x * SIZE * scale + (SIZE * scale - art.width) // 2, top + floor - art.height))
-    out.convert('RGB').save(SHEETS / 'comparativa-vs-anterior.png', compress_level=3)
+                out.alpha_composite(art, (left + stage * SIZE * scale + (SIZE * scale - art.width) // 2, top + floor - art.height))
+    out.convert('RGB').save(SHEETS / f'{name}.png', compress_level=3)
 
 
 def main():
@@ -168,6 +179,7 @@ def main():
     parser.add_argument('names', nargs='*', help='especie, especie:etapa o cofre; vacío es todo')
     parser.add_argument('--check', action='store_true', help='no escribe en assets/')
     parser.add_argument('--compare', metavar='COMMIT', help='comparativa contra las criaturas de ese commit')
+    parser.add_argument('--sheet', default='comparativa-vs-anterior', help='nombre de la hoja comparativa')
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     from bestiary import chests
@@ -218,7 +230,7 @@ def main():
     with ThreadPoolExecutor(max_workers=workers) as pool:
         waiting = [pool.submit(save_sheet, *job) for job in sheets]
         if args.compare:
-            waiting.append(pool.submit(save_comparison, album, args.compare))
+            waiting.append(pool.submit(save_comparison, album, args.compare, args.sheet))
         sizes = {} if args.check else dict(zip([s[2] for s in strips], pool.map(lambda s: save_strip(s[1], s[2]), strips)))
         for job in waiting:
             job.result()

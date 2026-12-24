@@ -1,6 +1,6 @@
 """
 Las 15 especies, en el orden del álbum. Cada módulo tiene NAME, RARITY, PALETTE (letra → color), RAMPS (rampas
-de sombra a luz), FLIES (True o las etapas que flotan) y stage1, stage2 y stage3: función (pincel, cuadro de 0 a 3).
+de sombra a luz), PALETTES (opcional: colores propios de una etapa), FLIES (True o las etapas que flotan) y stage1, stage2 y stage3: función (pincel, cuadro de 0 a 3).
 """
 
 ORDER = [
