@@ -70,7 +70,12 @@ async function view(name, { width, height = 900, reducedMotion = 'no-preference'
 const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
 
 const views = [
-    ['360', { width: 360 }],
+    ['360', { width: 360 }, async (page) => {
+        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 64, 'en el teléfono arranca a 1×');
+    }],
+    ['360-2x', { width: 360 }, async (page) => {
+        await press(page, '2× (128 px)');
+    }],
     ['390', { width: 390 }],
     ['1280', { width: 1280 }, async (page) => {
         const seen = new Set();
@@ -78,7 +83,7 @@ const views = [
             seen.add(await position(page));
             await page.waitForTimeout(90);
         }
-        assert.deepEqual([...seen].sort(), ['-192px', '-288px', '-96px', '0px'], 'la animación pasa por los 4 cuadros');
+        assert.deepEqual([...seen].sort(), ['-128px', '-256px', '-384px', '0px'], 'la animación pasa por los 4 cuadros');
         await press(page, 'Pausar');
         const held = await position(page);
         await page.waitForTimeout(600);
@@ -86,22 +91,22 @@ const views = [
         await press(page, 'Animar');
     }],
     ['360-3x-cuadricula', { width: 360 }, async (page) => {
-        await press(page, '3×');
+        await press(page, '3× (192 px)');
         await page.getByLabel('Fondo').selectOption('grid');
         await press(page, 'Cuadro 2');
-        assert.equal(await position(page), '-144px');
-        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 144);
+        assert.equal(await position(page), '-192px');
+        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 192);
     }],
     ['1280-3x-242424-cuadro-3', { width: 1280 }, async (page) => {
-        await press(page, '3×');
+        await press(page, '3× (192 px)');
         await page.getByLabel('Fondo').selectOption('242424');
         await press(page, 'Cuadro 3');
-        assert.equal(await position(page), '-288px');
+        assert.equal(await position(page), '-384px');
     }],
     ['1280-1x', { width: 1280 }, async (page) => {
-        await press(page, '1×');
+        await press(page, '1× (64 px)');
         await press(page, 'Cuadro 1');
-        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 48);
+        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 64);
     }],
     ['1280-cofres-abiertos', { width: 1280 }, async (page) => {
         for (const name of ['de pergamino', 'de cuarzo', 'astral', 'mítico']) {
