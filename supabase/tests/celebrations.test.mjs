@@ -1,5 +1,5 @@
 /*
- * Celebraciones: los cinco tipos de evento, que nada se pierda ni se repita, que las notas del
+ * Celebraciones: los seis tipos de evento, que nada se pierda ni se repita, que las notas del
  * profesor no salgan y que nadie toque lo de otro. Corre con las demás: «npm test -- celebrations».
  */
 import { randomUUID as u } from 'node:crypto';
@@ -62,6 +62,10 @@ async function main() {
     const pending = (who) => asStudent(who)('select * from get_pending_celebrations()');
     const refsOf = (events) => events.flatMap((event) => event.refs);
     const seen = async (who, refs) => (await asStudent(who)('select acknowledge_celebrations($1) as n', [refs]))[0].n;
+    /** Abre todos sus cofres, como lo haría desde el diálogo. */
+    const openChests = async (who) => {
+        for (const { refs: [ref] } of (await pending(who)).filter((event) => event.kind === 'chest')) await asStudent(who)('select open_chest($1)', [ref.slice(6)]);
+    };
     const kinds = (events) => events.map((event) => [event.kind, event.source].filter(Boolean).join(':')).join();
     /** Todas las filas de las tablas de marcas. */
     const marks = async () => (await q(`select (select count(*) from manual_reward_celebrations) + (select count(*) from perfect_award_celebrations)
@@ -92,7 +96,7 @@ async function main() {
     await star(who, 7);
     await star(who, 9, 'constancy');
     await reward(who, 'stars', 3);
-    events = (await pending(who)).filter((event) => event.kind !== 'achievement');
+    events = (await pending(who)).filter((event) => !['chest', 'achievement'].includes(event.kind));
     check('Perfects y estrellas separados por origen', kinds(events) === 'perfect:app,perfect:class,star:app,star:class', kinds(events));
     check('y agrupados con su cantidad', events.map((event) => event.amount).join() === '1,3,2,3', JSON.stringify(events));
     check('con el día de cada uno', events[0].awarded_on.join() === date(5) && events[2].awarded_on.join() === [date(7), date(9)].join(), JSON.stringify(events));
@@ -139,19 +143,26 @@ async function main() {
     await q("update achievements set key = 'mente_del_alba' where key = 'mente_del_alba_2'");
     check('ni lo repite', (await pending(who)).length === 1);
 
-    /* ---------- Los cinco a la vez, y premios que llegan con el modal abierto ---------- */
+    /* ---------- Los seis a la vez, y premios que llegan con el modal abierto ---------- */
     who = await student('female');
     await perfectDay(who, await cards(who, 1), 6);
     await star(who, 7);
     await reward(who, 'points', 100);
     await reward(who, 'perfects', 1);
     events = await pending(who);
-    check('los cinco tipos, en orden', [...new Set(events.map((event) => event.kind))].join() === 'points_class,perfect,star,rank_up,achievement', kinds(events));
+    check('los seis tipos, en orden', [...new Set(events.map((event) => event.kind))].join() === 'points_class,perfect,star,rank_up,chest,achievement', kinds(events));
     const late = [await reward(who, 'points', 7), await reward(who, 'stars', 1)];
     const before = await marks();
-    const count = refsOf(events).length;
+    const chest = events.find((event) => event.kind === 'chest');
+    check('el cofre trae su nombre, su dibujo y de dónde salió', chest.title === 'Cofre de Cuarzo' && chest.icon_key === 'cuarzo' && chest.source === 'perfect_upgrade'
+        && chest.refs.length === 1 && chest.awarded_on.join() === date(6), JSON.stringify(chest));
+    // el del cofre no cuenta: solo abrirlo lo da por visto
+    const count = refsOf(events).length - 1;
     check('se marca exactamente lo mostrado', await seen(who, refsOf(events)) === count && await marks() === before + count - 1, `${count}`);
-    events = await pending(who);
+    check('un cofre sin abrir sigue pendiente aunque se cierre el modal', kinds(await pending(who)) === 'points_class:class,star:class,chest:perfect_upgrade');
+    await openChests(who);
+    events = (await pending(who)).filter((event) => event.kind !== 'achievement');
+    await seen(who, refsOf(await pending(who)).filter((ref) => ref.startsWith('achievement:')));
     check('lo que llegó con el modal abierto sigue pendiente', kinds(events) === 'points_class:class,star:class'
         && events[0].amount === 7 && refsOf(events).join() === late.map((id) => `reward:${id}`).join(), JSON.stringify(events));
     check('repetirla no cambia nada', await seen(who, refsOf(events)) === 2 && await seen(who, refsOf(events)) === 0 && (await pending(who)).length === 0);
@@ -178,7 +189,9 @@ async function main() {
     events = await pending(who);
     check('cerrar la pestaña no los pierde: el inicio los tiene', ['perfect', 'star', 'rank_up', 'achievement'].every((kind) => events.some((event) => event.kind === kind)), kinds(events));
     const won = events.filter((event) => event.kind !== 'points_class');
+    await openChests(who);
     await seen(who, refsOf(won));
+    await seen(who, refsOf(await pending(who)).filter((ref) => ref.startsWith('achievement:'))); // los de abrir el cofre
     check('vistos en el estudio, el inicio solo trae lo de clase', kinds(await pending(who)) === 'points_class:class', kinds(await pending(who)));
     const next = await perfectDay(who, ids, 8);
     check('y la siguiente sesión no vuelve a anunciar el rango', next.completed && next.rank_up_id === null, JSON.stringify(next));

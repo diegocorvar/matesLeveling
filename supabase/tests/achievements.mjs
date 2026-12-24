@@ -1,6 +1,7 @@
 /*
- * Logros: las 17 reglas con sus casos que no deben contar, los disparadores del profesor, que no se
- * dupliquen, que el secreto no se filtre y que la migración reconozca el historial que ya había.
+ * Logros: las 17 reglas del repaso y el taller con sus casos que no deben contar, los disparadores del
+ * profesor, que no se dupliquen, que el secreto no se filtre y que la migración reconozca el historial
+ * que ya había. Las otras 15 están en bestiary.test.mjs.
  */
 import { randomUUID as u } from 'node:crypto';
 import { MIGRATIONS, as, build, check, clone, connect, denied, migrate, report } from './db.mjs';
@@ -77,7 +78,7 @@ await q("update app_settings set learning_steps = '10m'");
 
 const [catalog] = await q(`select count(*) as n, count(*) filter (where is_secret) as secrets,
     count(*) filter (where is_active) as active, count(distinct icon_key) as icons from achievements`);
-check('17 logros, uno secreto, cada uno con su emblema', catalog.n === 17 && catalog.secrets === 1 && catalog.active === 17 && catalog.icons === 17, JSON.stringify(catalog));
+check('32 logros, uno secreto, cada uno con su emblema', catalog.n === 32 && catalog.secrets === 1 && catalog.active === 32 && catalog.icons === 32, JSON.stringify(catalog));
 
 /* ---------- 1. pentasello ---------- */
 let who = await student();
@@ -429,22 +430,22 @@ const beto = await student();
 const asAna = asStudent(ana);
 const album = await asAna('select * from achievement_album');
 const secret = album.filter((r) => r.is_secret);
-check('el álbum trae los 17', album.length === 17);
+check('el álbum trae los 32', album.length === 32);
 check('el secreto pendiente viene en blanco', secret.length === 1 && ['key', 'title', 'description', 'rarity', 'icon_key', 'unlocked_at']
     .every((column) => secret[0][column] === null), JSON.stringify(secret));
 check('y nada de él aparece en ninguna parte', !/alquimista|alembic|3 mazos/i.test(JSON.stringify(album)));
 const table = await asAna('select * from achievements');
-check('tampoco consultando la tabla a mano', table.length === 16 && !/alquimista|3 mazos/i.test(JSON.stringify(table)));
+check('tampoco consultando la tabla a mano', table.length === 31 && !/alquimista|3 mazos/i.test(JSON.stringify(table)));
 check('ni por llave', (await asAna("select * from achievements where key = 'alquimista_mixto'")).length === 0);
 for (const day of [5, 6, 7]) await answer(ana, (await cards(ana, 1))[0], at(day));
 await evaluate(ana);
 const revealed = (await asAna('select * from achievement_album where is_secret'))[0];
 check('al desbloquearlo se revela', revealed.title === 'Alquimista mixto' && revealed.unlocked_at !== null, JSON.stringify(revealed));
-check('y ya sale en la tabla', (await asAna('select * from achievements')).length === 17);
-check('para otro alumno sigue oculto', (await asStudent(beto)('select * from achievements')).length === 16);
+check('y ya sale en la tabla', (await asAna('select * from achievements')).length === 32);
+check('para otro alumno sigue oculto', (await asStudent(beto)('select * from achievements')).length === 31);
 check('cada quien ve solo los suyos', (await asStudent(beto)('select * from student_achievements')).length === 0
     && (await asAna('select distinct student_id from student_achievements')).every((r) => r.student_id === ana));
-check('el profesor ve el catálogo entero y los de todos', (await asProf('select * from achievements')).length === 17
+check('el profesor ve el catálogo entero y los de todos', (await asProf('select * from achievements')).length === 32
     && (await asProf('select distinct student_id from student_achievements')).length > 10);
 for (const [name, sql] of Object.entries({
     'darse un logro': `insert into student_achievements (student_id, achievement_key) values ('${ana}', 'octavo_sello')`,
@@ -472,7 +473,7 @@ await q("update achievements set is_active = false where key = 'pluma_del_maestr
 who = await student();
 await reward(who, 'perfects', 1);
 check('uno retirado del catálogo no se entrega ni se muestra', !await now(who, 'pluma_del_maestro')
-    && (await asStudent(who)('select * from achievement_album')).length === 16);
+    && (await asStudent(who)('select * from achievement_album')).length === 31);
 await q("update achievements set is_active = true where key = 'pluma_del_maestro'");
 await q('delete from students where id = $1', [ana]);
 check('borrar a un alumno se lleva sus logros', (await q('select 1 from student_achievements where student_id = $1', [ana])).length === 0);
