@@ -5,7 +5,7 @@
 
 import { leaveIfSignedOut, requireStudentSession } from './auth.js';
 import {
-    applyMark, completeSession, getMarks, getPointRules, getQueue, getRank, getSrsConfig, getTemplates,
+    acknowledgeCelebrations, applyMark, completeSession, getCelebrations, getMarks, getPointRules, getQueue, getRank, getSrsConfig, getTemplates,
     getWeek, hasCards, submitAnswer,
 } from './student-api.js';
 import { toApiError } from './supabase-client.js';
@@ -18,6 +18,7 @@ import { weekHint, weekView } from './gamification.js';
 import { sound } from './audio.js';
 import { applyTheme, emblemSvg, setPalettes } from './ranks-theme.js';
 import { RARITIES, badgeSvg } from './achievement-emblems.js';
+import { celebrate, wonIn } from './celebrations.js';
 
 const $ = (selector) => document.querySelector(selector);
 const ALLOWED = /[^\d\-./()√]/g;
@@ -684,17 +685,31 @@ function renderUnlocked(achievements) {
     return `${title} ${achievements.map((achievement) => achievement.title).join(', ')}.`;
 }
 
+/** Se está anotando que ya vio sus premios: salir antes los repetiría en el inicio. */
+let noting = null;
+
+/** Celebra lo que ganó esta sesión y lo da por visto al cerrar. El resumen queda detrás, de recuerdo. */
+async function present(events) {
+    const refs = await celebrate(events, { chained: true });
+    renderMute();
+    noting = acknowledgeCelebrations(refs).finally(() => { noting = null; });
+}
+
 async function showSummary(summary) {
+    const won = summary.perfect || summary.stars || summary.rankUp || summary.achievements.length;
     // la sesión ya está cerrada: si falla un adorno, el resultado se muestra igual
-    const [week, ranked] = await Promise.all([
+    const [week, ranked, pending] = await Promise.all([
         getWeek().catch(() => null),
         summary.rankUp ? getRank(student.gender).catch(() => null) : null,
+        won ? getCelebrations() : [],
     ]);
+    // sin la lista no hay diálogo: el resumen lo cuenta todo, y el inicio lo celebrará después
+    const events = pending && wonIn(summary, pending);
     const extended = summary.kind === 'extended';
     showOnly('#summary');
-    sound.sessionEnd(summary, { rankUp: summary.rankUp });
+    sound.sessionEnd(summary, { rankUp: summary.rankUp, milestones: !events });
     const news = [ranked && renderRankUp(ranked), renderUnlocked(summary.achievements)].filter(Boolean);
-    if (news.length) announce(news.join(' '));
+    if (news.length && !events?.length) announce(news.join(' '));
     $('#summary-title').textContent = extended ? '¡Sesión extra completada!' : '¡Sesión completada!';
     $('#sum-first').textContent = summary.firstTry;
     $('#sum-corrected').textContent = summary.corrected;
@@ -707,6 +722,7 @@ async function showSummary(summary) {
     $('#summary-extra').hidden = !summary.extendedCards;
     renderActions('summary', summary.extendedCards);
     $('#summary-title').focus();
+    if (events?.length) present(events);
 }
 
 /** Pide al servidor cerrar la sesión. Solo él sabe si de verdad no queda nada pendiente. */
@@ -791,19 +807,22 @@ mute.addEventListener('click', () => {
     renderMute();
 });
 
-$('.exit').addEventListener('click', async (event) => {
-    // salir con algo fallado y sin corregir merece un ánimo
-    if (card && [...marks.values()].includes('failed')) sound.farewell();
-    if (!outbox.size) return;
-    // que cambiar de página no corte una respuesta a medio enviar
+/** Que cambiar de página no corte algo a medio enviar; con un límite, por si no hay internet. */
+async function leaveAfter(event, sending) {
     event.preventDefault();
     const { href } = event.currentTarget;
-    await Promise.race([
-        outbox.flush().catch(() => {}),
-        new Promise((resolve) => { setTimeout(resolve, 2000); }),
-    ]);
+    await Promise.race([sending, new Promise((resolve) => { setTimeout(resolve, 2000); })]);
     location.assign(href);
+}
+
+$('.exit').addEventListener('click', (event) => {
+    // salir con algo fallado y sin corregir merece un ánimo
+    if (card && [...marks.values()].includes('failed')) sound.farewell();
+    if (outbox.size || noting) leaveAfter(event, Promise.all([outbox.flush().catch(() => {}), noting]));
 });
+for (const id of ['#summary-home', '#summary-extended']) {
+    $(id).addEventListener('click', (event) => { if (noting) leaveAfter(event, noting); });
+}
 
 // al volver con «atrás» el estado en memoria puede estar viejo
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
