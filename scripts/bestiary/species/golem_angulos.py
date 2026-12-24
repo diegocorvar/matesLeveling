@@ -1,6 +1,6 @@
-"""Gólem de Ángulos: piedra pizarra con ojos de luz; el brote de la cría crece hasta ser corona de cristal y hiedra."""
+"""Gólem de Ángulos: piedra pizarra; la cría lleva un brote y el adulto es un coloso con visor y núcleo de energía."""
 
-from ..brush import eye, spark, wave
+from ..brush import eye, wave
 
 NAME, RARITY, FLIES = 'Gólem de Ángulos', 'rare', False
 PALETTE = {
@@ -61,54 +61,41 @@ def stage1(p, f):
     slab(p, 48, 45 - s, 4, 5, 1.6)
 
 
-def boulder(p, x, y, w, h, tones='dml', flip=False):
-    """Roca tallada: frente, bisel de luz arriba y faceta de sombra a un lado."""
-    def at(*spots):
-        return [(x + (w * (1 - u) if flip else w * u), y + h * v) for u, v in spots]
+def slate(p, *points, tones='dml', bevel=0.3, side=0.24):
+    """Placa de pizarra: silueta angular, bisel de luz arriba y canto de sombra a la derecha."""
     dark, mid, light = tones
-    rock = p.fill(p.hard(at((0, 0.36), (0.2, 0.02), (0.74, 0), (1, 0.26), (0.97, 0.76), (0.74, 1), (0.2, 1), (0.02, 0.8))), mid, shade=0)
-    p.patch(rock, p.hard(at((0.96, 0.24), (1.1, 0.3), (1.1, 0.8), (0.74, 1.1), (0.62, 0.84), (0.72, 0.32))), dark)
-    p.patch(rock, p.hard(at((-0.05, 0.36), (0.2, -0.05), (0.76, -0.05), (1.02, 0.26), (0.7, 0.3), (0.26, 0.28))), light)
-    return rock
+    xs, ys = [x for x, _ in points], [y for _, y in points]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = x1 - x0, y1 - y0
+    stone = p.fill(p.hard(*points), mid, shade=0)
+    p.patch(stone, p.hard((x1 - w * side, y0 + h * bevel), (x1 + 1, y0 - 1), (x1 + 1, y1 + 1), (x1 - w * side * 1.6, y1 + 1)), dark)
+    p.patch(stone, p.hard((x0 - 1, y0 - 1), (x1 + 1, y0 - 1), (x1 - w * side, y0 + h * bevel), (x0 + w * 0.14, y0 + h * bevel), (x0 - 1, y0 + h * (bevel + 0.14))), light)
+    return stone
 
 
-def joint(p, a, b, r, f):
-    """Articulación encendida con la luz del núcleo."""
-    p.fill(p.tube((*a, r), (*b, r), curved=False), 'c', shade=0)
-    p.line('V' if f in (1, 2) else 'c', a, b)
+def cube(p, x, y, w, h, c=1.6, **kw):
+    """Placa rectangular de esquinas cortadas."""
+    return slate(p, (x + c, y), (x + w - c, y), (x + w, y + c), (x + w, y + h - c), (x + w - c, y + h), (x + c, y + h), (x, y + h - c), (x, y + c), **kw)
 
 
-def heart(p, x, y, r, f):
-    """El corazón de la cría, ya engastado en el pecho."""
-    glow = 0.6 if f in (1, 2) else 0
-    p.fill(p.hard((x, y - r - 1.4), (x + r + 1.4, y), (x, y + r + 1.4), (x - r - 1.4, y)), 'd', shade=0, seam=False)
-    p.fill(p.hard((x, y - r), (x + r, y), (x, y + r), (x - r, y)), 'c', shade=0, seam=False)
-    p.fill(p.hard((x, y - r * 0.4 - glow), (x + r * 0.4 + glow, y), (x, y + r * 0.4 + glow), (x - r * 0.4 - glow, y)), 'V', shade=0, seam=False)
+def core(p, x, y, w, h, f):
+    """Rombo de energía en su engaste; late."""
+    glow = 0.7 if f in (1, 2) else 0
+    p.fill(p.hard((x, y - h - 1.6), (x + w + 1.6, y), (x, y + h + 1.6), (x - w - 1.6, y)), 'k', shade=0, seam=False)
+    p.fill(p.hard((x, y - h), (x + w, y), (x, y + h), (x - w, y)), 'c', shade=0, seam=False)
+    p.fill(p.hard((x + 0.6, y + 0.6), (x + w, y), (x, y + h)), 'v', shade=0, seam=False)
+    p.fill(p.hard((x, y - h * 0.55 - glow), (x + w * 0.45 + glow, y), (x, y + h * 0.35 + glow), (x - w * 0.55 - glow, y)), 'V', shade=0, seam=False)
 
 
-def visage(p, x, y, f, gap=8):
-    """La mirada de la cría: ojos grandes y brillantes, ceja de piedra y media sonrisa."""
-    for ex in (x, x + gap):
-        eye(p, ex, y, f, 'vvv\nvVV\nvcV\nvvv', '...\n...\nvvv\n...')
-    p.line('d', (x - 1, y - 2), (x + 2, y - 1))
-    p.line('d', (x + gap, y - 1), (x + gap + 3, y - 2))
-    mid = x + gap / 2 + 1
-    p.px('n', (mid - 1, y + 5), (mid, y + 6), (mid + 1, y + 6), (mid + 2, y + 5))
-
-
-def fringe(p, y, *drips):
-    """Musgo que escurre por el bisel: (x, largo)."""
-    for x, size in drips:
-        p.line('G', (x, y), (x, y + size - 1))
-        p.px('g', (x, y + size))
-
-
-def leaf(p, root, tip, w):
-    """Hoja del brote: la misma de la cría, con su nervio."""
-    (x, y), (tx, ty) = root, tip
-    nx, ny = -(ty - y) * w, (tx - x) * w
-    mx, my = x + (tx - x) * 0.55, y + (ty - y) * 0.55
-    p.fill(p.blob((x, y), (mx + nx, my + ny), (tx, ty), (mx - nx, my - ny)), 'gG', shade=1)
+def visor(p, x, y, f, half=5):
+    """Mirada de coloso: ranura en sombra y dos luces que se inclinan hacia el centro."""
+    p.stamp(x - half, y, '\n'.join(['k' * (half * 2 + 1)] * 3))
+    if f == 3:
+        p.line('c', (x - half + 1, y + 2), (x - 2, y + 2))
+        p.line('c', (x + 2, y + 2), (x + half - 1, y + 2))
+        return
+    p.stamp(x - half, y, 'cc..\ncVVc\n.ccc')
+    p.stamp(x + half - 3, y, '..cc\ncVVc\nccc.')
 
 
 def gem(p, x, y, w, h):
@@ -118,97 +105,80 @@ def gem(p, x, y, w, h):
     p.fill(p.hard((x + 0.6, y + 0.6), (x + w, y), (x, y + h)), 'v', shade=0, seam=False)
 
 
-def spike(p, root, tip, w):
-    """Cristal del núcleo: prisma con punta, una cara de luz y otra en sombra."""
-    (x, y), (tx, ty) = root, tip
-    size = max(1, ((tx - x) ** 2 + (ty - y) ** 2) ** 0.5)
-    nx, ny = -(ty - y) / size * w, (tx - x) / size * w
-    a = (tx - (tx - x) / size * w * 1.7, ty - (ty - y) / size * w * 1.7)
-    p.fill(p.hard((x - nx, y - ny), (a[0] - nx, a[1] - ny), (tx, ty), (a[0] + nx, a[1] + ny), (x + nx, y + ny)), 'c', shade=0)
-    side = -1 if nx > 0 else 1
-    p.fill(p.hard((x + side * nx, y + side * ny), (a[0] + side * nx, a[1] + side * ny), (tx, ty), (x + side * nx * 0.1, y + side * ny * 0.1)), 'V', shade=0, seam=False)
-
-
-def ivy(p, *points):
-    """Hiedra que cuelga: tallo y hojitas alternas."""
-    p.line('g', *points)
-    for i, (x, y) in enumerate(points[1:]):
-        p.stamp(x - 1 + i % 2, y, 'GG\nGg')
+def spine(p, x, a, b, w, f):
+    """Articulación de energía entre dos piedras."""
+    p.fill(p.hard((x - w, a), (x + w, a), (x + w, b), (x - w, b)), 'c', shade=0)
+    p.fill(p.hard((x - w * 0.4, a), (x + w * 0.4, a), (x + w * 0.4, b), (x - w * 0.4, b)), 'V' if f in (1, 2) else 'c', shade=0)
 
 
 def stage2(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # guardián joven: hombros anchos, puños grandes y el brote hecho cresta
-    boulder(p, 33, 47, 13, 14, 'kdm')
-    boulder(p, 18, 47, 14, 14)
-    with p.at(0, 3 + b):
-        joint(p, (52, 38), (52, 43), 2.4, f)
-        joint(p, (11, 38), (11, 43), 2.6, f)
-        boulder(p, 46, 41 - s * 0.6, 12, 13, 'kdm')
-        # torso de una sola pieza, con el pecho en facetas
-        torso = p.fill(p.hard((13, 32), (20, 27), (44, 27), (51, 32), (48, 43), (41, 51), (23, 51), (16, 43)), 'm', shade=0)
-        p.patch(torso, p.hard((44, 26), (52, 32), (48, 44), (41, 52), (37, 52), (42, 41)), 'd')
-        p.patch(torso, p.hard((23, 52), (28, 46), (38, 46), (41, 52)), 'd')
-        p.patch(torso, p.hard((12, 32), (20, 26), (24, 33), (20, 41), (16, 43)), 'l')
-        heart(p, 31, 41, 3.4, f)
-        boulder(p, 44, 26, 14, 13, 'kdm')
-        boulder(p, 4, 25, 16, 14)
-        boulder(p, 3, 41 + s * 0.6, 15, 15)
-        for x in (7, 10):
-            p.line('d', (x, 51 + s * 0.6), (x, 53 + s * 0.6))
-        # cabeza hundida entre los hombros
-        skull = p.fill(p.hard((19, 18), (23, 13), (39, 13), (44, 18), (43, 28), (37, 34), (25, 34), (19, 28)), 'm', shade=0)
-        p.patch(skull, p.hard((39, 12), (45, 18), (43, 29), (37, 35), (35, 33), (40, 27), (40, 18)), 'd')
-        p.patch(skull, p.hard((18, 18), (23, 12), (39, 12), (41, 17), (23, 18)), 'l')
-        visage(p, 23, 21, f)
-        # cresta: musgo, dos cristales y las hojas de la cría
-        spike(p, (26, 15), (22, 7), 2.4)
-        spike(p, (38, 15), (42, 8), 2.1)
-        p.fill(p.tube((32, 14, 1), (32 + s * 0.5, 10, 0.8)), 'g', shade=0)
-        leaf(p, (32 + s * 0.5, 11), (38 + s, 5.6), 0.26)
-        leaf(p, (32 + s * 0.5, 11), (27 + s, 5), 0.24)
-        moss(p, (20, 15, 9), (27, 14, 9), (35, 15, 8))
-        fringe(p, 16, (21, 2), (24, 1), (34, 1), (40, 2))
-        moss(p, (6, 27, 11))
-        fringe(p, 28, (8, 2), (12, 1))
+    # centinela de frente: hombros anchos, visor y puños pesados
+    for x in (24, 40):
+        spine(p, x, 46, 55, 2.4, f)
+        cube(p, x - 5, 46 + b * 0.5, 10, 7)
+    slate(p, (17, 60.4), (17.6, 55), (20, 53), (28, 53), (30, 55), (30, 60.4))
+    slate(p, (34, 60.4), (34, 55), (36, 53), (44, 53), (46.4, 55), (47, 60.4))
+    with p.at(0, b):
+        for x in (10, 54):
+            spine(p, x, 30, 44, 2.2, f)
+        slate(p, (17, 27), (24, 23), (40, 23), (47, 27), (46, 36), (40, 47), (36, 49), (28, 49), (24, 47), (18, 36), bevel=0.2, side=0.2)
+        # pliegues del pecho hacia el núcleo
+        p.line('d', (20, 30), (26, 35))
+        p.line('k', (44, 30), (38, 35))
+        p.line('d', (28, 46), (36, 46))
+        core(p, 32, 36, 4, 5.4, f)
+        # hombreras de una pieza
+        slate(p, (3, 26), (7, 20), (14, 18.6), (19, 23), (19, 30), (15, 34), (6, 34), (3, 31))
+        slate(p, (45, 23), (50, 18.6), (57, 20), (61, 26), (61, 31), (58, 34), (49, 34), (45, 30))
+    with p.at(0, b + s * 0.5):
+        for x in (4, 48):
+            cube(p, x, 38, 12, 15, 2, bevel=0.26)
+            for dx in (3, 6):
+                p.line('d', (x + dx, 49), (x + dx, 51))
+    with p.at(0, b):
+        cube(p, 27, 20, 10, 6, tones='kdm')
+        slate(p, (24, 12), (27, 8), (37, 8), (40, 12), (40, 20), (37, 24), (27, 24), (24, 20), bevel=0.24, side=0.2)
+        slate(p, (30, 9.6), (32, 6.6), (34, 9.6), (33.4, 13), (30.6, 13), side=0.4)
+        visor(p, 32, 14, f)
 
 
 def stage3(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # coloso amable: corona de cristal, hiedra en los hombros y dos octaedros que lo siguen
-    boulder(p, 34, 46, 15, 15, 'kdm')
-    boulder(p, 15, 46, 17, 15)
+    # coloso: hombreras en pico, peto claro y el núcleo a plena luz
+    for x in (23, 41):
+        spine(p, x, 44, 54, 3, f)
+        cube(p, x - 6, 45 + b * 0.5, 12, 8, 2)
+    slate(p, (13, 60.4), (14, 54.4), (17, 52), (28, 52), (30.4, 55), (30.4, 60.4))
+    slate(p, (33.6, 60.4), (33.6, 55), (36, 52), (47, 52), (50, 54.4), (51, 60.4))
     with p.at(0, b):
-        for root, tip, w in (((8, 28), (4, 16), 2.4), ((14, 26), (12.6, 12), 3), ((51, 26), (52.4, 13), 2.9), ((56, 28), (60, 18), 2.3)):
-            spike(p, root, tip, w)
-        joint(p, (55, 38), (55, 43), 2.8, f)
-        joint(p, (9, 38), (9, 43), 3, f)
-        boulder(p, 47, 41 - s * 0.6, 15, 16, 'kdm')
-        torso = p.fill(p.hard((11, 30), (19, 24), (46, 24), (54, 30), (51, 42), (43, 51), (21, 51), (14, 42)), 'm', shade=0)
-        p.patch(torso, p.hard((46, 23), (55, 30), (51, 43), (43, 52), (38, 52), (44, 40)), 'd')
-        p.patch(torso, p.hard((21, 52), (27, 46), (38, 46), (43, 52)), 'd')
-        p.patch(torso, p.hard((10, 30), (19, 23), (24, 32), (19, 41), (14, 42)), 'l')
-        heart(p, 32, 41, 4.4, f)
-        for a, z in (((25, 41), (21, 38)), ((39, 41), (43, 38))):
-            p.line('c', a, z)
-        boulder(p, 45, 23, 17, 16, 'kdm')
-        boulder(p, 2, 23, 19, 17)
-        boulder(p, 1, 41 + s * 0.6, 18, 18)
-        for x in (5, 8, 11):
-            p.line('d', (x, 53 + s * 0.6), (x, 56 + s * 0.6))
-        # corona, detrás de la frente
-        for root, tip, w in (((23, 15), (17.6, 7), 2.2), ((28, 14), (25, 2), 2.7), ((38, 14), (41, 2), 2.7), ((43, 15), (48, 7.4), 2.2)):
-            spike(p, root, tip, w)
-        skull = p.fill(p.hard((19, 16), (23, 11), (41, 11), (46, 16), (45, 27), (39, 34), (26, 34), (19, 27)), 'm', shade=0)
-        p.patch(skull, p.hard((41, 10), (47, 16), (45, 28), (39, 35), (36, 33), (42, 26), (42, 16)), 'd')
-        p.patch(skull, p.hard((18, 16), (23, 10), (41, 10), (43, 15), (23, 16)), 'l')
-        visage(p, 23, 20, f, 9)
-        leaf(p, (33, 12), (37.4 + s, 4), 0.26)
-        leaf(p, (33, 12), (29.4 + s, 5), 0.26)
-        moss(p, (20, 14, 9), (28, 13, 9), (36, 14, 9))
-        fringe(p, 15, (21, 3), (25, 1), (36, 1), (42, 2))
-        moss(p, (4, 25, 13), (47, 25, 11))
-        ivy(p, (15, 26), (16, 30), (15, 34 + s * 0.4), (17, 38 + s * 0.6))
-        ivy(p, (49, 26), (48, 30), (50, 34 + s * 0.4))
-    gem(p, 6, 8 + s * 1.4, 3.4, 5)
-    gem(p, 58, 8 - s * 1.4, 3.2, 4.8)
+        for x in (9, 55):
+            spine(p, x, 30, 43, 2.8, f)
+        slate(p, (15, 25), (24, 21), (40, 21), (49, 25), (47, 36), (41, 47), (36, 50), (28, 50), (23, 47), (17, 36), bevel=0.1, side=0.2, tones='kdm')
+        # petos claros que enmarcan el núcleo
+        slate(p, (16, 25), (24, 21.4), (31, 27), (25, 34), (21, 41), (17, 35), bevel=0.4, side=0.16)
+        slate(p, (48, 25), (40, 21.4), (33, 27), (39, 34), (43, 41), (47, 35), bevel=0.4, side=0.3)
+        slate(p, (26, 45), (32, 42), (38, 45), (35, 49.4), (29, 49.4), bevel=0.3)
+        p.line('c', (24, 26), (28, 30))
+        p.line('c', (40, 26), (36, 30))
+        core(p, 32, 34.6, 5.6, 6.6, f)
+        # hombreras blindadas: dos placas, la de arriba en pico
+        for flip in (False, True):
+            def at(*spots, flip=flip):
+                return [(64 - x if flip else x, y) for x, y in spots]
+            slate(p, *at((1.6, 29), (5, 24), (17, 24), (20.4, 29), (17, 34.4), (5, 34.4)), side=0.24)
+            slate(p, *at((2.6, 27), (8.4, 12.6), (12, 15), (20, 24), (18, 28), (5, 29)), bevel=0.36, side=0.36)
+    with p.at(0, b + s * 0.5):
+        for x in (1.6, 47.4):
+            cube(p, x, 38, 15, 17, 2.4, bevel=0.24)
+            for dx in (4, 7, 10):
+                p.line('d', (x + dx, 51), (x + dx, 53))
+    with p.at(0, b):
+        cube(p, 26, 18, 12, 6, tones='kdm')
+        slate(p, (22.6, 12), (26, 6.4), (38, 6.4), (41.4, 12), (40.6, 19), (36, 23.4), (28, 23.4), (23.4, 19), bevel=0.24, side=0.2)
+        p.fill(p.hard((32, 2), (34.4, 7), (32, 12), (29.6, 7)), 'c', shade=0)
+        p.fill(p.hard((32, 2), (32, 10), (29.6, 7)), 'V', shade=0, seam=False)
+        visor(p, 32, 13, f, 6)
+        p.line('d', (30, 20), (34, 20))
+    gem(p, 18, 7 + s * 1.2, 2.8, 4.4)
+    gem(p, 46, 7 - s * 1.2, 2.8, 4.4)
