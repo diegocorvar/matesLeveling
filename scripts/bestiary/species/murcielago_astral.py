@@ -1,121 +1,107 @@
-"""Murciélago Astral: marfil y lavanda; en las alas lleva el cielo y al pecho un orbe coral."""
+"""Murciélago Astral: una bola de crema y lavanda que flota; yemas coral y constelaciones en las alas."""
 
-from ..engine import wave
+from ..brush import eye, wave, web
 
 NAME, RARITY, FLIES = 'Murciélago Astral', 'rare', True
 PALETTE = {
-    'k': '#4d3c8c', 'd': '#9a86d0', 'm': '#cfc0f0', 'l': '#f4ecfa', 'h': '#fffbe9',
-    'n': '#5a4bc0', 'N': '#7f70ea', 'y': '#ffe08a', 'c': '#ff7a6b',
+    'k': '#4a3a78', 'd': '#8f76bd', 'm': '#bfa4dc', 'l': '#ffeccf', 'w': '#fffaf0',
+    'c': '#ff7a70', 'r': '#b8405c', 'n': '#2c1a3e', 'y': '#ffe08a',
 }
+RAMPS = ('kdmlw', 'rc')
 
 
-def wing(c, side, bones, ramp='knN', stars=(), x0=23.5):
-    """Ala de membrana: hombro, codo, y las puntas de los dedos con el borde festoneado."""
-    def at(p):
-        return x0 + side * p[0], p[1]
-    shoulder, wrist, *tips, hip = bones
-    outline = [shoulder, wrist, tips[0]]
-    for a, b in zip(tips, tips[1:] + [hip]):
-        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-        outline += [(mx + (wrist[0] - mx) * 0.28, my + (wrist[1] - my) * 0.28), b]
-    skin = c.poly(ramp, [at(p) for p in outline], bevel=2)
-    for tip in tips[1:]:
-        c.line('k', at(wrist), at(tip), within=skin)
-    c.line('m', at(shoulder), at(wrist), at(tips[0]))
-    c.px('h', at(wrist))
-    for p in stars:
-        c.px('y', at(p))
+def ears(p, x, y, k, f, tall=11):
+    for dx, lean, tones in ((-6, -3.4, 'dm'), (6, 3.4, 'ml')):
+        tip = (x + (dx + lean) * k, y - tall * k + wave(f, 0.1) * 0.6)
+        ear = p.fill(p.blob((x + (dx - 4.4) * k, y + 3), (x + (dx + lean - 3.4) * k, y - tall * 0.5 * k), tip, (x + (dx + lean + 3.4) * k, y - tall * 0.5 * k), (x + (dx + 4.4) * k, y + 2)), tones, shade=1)
+        p.patch(ear, p.blob((x + (dx - 1.4) * k, y + 1), (x + (dx + lean - 0.8) * k, y - tall * 0.5 * k), (x + (dx + lean) * k, y - tall * 0.8 * k), (x + (dx + 1.6) * k, y)), 'c' if dx > 0 else 'r')
 
 
-def stage1(c, f):
-    lift = (0, -4, -1, 4)[f]
-    b = (0, 1, 1, 0)[f]
-    for side in (-1, 1):
-        wing(c, side, [(6, 29 + b), (11, 24 + lift), (17, 26 + lift * 1.5), (15, 33 + lift), (11, 35 + lift * 0.5), (5, 34 + b)],
-             stars=((13, 28 + lift),))
-    with c.at(0, b):
-        for x, side in ((19, -1), (28, 1)):
-            c.tube('kd', [(x, 37, 1), (x, 39, 1)], curve=False)
-            c.poly('kdml', [(x + side * -2.5, 24), (x + side * 1, 17), (x + side * 5.5, 15.5), (x + side * 5, 21), (x + side * 3, 26)], smooth=True)
-            c.poly('kNc', [(x + side * 0, 23), (x + side * 2.4, 17.5), (x + side * 4, 17.5), (x + side * 3.4, 22)], seam=None, outline=False)
-        c.ellipse('kdmlh', 23.5, 30, 8.8, 8.2)
-        for x, y in ((19, 36), (23, 37), (27, 36), (21, 35), (25, 35)):
-            c.px('l', (x, y), (x + 1, y))
-        for x in (17, 27):
-            if f == 3:
-                c.line('k', (x, 30), (x + 2, 30))
-            else:
-                c.stamp(x, 28, 'kkk\nkhk\nkkk\nkNk')
-        c.px('c', (15, 32), (16, 32), (31, 32), (32, 32))
-        c.px('k', (23, 31), (24, 31), (22, 32), (25, 32), (23, 33), (24, 33))
-        c.px('h', (22, 33), (25, 33))
+def face(p, x, y, f):
+    """Antifaz coral en dos lóbulos, hocico chato y ojos grandes; mira un poco a la derecha."""
+    p.fill(p.oval(x - 3.6, y - 1, 3.8, 3.6) | p.oval(x + 3.8, y - 1, 3.6, 3.4) | p.oval(x + 0.6, y + 2, 3.4, 2.4), 'rc', shade=1, seam=False)
+    for dx in (-5, 3):
+        eye(p, x + dx, y - 2, f, 'nnn\nwnn\nnnn', '...\nnnn')
+    p.stamp(x, y + 1, 'nn')
+    p.px('w', (x - 1, y + 5), (x + 2, y + 5))
 
 
-def stage2(c, f):
-    lift = (0, -5, -1, 5)[f]
-    b = (0, 1, 1, 0)[f]
-    for side in (-1, 1):
-        wing(c, side, [(6, 23 + b), (12, 13 + lift), (21, 15 + lift * 1.4), (21, 25 + lift * 1.2), (16, 31 + lift * 0.7), (10, 33 + lift * 0.3), (5, 31 + b)],
-             stars=((15, 18 + lift), (18, 22 + lift), (13, 25 + lift * 0.7)))
-    with c.at(0, b):
-        # cola con orbe
-        c.tube('kdm', [(24, 34, 1.6), (26, 37, 1.2), (24, 39, 1)])
-        c.ellipse('kc', 23.5, 39.4, 1.6, 1.5)
-        for x in (20, 27):
-            c.tube('kdm', [(x, 33, 1.6), (x, 37, 1.2)])
-        c.ellipse('kdml', 23.5, 29, 6, 7.4)
-        # pecho de felpa con el orbe
-        c.poly('klh', [(18, 23), (29, 23), (29, 27), (26, 27), (23.5, 31), (21, 27), (18, 27)], bevel=2, seam=None, outline=False)
-        c.ellipse('kc', 23.5, 28, 2, 2)
-        c.px('h', (23, 27))
-        for x, side in ((19, -1), (28, 1)):
-            c.poly('kdml', [(x + side * -3, 14), (x + side * 0, 7), (x + side * 5, 5), (x + side * 5.5, 11.5), (x + side * 3, 17)], smooth=True)
-            c.poly('kNc', [(x + side * 0, 13), (x + side * 1.5, 8.5), (x + side * 3.8, 8), (x + side * 3.6, 12)], seam=None, outline=False)
-        c.ellipse('kdmlh', 23.5, 18.5, 8, 6.4)
-        for x in (18, 26):
-            if f == 3:
-                c.line('k', (x, 18), (x + 2, 18))
-            else:
-                c.stamp(x, 16, 'kkk\nkhk\nkkk\nkNk')
-        c.px('k', (23, 19), (24, 19), (21, 21), (22, 22), (23, 22), (24, 22), (25, 22), (26, 21))
-        c.px('h', (22, 23), (25, 23))
+def pads(p, points, r=1.7):
+    """Yemas coral con su aro claro."""
+    for x, y in points:
+        x, y = round(x), round(y)
+        if r < 1.3:
+            p.stamp(x - 1, y - 1, '.ll.\nlccl\nlccl\n.ll.')
+        else:
+            p.stamp(x - 2, y - 2, '.lll.\nlcccl\nlcccl\nlcccl\n.lll.')
 
 
-def stage3(c, f):
-    lift = (0, -4, -1, 4)[f]
-    b, s = (0, 1, 1, 0)[f], wave(f)
-    for side in (-1, 1):
-        wing(c, side, [(6, 22 + b), (10, 9 + lift), (18, 4 + lift), (22.4, 14 + lift), (22.4, 25 + lift), (19, 34 + lift * 0.6),
-                       (12, 38 + lift * 0.3), (5, 33 + b)],
-             stars=((14, 10 + lift), (18, 14 + lift), (19, 22 + lift), (15, 18 + lift), (15, 28 + lift * 0.6), (10, 27 + lift * 0.3), (11, 33 + lift * 0.3)))
-        # constelación
-        def at(x, y, side=side):
-            return 23.5 + side * x, y
-        c.px('h', at(18, 14 + lift), at(15, 28 + lift * 0.6))
-        c.px('y', at(17, 14 + lift), at(19, 14 + lift), at(18, 13 + lift), at(18, 15 + lift))
-        # garras de coral
-        c.px('c', at(10, 8 + lift), at(10, 7 + lift))
-    with c.at(0, b):
-        for side in (-1, 1):
-            c.tube('kdm', [(23.5 + side * 3, 35, 1.8), (23.5 + side * 4.5, 39, 1.2)])
-            c.px('c', (23.5 + side * 5, 40.5), (23.5 + side * 3, 40.5))
-        # cola que cuelga con tres orbes
-        c.tube('kdm', [(23.5, 36, 1.8), (23.5 + s, 41, 1)])
-        c.ellipse('kc', 23.5 + s, 42.4, 1.7, 1.6)
-        c.ellipse('kdml', 23.5, 30, 6.4, 8)
-        c.poly('klh', [(16, 21), (31, 21), (31.5, 26), (28, 25.5), (27, 29), (23.5, 33), (20, 29), (19, 25.5), (15.5, 26)], bevel=2, seam='d', outline=False)
-        c.ellipse('kNc', 23.5, 27.5, 3, 3)
-        c.px('h', (22, 26), (23, 26), (22, 27))
-        for x, side in ((19, -1), (28, 1)):
-            c.poly('kdml', [(x + side * -3.5, 13), (x + side * -2, 6), (x + side * 2.4, 1.5), (x + side * 5, 8), (x + side * 3, 16)], smooth=True)
-            c.poly('kNc', [(x + side * -1, 12), (x + side * 0, 7.5), (x + side * 2.2, 5), (x + side * 2.6, 11)], seam=None, outline=False)
-        c.ellipse('kdmlh', 23.5, 16.5, 8.4, 6.4)
+def feet(p, x, y, f):
+    """Patitas recogidas, cada una para su lado."""
+    s = wave(f, 0.3) * 0.6
+    for dx, reach in ((0, 0), (6, 3)):
+        p.fill(p.tube((x + dx, y, 1.8), (x + dx + reach, y + 4 + s, 1.2), curved=False), 'dm', shade=1)
+        for t in (-1.6, 0.6, 2.4):
+            p.line('c', (x + dx + reach, y + 5 + s), (x + dx + reach + t, y + 7 + s))
+
+
+def stage1(p, f):
+    b, s = (0, 1, 2, 1)[f], wave(f)
+    with p.at(0, b):
+        web(p, (24, 40), (15, 33 + s * 2), ((8, 38 + s * 2.5), (10, 44 + s * 2), (17, 46 + s)), (26, 48), 'dm', 'kl')
+        pads(p, ((8, 38 + s * 2.5), (10, 45 + s * 2), (17, 47 + s)), 1.1)
+        feet(p, 28, 51, f)
+        web(p, (41, 41), (50, 35 + s * 2), ((57, 40 + s * 2.5), (55, 46 + s * 2), (48, 48 + s)), (40, 49), 'ml', 'dl')
+        pads(p, ((57, 40 + s * 2.5), (55, 47 + s * 2), (48, 49 + s)), 1.1)
+        ears(p, 33, 35, 0.8, f, 11)
+        body = p.fill(p.oval(33, 42, 11.4, 11), 'dml', shade=4, shine=0)
+        p.patch(body, p.oval(34, 39, 9, 7.6), 'l')
+        p.patch(body, p.blob((26, 38), (29, 33), (35, 32), (30, 36)), 'w')
+        face(p, 35, 41, f)
+
+
+def stage2(p, f):
+    b, s = (0, 1, 2, 1)[f], wave(f)
+    with p.at(0, b):
+        far = web(p, (25, 32), (15, 13 + s * 2), ((5, 23 + s * 3), (4, 34 + s * 2.4), (13, 40 + s * 1.4)), (24, 42), 'dm', 'kl')
+        pads(p, ((5, 24 + s * 3), (4, 35 + s * 2.4), (13, 41 + s * 1.4)), 1.4)
+        # cola corta y rizada
+        p.fill(p.tube((28, 45, 3), (24, 51, 2.4), (28, 55, 1.8), (32, 53 + s, 1.3)), 'dm', shade=1)
+        feet(p, 32, 45, f)
+        near = web(p, (41, 33), (50, 14 + s * 2), ((60, 25 + s * 3), (59, 36 + s * 2.4), (51, 42 + s * 1.4)), (41, 43), 'ml', 'dl')
+        pads(p, ((60, 26 + s * 3), (59, 37 + s * 2.4), (51, 43 + s * 1.4)), 1.4)
+        p.px('y', (54, 24 + s * 2), (52, 31 + s * 2), within=near)
+        ears(p, 33, 26, 0.95, f, 13)
+        body = p.fill(p.oval(33, 35, 12, 12), 'dml', shade=4, shine=0)
+        p.patch(body, p.oval(34.4, 31.6, 9.6, 8.4), 'l')
+        p.patch(body, p.blob((25, 31), (28, 25), (35, 24), (29, 29)), 'w')
+        p.tufts('m', ((30, 40), (35, 42), (39, 39)), body)
+        face(p, 35, 33, f)
+
+
+def stage3(p, f):
+    b, s = (0, 1, 2, 1)[f], wave(f)
+    with p.at(0, b):
+        far = web(p, (25, 28), (16, 6 + s * 2), ((4.6, 14 + s * 3), (4, 27 + s * 3), (8, 37 + s * 2), (17, 41 + s)), (25, 38), 'kd', 'nm')
+        for i, (x, y) in enumerate(((13, 15), (8, 21), (13, 27), (18, 33))):
+            p.px('w' if (i + f) % 4 == 0 else 'y', (x, y + s * 2), within=far)
+        pads(p, ((5, 15 + s * 3), (4.6, 28 + s * 3), (8, 38 + s * 2), (17, 42 + s)), 1.4)
+        # cola larga que acaba en luna
+        p.fill(p.tube((27, 41, 3.6), (22, 48, 3), (25, 55, 2.4), (32, 56 + s * 0.6, 1.8)), 'kdm', shade=1)
+        p.fill(p.oval(36, 55 + s * 0.6, 4, 4) & ~p.oval(34, 53.6 + s * 0.6, 3.4, 3.4), 'y', shade=0)
+        feet(p, 32, 42, f)
+        near = web(p, (41, 29), (49, 6 + s * 2), ((59, 15 + s * 3), (59, 28 + s * 3), (56, 38 + s * 2), (48, 42 + s)), (41, 39), 'dm', 'kl')
+        lit = [(52, 15), (56, 21), (51, 25), (55, 31), (48, 33)]
+        for a, z in zip(lit[:-1], lit[1:]):
+            p.line('d', (a[0], a[1] + s * 2), (z[0], z[1] + s * 2), within=near)
+        for i, (x, y) in enumerate(lit):
+            p.px('w' if (i + f) % 4 == 1 else 'y', (x, y + s * 2), within=near)
+        pads(p, ((58.6, 16 + s * 3), (58.6, 29 + s * 3), (56, 39 + s * 2), (48, 43 + s)), 1.4)
+        ears(p, 33, 21, 1.05, f, 15)
+        body = p.fill(p.oval(33, 31, 12.4, 12.6), 'dml', shade=4, shine=0)
+        p.patch(body, p.oval(34.6, 27.6, 10, 9), 'l')
+        p.patch(body, p.blob((25, 27), (28, 21), (35, 20), (29, 25)), 'w')
+        p.tufts('m', ((29, 36), (34, 39), (39, 36)), body)
+        face(p, 35, 29, f)
         # luna en la frente
-        c.stamp(21, 10, '.y..y.\n.yyyy.\n..yy..')
-        for x, flip in ((17, False), (26, True)):
-            if f == 3:
-                c.line('k', (x, 17), (x + 3, 17))
-            else:
-                c.stamp(x, 15, 'kk..\nkykk\nkcyk\n.kk.', flip)
-        c.px('k', (23, 18), (24, 18), (20, 20), (21, 20), (22, 21), (23, 21), (24, 21), (25, 21), (26, 20), (27, 20))
-        c.px('h', (21, 21), (21, 22), (26, 21), (26, 22))
+        p.stamp(34, 20, 'y..y\nyyyy\n.yy.')

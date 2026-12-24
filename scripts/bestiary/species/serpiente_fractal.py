@@ -1,126 +1,118 @@
-"""Serpiente Fractal: esmeralda y oro; su cola se enrosca en una espiral que se repite."""
+"""Serpiente Fractal: jade y coral; su cola se enrosca en una espiral que se repite más pequeña."""
 
-from math import cos, exp, pi, sin
-
-from ..engine import polar, wave
+from ..brush import eye, polar, spark, wave
 
 NAME, RARITY, FLIES = 'Serpiente Fractal', 'rare', False
 PALETTE = {
-    'k': '#14604f', 'd': '#1f9a6e', 'm': '#45d291', 'l': '#aef7c6', 'h': '#f3ffe4',
-    'g': '#d9952a', 'G': '#ffd866', 'r': '#ff6b7d',
+    'k': '#1d5348', 'd': '#25856a', 'm': '#40bd86', 'l': '#a0ecab', 'w': '#f8f6d2',
+    'r': '#c2444f', 'R': '#ff8a6b', 'y': '#ffd66e', 'n': '#15252c',
 }
+RAMPS = ('kdmlw', 'rR')
+
+CURL = '''
+.RRRR.
+Rr..rR
+R.RR.R
+R.R..R
+R.rRRr
+Rr....
+.Rr...
+'''.strip()
 
 
-def triangle(c, x, y, r, turn=0):
-    """Triángulo flotante con su hueco: una pieza de Sierpinski."""
-    c.poly('kgG', [polar(x, y, r, 90 + turn + i * 120) for i in range(3)], bevel=1.5)
-    c.px('k', (x, y + r * 0.1))
+def bands(p, inside, spots, tone='y'):
+    """Triángulos anidados del lomo."""
+    for x, y, size in spots:
+        p.patch(inside, p.hard((x - size, y + size * 0.7), (x, y - size), (x + size, y + size * 0.7)), tone)
+        if size > 2:
+            p.patch(inside, p.hard((x - size * 0.45, y + size * 0.6), (x, y - size * 0.35), (x + size * 0.45, y + size * 0.6)), 'R')
 
 
-def snake_eye(c, x, y, f, flip=False, wide=3):
-    if f == 3:
-        c.line('k', (x, y + 1), (x + wide - 1, y + 1))
+def head(p, x, y, f, k=1.0, cub=False, crown=False, roar=0):
+    if crown:
+        for i, (dx, dy) in enumerate(((-5, -8), (-9, -5), (-10, 0))):
+            p.fill(p.hard((x - 1 * k, y - 4 * k + i * 2), (x + dx * k, y + dy * k + wave(f, i * 0.1) * 0.6), (x - 4 * k, y + i * 2)), 'rR', shade=1)
+    if f in (1, 2):
+        tx, ty = x + (9.6 if crown else 11 if not cub else 9) * k, y + (2 + roar * 0.5) * k
+        p.line('R', (tx - 2, ty), (tx + 1, ty), (tx + 2, ty - 1))
+        p.px('R', (tx + 2, ty + 1))
+    if roar:
+        p.fill(p.hard((x - 1, y + 2 * k), (x + 8 * k, y + (3 + roar) * k), (x + 6 * k, y + (5 + roar) * k), (x - 1 * k, y + 5 * k)), 'dm', shade=1)
+        p.fill(p.hard((x + 1 * k, y + 1.6 * k), (x + 9 * k, y + 1.6 * k), (x + 7 * k, y + (3 + roar) * k), (x + 1 * k, y + 3.6 * k)), 'r', shade=0)
+    skull = p.fill(p.blob((x - 6 * k, y + 1), (x - 4 * k, y - 4.4 * k), (x + 2 * k, y - 5 * k), (x + 8 * k, y - 1.4 * k), (x + 9.6 * k, y + 1.2 * k), (x + 6 * k, y + 3 * k), (x - 2 * k, y + 4.4 * k)), 'dml', shade=1, shine=2)
+    p.patch(skull, p.blob((x, y + 2 * k), (x + 10 * k, y + 0.8 * k), (x + 7 * k, y + 4 * k), (x, y + 5 * k)), 'w')
+    if roar:
+        p.px('w', (x + 7 * k, y + 3 * k), (x + 7 * k, y + 4 * k))
+    p.px('n', (x + 8 * k, y - 0.6 * k))
+    bands(p, skull, ((x - 1 * k, y - 4 * k, 1.8 * k),))
+    if cub:
+        eye(p, x + 2, y - 2, f, 'nnn\nwnn\nnnn', '...\n...\nnnn')
     else:
-        c.stamp(x, y, 'kkk\nkkh\nkkk\nkkk' if wide == 3 else 'kkkk\nkhkk\nkkGk\n.kk.', flip)
+        eye(p, x + 2 * k, y - 2 * k, f, 'nnn\nyyn', '...\nnnn')
 
 
-def stage1(c, f):
+def neck(p, points, bright, throat):
+    mask = p.fill(p.tube(*points), 'dml', shade=1, shine=1)
+    p.patch(mask, p.tube(*throat), 'w')
+    for x, y in bright:
+        p.line('l', (x - 2, y), (x + 2, y), within=mask)
+    return mask
+
+
+def stage1(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # un solo rollo con la cola parada
-    c.tube('kdml', [(33, 40, 2.6), (39, 38, 2), (41, 33 + s, 1.4), (38, 30 + s, 1)])
-    c.px('G', (38, 29 + s), (39, 30 + s), (37, 30 + s))
-    c.ellipse('kdml', 25, 40, 11, 3.6)
-    c.ellipse('kdml', 25, 36.5, 8, 3.2)
-    for x in (18, 24, 30):
-        c.px('G', (x, 41), (x + 1, 40), (x + 1, 42), (x + 2, 41), (x + 1, 41))
-    for x in (22, 27):
-        c.px('G', (x, 37), (x + 1, 37))
-    with c.at(0, b):
-        c.tube('kdml', [(25, 35, 3.6), (22, 32, 3.4)])
-        head = c.ellipse('kdmlh', 21, 26, 9, 7.4)
-        c.ellipse('klh', 19, 32, 6, 3, within=head)
-        for x in (15, 23):
-            if f == 3:
-                c.line('k', (x, 27), (x + 2, 27))
-            else:
-                c.stamp(x, 25, 'kkk\nkhk\nkkk\nkkk')
-        c.px('k', (18, 30), (19, 31), (20, 31), (21, 31), (22, 30))
-        c.px('G', (20, 20), (22, 20), (21, 21), (21, 19))
-        if f in (1, 2):
-            c.px('r', (19, 32), (19, 33), (18, 34), (20, 34))
+    # recién salida: un solo rizo y el cuello estirado
+    p.fill(p.tube((20, 53, 2.8), (14, 50, 2.2), (13, 44 + s * 0.6, 1.6), (17, 41 + s, 0.8)), 'dm', shade=1)
+    p.fill(p.oval(29, 53, 13, 4.8), 'kd', shade=1)
+    coil = p.fill(p.tube((40, 54, 3.4), (31, 56.4, 3.6), (20, 54.6, 3.4)), 'dml', shade=1, shine=1)
+    bands(p, coil, ((25, 54.4, 2), (33, 55.4, 2)))
+    with p.at(0, b):
+        body = p.fill(p.tube((32, 53, 3.8), (28, 47, 3.5), (33, 41, 3.3), (37, 39, 3.3)), 'dml', shade=1, shine=1)
+        bands(p, body, ((27, 47, 1.8),))
+        head(p, 39, 37, f, 1.12, True)
 
 
-def stage2(c, f):
+def stage2(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # cola que se riza hacia arriba
-    c.tube('kdml', [(32, 40, 3), (40, 39, 2.4), (43, 33, 2), (41, 28 + s, 1.6), (37, 29 + s, 1.3), (37, 32 + s, 0.9)])
-    c.ellipse('kdml', 25, 40, 13, 3.8)
-    c.ellipse('kdml', 25.5, 35.5, 9.6, 3.6)
-    for x in (15, 21, 27, 33):
-        c.stamp(x, 39, '.G.\nGgG\n.G.')
-    for x in (20, 26, 31):
-        c.px('G', (x, 36), (x + 1, 36))
-    # cuerpo erguido y capucha
-    c.tube('kdml', [(27, 35, 4.4), (29, 29 + b, 4), (25, 23 + b, 4)])
-    with c.at(0, b):
-        c.poly('kdml', [(20, 9), (28, 9), (34, 16), (34, 24), (28, 30), (24, 31), (19, 30), (12, 24), (12, 16)], smooth=True, bevel=6)
-        c.poly('klh', [(20, 21), (26, 21), (27, 26), (27, 33), (22, 33), (20, 27)], smooth=True, seam='d', outline=False)
-        for y in (25, 28, 31):
-            c.line('d', (21, y), (26, y))
-        # espirales de la capucha
-        for x, side in ((14, -1), (30, 1)):
-            c.stamp(x, 19, 'gGGg\nG..G\nG.GG\ng...', side < 0)
-        c.ellipse('kdmlh', 22, 16, 7.6, 6)
-        for x, flip in ((16, False), (24, True)):
-            snake_eye(c, x, 14, f, flip, 4)
-        c.px('k', (18, 19), (19, 20), (20, 20), (21, 20), (22, 20), (23, 20), (24, 19))
-        c.poly('kgG', [(22, 7.5), (24.5, 10), (22, 13), (19.5, 10)], bevel=1.5)
-        if f in (1, 2):
-            c.px('r', (21, 21), (21, 22), (21, 23), (20, 24), (22, 24))
+    # cola con espiral pequeña y cuello en ese
+    p.fill(p.tube((17, 51, 3.4), (9, 48, 2.8), (6, 40, 2.4), (11, 34 + s * 0.5, 2.1), (16, 38 + s * 0.6, 1.8), (13, 41.6 + s * 0.6, 1.2)), 'dml', shade=1, shine=1)
+    p.fill(p.oval(29, 49, 17, 5.6), 'kd', shade=1)
+    a = p.fill(p.tube((45, 48, 4), (32, 51, 4.6), (15, 50, 4.2)), 'dm', shade=1)
+    bands(p, a, ((22, 49.6, 2.2), (31, 50, 2.2)))
+    c = p.fill(p.tube((49, 53, 4), (33, 56, 4.4), (13, 54.6, 4)), 'dml', shade=1, shine=1)
+    bands(p, c, ((20, 54, 2.6), (29, 55, 2.6), (38, 54.6, 2.6)))
+    with p.at(0, b):
+        body = neck(p, ((35, 49, 5), (28, 41, 4.8), (31, 32, 4.4), (40, 28, 4), (42, 24, 3.8)), (), ((41, 48, 2.4), (33.6, 41, 2.2), (36, 34, 2), (44, 30, 1.8)))
+        bands(p, body, ((26, 42, 2.4), (28, 34, 2.4), (34, 28, 2.2)))
+        head(p, 44, 23, f, 1.16)
 
 
-def stage3(c, f):
+def spiral(cx, cy, r, turns, start, w, steps=22):
+    """Puntos de una espiral que se cierra, cada vez más delgada."""
+    out = []
+    for i in range(steps + 1):
+        t = i / steps
+        x, y = polar(cx, cy, r * (1 - t * 0.86), start + turns * 360 * t)
+        out.append((x, y, w * (1 - t * 0.72)))
+    return out
+
+
+def stage3(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # la cola es una espiral logarítmica: cada vuelta copia a la anterior
-    spiral = []
-    for i in range(30):
-        t = i / 29 * 3.6 * pi
-        r = 10.5 * exp(-0.17 * t)
-        spiral.append((34 + r * cos(t + 1.3), 27 + s * 0.5 + r * sin(t + 1.3), max(0.7, 2.7 * exp(-0.13 * t))))
-    c.tube('kdml', [(20, 40, 3.6), (30, 40.5, 3.2)] + spiral)
-    for i in (3, 6, 9, 12, 15):
-        x, y, r = spiral[i]
-        c.px('G', (x, y), (x + 1, y))
-    c.ellipse('kdml', 19, 40, 14, 3.8)
-    c.ellipse('kdml', 18, 35.5, 10, 3.8)
-    for x in (7, 13, 19, 25):
-        c.stamp(x, 38, '..G..\n.G.G.\nG.g.G\n.GGG.')
-    for x in (12, 18, 23):
-        c.px('G', (x, 35), (x + 1, 36), (x + 2, 35))
-    with c.at(0, b):
-        c.tube('kdml', [(19, 35, 4.8), (22, 28, 4.4), (17, 20, 4.4)])
-        c.poly('kdml', [(9, 7), (22, 7), (28, 14), (28, 22), (23, 28), (18, 30.5), (12, 28), (4, 22), (3.5, 14)], smooth=True, bevel=6)
-        c.poly('klh', [(13, 19), (20, 19), (21, 25), (21, 32), (16, 33), (13, 26)], smooth=True, seam='d', outline=False)
-        for y in (23, 26, 29):
-            c.line('d', (14, y), (20, y))
-        for x, side in ((5, -1), (23, 1)):
-            c.stamp(x, 16, 'gGGg\nG..G\nG.GG\ng...\n.GG.', side < 0)
-        # cuernos y corona
-        for side in (-1, 1):
-            c.tube('kgG', [(16 + side * 5, 10, 1.7), (16 + side * 9, 6, 1.3), (16 + side * 9, 2, 0.5)])
-        c.ellipse('kdmlh', 16, 14.5, 8.4, 6.2)
-        c.poly('kgG', [(16, 1.5), (19.5, 7), (16, 11.5), (12.5, 7)], bevel=1.5)
-        c.px('k', (16, 7), (15, 6), (17, 6))
-        for x, flip in ((9, False), (19, True)):
-            if f == 3:
-                c.line('k', (x, 14), (x + 3, 14))
-            else:
-                c.stamp(x, 12, 'kk..\nkGkk\nkkGk\n.kkk', flip)
-        c.px('k', (11, 18), (12, 19), (13, 19), (14, 19), (15, 18), (16, 19), (17, 18), (18, 19), (19, 19), (20, 19), (21, 18))
-        c.px('h', (13, 20), (19, 20))
-        if f in (1, 2):
-            c.px('r', (16, 20), (16, 21), (16, 22), (15, 23), (17, 23))
-    # triángulos que orbitan
-    triangle(c, 37, 7 + s, 3.4, 0)
-    triangle(c, 43, 13 - s, 2.4, 180)
-    c.px('G', (31, 4 - s), (45, 5 + s))
+    # la cola dibuja la gran espiral; de ella nacen otras dos
+    with p.at(0, round(s * 0.6)):
+        p.fill(p.tube(*spiral(17.4, 24, 11.4, 1.7, 100, 3.6), curved=False), 'dml', shade=1, shine=1)
+        p.stamp(26, 5, CURL)
+        p.stamp(5, 7, CURL, True)
+        p.px('y', (17, 24), (18, 24))
+    p.fill(p.tube((14, 36, 3.8), (8, 41, 4), (9, 48, 4.2)), 'dm', shade=1)
+    p.fill(p.oval(29, 48, 19, 6), 'kd', shade=1)
+    a = p.fill(p.tube((48, 46, 4.4), (33, 50, 5), (12, 48, 4.6)), 'dm', shade=1)
+    bands(p, a, ((20, 48, 2.6), (30, 49, 2.6)))
+    c = p.fill(p.tube((53, 52.4, 4.6), (34, 55, 5), (10, 53.6, 4.6)), 'dml', shade=1, shine=1)
+    bands(p, c, ((17, 53, 3.2), (28, 54, 3.2), (39, 53.6, 3.2)))
+    with p.at(0, b):
+        body = neck(p, ((38, 48, 6), (31, 40, 5.8), (36, 30, 5.4), (46, 25, 5), (46, 17, 4.6)), (), ((46, 48, 3), (38, 40, 2.8), (42, 33, 2.6), (51.6, 26, 2.4), (51, 18, 1.8)))
+        bands(p, body, ((28, 41, 2.8), (32, 32, 2.8), (40, 25.6, 2.6)))
+        head(p, 48, 14, f, 1.2, False, True, 1.4)
+    spark(p, 59, 34 - s, 'y', 'w')
