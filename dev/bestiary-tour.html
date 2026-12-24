@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex">
+    <title>Recorrido del bestiario</title>
+    <link rel="icon" href="../assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="./audio-tour.css">
+    <link rel="stylesheet" href="./bestiary-tour.css">
+    <script type="module" src="./bestiary-tour.js"></script>
+</head>
+<body class="tour" data-scale="2" data-back="191919" data-frame="play" data-motion="system">
+    <!-- Herramienta local: no se publica (.vercelignore) ni se enlaza desde la app -->
+    <main>
+        <h1>Recorrido del bestiario</h1>
+        <p class="lead">Los 4 cofres, las 15 especies y los 15 emblemas nuevos. Para redibujar una criatura, edita su módulo en <code>scripts/bestiary/species/</code> y vuelve a correr <code>generate_bestiary.py</code>.</p>
+
+        <div class="bar" role="group" aria-label="Controles del recorrido">
+            <fieldset class="choice" data-control="scale">
+                <legend>Escala</legend>
+                <button type="button" data-value="1" aria-pressed="false">1×</button>
+                <button type="button" data-value="2" aria-pressed="true">2×</button>
+                <button type="button" data-value="3" aria-pressed="false">3×</button>
+            </fieldset>
+            <fieldset class="choice" data-control="frame">
+                <legend>Cuadro</legend>
+                <button type="button" id="pause">Pausar</button>
+                <button type="button" data-value="1" aria-pressed="false" aria-label="Cuadro 1">1</button>
+                <button type="button" data-value="2" aria-pressed="false" aria-label="Cuadro 2">2</button>
+                <button type="button" data-value="3" aria-pressed="false" aria-label="Cuadro 3">3</button>
+                <button type="button" data-value="4" aria-pressed="false" aria-label="Cuadro 4">4</button>
+            </fieldset>
+            <label class="pause">Fondo
+                <select id="back">
+                    <option value="191919">#191919</option>
+                    <option value="242424">#242424</option>
+                    <option value="grid">Cuadrícula</option>
+                </select>
+            </label>
+            <label class="pause">Movimiento
+                <select id="motion">
+                    <option value="system">Como el sistema</option>
+                    <option value="reduced">Reducido</option>
+                </select>
+            </label>
+            <p id="status" class="sr-only" role="status"></p>
+        </div>
+
+        <section aria-labelledby="chests-title">
+            <h2 id="chests-title">Cofres</h2>
+            <div id="chests" class="specimens is-chests"></div>
+        </section>
+
+        <div id="species"></div>
+
+        <section aria-labelledby="emblems-title">
+            <h2 id="emblems-title">Emblemas de logros</h2>
+            <p class="lead">A tamaño real: 56 px en el álbum. Los títulos son provisionales.</p>
+            <ul id="emblems" class="emblems"></ul>
+        </section>
+    </main>
+</body>
+</html>
