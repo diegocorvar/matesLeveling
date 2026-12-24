@@ -49,8 +49,42 @@
     font-size: 1.25rem;
 }
 
-.pet-pause {
+.pets-switches {
+    display: flex;
+    /* los iconos se alinean con el contenido, no su área táctil */
     margin-right: calc(var(--space-3) * -1);
+}
+
+.pet-mute {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.pet-mute:hover {
+    color: var(--color-text);
+}
+
+.pet-mute svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.pet-mute[aria-pressed='false'] .mute-off,
+.pet-mute[aria-pressed='true'] .mute-on {
+    display: none;
 }
 
 .pets-top,
@@ -153,6 +187,35 @@
 .pet-dialog [aria-disabled='true'] {
     opacity: 0.6;
     cursor: progress;
+}
+
+/* ---------- Tocar una criatura ---------- */
+
+.pet-cry {
+    padding: 0;
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+    .pet-cry:hover .pixels {
+        filter: brightness(1.12);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .is-crying {
+        animation: pet-hop 0.32s ease-out;
+    }
+}
+
+@keyframes pet-hop {
+    30% { transform: translateY(-6px) scale(1.04); }
+    70% { transform: scale(1.03, 0.96); }
 }
 
 /* ---------- Cofres y esencia ---------- */

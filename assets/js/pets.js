@@ -8,10 +8,10 @@ import { acknowledgeCelebrations, equipPet, evolvePet, getBestiary, investEssenc
 import { toApiError } from './supabase-client.js';
 import { loadPage } from './load-state.js';
 import { LAST_STAGE, PET_RARITIES, chestSprite, guaranteedIn, nextStage, petSprite, rankSpan } from './bestiary.js';
-import { VOICE_FOLDERS, celebrate, withAchievements } from './celebrations.js';
+import { MUTE_ICON, VOICE_FOLDERS, celebrate, soundsOf, withAchievements } from './celebrations.js';
 import { unlockedDay } from './achievement-emblems.js';
 import { initPetMotion } from './pet-motion.js';
-import { sound } from './audio.js';
+import { cryOf, sound } from './audio.js';
 
 const $ = (selector) => document.querySelector(selector);
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -62,6 +62,35 @@ async function act(button, action) {
     }
 }
 
+/* ---------- Gritos ---------- */
+
+/** Una criatura que se puede tocar: suena en esa etapa. */
+function cryButton(pet, stage) {
+    const button = create('button', 'pet-cry');
+    button.type = 'button';
+    button.dataset.stage = stage;
+    button.setAttribute('aria-label', `Escuchar a ${pet.stages[stage - 1]}`);
+    button.innerHTML = petSprite(pet.key, stage);
+    return button;
+}
+
+function cry(button, key, stage) {
+    sound.play(cryOf(key, stage));
+    const sprite = button.querySelector('.sprite');
+    sprite.classList.remove('is-crying');
+    // sin medir en medio, quitar y poner la clase no repite el salto
+    void sprite.offsetWidth;
+    sprite.classList.add('is-crying');
+}
+
+const mute = $('#pet-mute');
+const renderMute = () => mute.setAttribute('aria-pressed', sound.muted);
+mute.innerHTML = MUTE_ICON;
+mute.addEventListener('click', () => {
+    sound.muted = !sound.muted;
+    renderMute();
+});
+
 /* ---------- Familiar equipado ---------- */
 
 function renderCompanion() {
@@ -69,7 +98,8 @@ function renderCompanion() {
     const next = pet && nextStage(pet, book);
     $('#companion').classList.toggle('is-empty', !pet);
     $('#companion').className = `companion${pet ? ` rarity-${pet.rarity}` : ' is-empty'}`;
-    $('#companion-art').innerHTML = pet ? petSprite(pet.key, pet.stage) : chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
+    if (pet) $('#companion-art').replaceChildren(cryButton(pet, pet.stage));
+    else $('#companion-art').innerHTML = chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
     $('#companion-name').textContent = pet ? stageName(pet) : 'Todavía no tienes familiar';
     $('#companion-stage').textContent = pet ? `${pet.name}, etapa ${pet.stage} de ${LAST_STAGE}` : '';
 
@@ -91,7 +121,14 @@ function renderCompanion() {
     $('#go-study').hidden = Boolean(pet) || book.chests.length > 0;
     if (!next || next.ready) showInvest(false);
     else renderInvest();
+    if (pet) sound.prepare(cryOf(pet.key, pet.stage));
+    if (next?.ready) sound.prepare(...soundsOf({ kind: 'evolution', species_key: pet.key, stage: next.stage }));
 }
+
+$('#companion-art').addEventListener('click', ({ target }) => {
+    const button = target.closest('.pet-cry');
+    if (button) cry(button, equipped().key, equipped().stage);
+});
 
 function showInvest(open) {
     investing = null;
@@ -163,6 +200,7 @@ $('#evolve').addEventListener('click', ({ currentTarget }) => act(currentTarget,
 async function present(events) {
     const refs = await celebrate(events, { openChest });
     if (refs.length) await acknowledgeCelebrations(refs);
+    renderMute();
     await refresh();
     $('#pets-title').focus();
 }
@@ -292,7 +330,11 @@ $('#pet-grid').addEventListener('click', ({ target }) => {
     if (!button) return;
     const { pet: key } = button.closest('[data-pet]').dataset;
     if (button.matches('.pet-equip')) equip(button, key);
-    else openSheet(book.species.find((pet) => pet.key === key));
+    else {
+        const pet = book.species.find((one) => one.key === key);
+        openSheet(pet);
+        cry(button, key, pet.stage);
+    }
 });
 
 /* ---------- Ficha ---------- */
@@ -307,7 +349,8 @@ function openSheet(pet) {
     $('#pet-dialog-stages').replaceChildren(...pet.stages.map((name, i) => {
         const reached = i + 1 <= pet.stage;
         const item = create('li', reached ? 'is-reached' : '');
-        item.innerHTML = petSprite(pet.key, i + 1, { unknown: !reached });
+        if (reached) item.append(cryButton(pet, i + 1));
+        else item.innerHTML = petSprite(pet.key, i + 1, { unknown: true });
         item.append(create('span', '', name));
         if (!reached) item.append(create('span', 'sr-only', '(sin alcanzar)'));
         return item;
@@ -320,11 +363,19 @@ function openSheet(pet) {
     dialog.showModal();
 }
 
+$('#pet-dialog-stages').addEventListener('click', ({ target }) => {
+    const button = target.closest('.pet-cry');
+    if (button) cry(button, $('#pet-dialog').dataset.key, button.dataset.stage);
+});
+
 $('#pet-dialog-equip').addEventListener('click', ({ currentTarget }) => {
     const { key } = $('#pet-dialog').dataset;
     $('#pet-dialog').close();
     equip(currentTarget, key);
 });
+
+// al cerrar la ficha se calla
+$('#pet-dialog').addEventListener('close', () => sound.stop());
 
 for (const dialog of document.querySelectorAll('dialog')) {
     dialog.addEventListener('click', ({ target }) => {
@@ -350,10 +401,11 @@ async function refresh() {
 }
 
 async function load() {
+    sound.init(VOICE_FOLDERS);
+    renderMute();
     await requireStudentSession();
     await refresh();
     renderOdds();
-    sound.init(VOICE_FOLDERS);
 }
 
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
