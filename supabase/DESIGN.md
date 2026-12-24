@@ -11,6 +11,7 @@ esquema va en una migración nueva, no editando la primera.
 | `migrations/20261222120000_esquema_inicial.sql` | Tablas, reglas, funciones, RLS, permisos y bucket |
 | `migrations/20261223180000_srs_anki.sql` | Repetición espaciada como la de Anki y sus ajustes. **Sin aplicar todavía en el proyecto real** |
 | `migrations/20261223213000_logros_grimorio.sql` | Logros: catálogo, desbloqueos, evaluación y su historial previo. **Sin aplicar todavía en el proyecto real** |
+| `migrations/20261223230000_celebraciones_grimorio.sql` | Celebraciones: qué premios ya vio cada alumno y cuáles faltan. **Sin aplicar todavía en el proyecto real** |
 | `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. El catálogo de logros va en su migración |
 | `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
 | `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
@@ -67,12 +68,16 @@ erDiagram
     students ||--o{ student_achievements : "desbloquea"
     achievements ||--o{ student_achievements : ""
     study_sessions |o--o{ student_achievements : "disparó"
+    student_achievements ||--o| achievement_celebrations : "ya visto"
 
     students ||--o{ study_days : "día activo"
     study_sessions ||--o| perfect_awards : "gana"
     students ||--o{ weekly_star_awards : "gana"
     students ||--o{ manual_rewards : "recibe"
     manual_rewards ||--o| manual_reward_notes : "nota"
+    manual_rewards ||--o| manual_reward_celebrations : "ya visto"
+    perfect_awards ||--o| perfect_award_celebrations : "ya visto"
+    weekly_star_awards ||--o| weekly_star_celebrations : "ya visto"
     students ||--o{ prize_redemptions : "canjea"
 
     students ||--o{ class_packs : "compra"
@@ -181,10 +186,19 @@ erDiagram
         timestamptz unlocked_at
         uuid source_session_id FK "null si no salió de una sesión"
     }
+    achievement_celebrations {
+        uuid student_id PK, FK
+        text achievement_key PK, FK
+        timestamptz celebrated_at
+    }
     perfect_awards {
         uuid student_id PK, FK
         date study_date PK, FK
         uuid session_id UK, FK
+    }
+    perfect_award_celebrations {
+        uuid session_id PK, FK
+        timestamptz celebrated_at
     }
     weekly_star_awards {
         uuid student_id PK, FK
@@ -193,6 +207,12 @@ erDiagram
         timestamptz awarded_at
         timestamptz delivered_at
     }
+    weekly_star_celebrations {
+        uuid student_id PK, FK
+        date week_start PK, FK
+        star_milestone milestone PK, FK
+        timestamptz celebrated_at
+    }
     manual_rewards {
         uuid id PK
         uuid student_id FK
@@ -200,6 +220,10 @@ erDiagram
         int amount
         manual_origin origin
         date awarded_on
+    }
+    manual_reward_celebrations {
+        uuid reward_id PK, FK
+        timestamptz celebrated_at
     }
     prize_redemptions {
         uuid id PK
@@ -286,6 +310,10 @@ erDiagram
 | `achievement_categories` | `key` (`title` y `sort_order` también) | Sí | Llave simple | Nombre y orden de la categoría, una sola vez |
 | `achievements` | `key` (`title` también) | Sí | Llave simple | Solo la llave de la categoría; sin cuántos lo tienen |
 | `student_achievements` | alumno + logro | Un desbloqueo por fila | Fecha y sesión son de *ese* logro de *ese* alumno | Ver excepción 10; sin contador «X de 17» |
+| `manual_reward_celebrations` | premio | Una marca por fila | Llave simple | Solo cuándo se vio; de quién es lo dice el premio |
+| `perfect_award_celebrations` | sesión (llave de `perfect_awards`) | Igual | Llave simple | Igual |
+| `weekly_star_celebrations` | alumno + semana + hito | Igual | La fecha es de *esa* estrella | Una sola columna aparte de la llave |
+| `achievement_celebrations` | alumno + logro | Igual | La fecha es de *ese* desbloqueo | Una sola columna aparte de la llave |
 | `app_settings` | `id` (una sola fila) | Los pasos son una lista: ver excepción 8 | Llave simple | Cada ajuste es independiente |
 
 ### Excepciones, y cómo sería la versión pura
@@ -603,6 +631,35 @@ semanas (de lunes a domingo) son de Ciudad de México.
 - **Cambiar el catálogo**: título, descripción, rareza, orden y `is_active` son datos. Un logro nuevo
   sí necesita código: su regla en `private.achievement_evidence()` y su emblema.
 
+### Celebraciones
+
+Los puntos y premios de clase, los Perfects, las estrellas, la subida de rango y los logros se celebran
+**una vez**, se esté donde se esté y desde cualquier celular. Es solo aviso: no cambia puntos, estrellas,
+repaso ni logros.
+
+| Tipo (`celebration_kind`) | Qué entra | Marca de «ya visto» |
+|---|---|---|
+| `points_class` | `manual_rewards` de puntos con `origin = 'class'` | `manual_reward_celebrations` |
+| `perfect` | `perfect_awards` (`app`) y premios de Perfects (`class`) | `perfect_award_celebrations` y `manual_reward_celebrations` |
+| `star` | `weekly_star_awards` (`app`) y premios de estrellas (`class`) | `weekly_star_celebrations` y `manual_reward_celebrations` |
+| `rank_up` | El rango actual, si supera a `celebrated_rank_id` | `students.celebrated_rank_id` |
+| `achievement` | `student_achievements` de logros activos | `achievement_celebrations` |
+
+- **Una tabla de marcas por origen**, con la llave del premio. Una sola tabla con «tipo» e «id» no podría
+  tener llave foránea. No es una columna en el premio porque `manual_rewards` es de solo agregar.
+- **`get_pending_celebrations()`** devuelve una fila por tarjeta, en el orden en que se muestran. Junta los
+  premios del mismo tipo y origen: `amount` es la suma, y `awarded_on` y `refs` traen la fecha y el
+  identificador de cada uno. **La nota del profesor no sale**: la función no lee `manual_reward_notes`.
+- **`acknowledge_celebrations(refs)`** marca exactamente lo que se mostró y es del alumno; lo demás lo
+  ignora. Un premio dado con las tarjetas abiertas no está en la lista y sigue pendiente. Repetirla no
+  cambia nada.
+- **Correcciones** (`adjustment`): no se celebran.
+- **La subida de rango se anota al verla.** Antes la anotaba `complete_session()`, y quien cerraba la
+  pestaña se la perdía. Ahora solo la anuncia. `celebrated_rank_id` nunca baja: perder un rango por una
+  corrección y recuperarlo no lo repite. Si se subieron varios, se celebra el actual.
+- **Retroactivo**: la migración da por visto todo lo ganado hasta ese momento y pone a cada alumno en su
+  rango de hoy, para no inundar a quien ya usa la app.
+
 ### Fechas
 
 El servidor trabaja en UTC, donde a las 18:00 de México ya es el día siguiente. Todo día pasa
@@ -651,6 +708,7 @@ nombres de los rangos.
 |---|---|---|
 | Ver lo propio | Consulta directa | RLS filtra |
 | Ver el álbum de logros | Vista `achievement_album` | Oculta los secretos sin desbloquear |
+| `get_pending_celebrations`, `acknowledge_celebrations` | RPC `SECURITY DEFINER` | Las marcas no se leen ni se escriben desde el navegador. El alumno sale de la sesión |
 | `get_study_queue`, `submit_answer`, `complete_session`, `update_my_profile` | RPC `SECURITY DEFINER` | El alumno no puede escribir tablas. Ninguna acepta un id de alumno: lo toman de la sesión |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
 | `extend_active_packs` | RPC `SECURITY DEFINER` | Comprueba que llama el profesor y bloquea los paquetes |
@@ -738,6 +796,7 @@ la llave **pública** y la cuenta del profesor; crea un alumno de prueba y lo bo
 | Categorías de logros | — | Lee | Lee |
 | Catálogo de logros | — | Lee los activos; un secreto, solo si ya es suyo | Lee todo |
 | Logros desbloqueados | — | Lee los suyos | Lee |
+| Marcas de celebraciones | — | — (solo por RPC) | — |
 
 Sin política, está prohibido. Los permisos se conceden uno por uno, porque los proyectos nuevos
 de Supabase ya no exponen las tablas por sí solos y los antiguos conceden de más.
@@ -773,7 +832,7 @@ ahora.
 - **Una tarjeta rota impide cerrar la sesión**: el servidor la sigue viendo pendiente. El alumno
   ve cuál es y que avise al profesor; se resuelve corrigiéndola o archivándola.
 - Si se pierde la respuesta de `complete_session()`, la app recupera el resultado de
-  `session_results`, pero no vuelve a anunciar la estrella ni la subida de rango de ese cierre.
+  `session_results`. La estrella y la subida de rango de ese cierre siguen pendientes de celebrar.
 
 **Hecho (Tanda 2, el panel)**: `admin.html` completo, sin cambios de esquema. Los datos pasan por
 `admin-api.js` y `admin-students-api.js`.
@@ -798,6 +857,13 @@ ahora.
   problema: una página abierta con el código anterior ignora el campo nuevo de `complete_session()`.
 - Si se pierde la respuesta de `complete_session()`, la app recupera los logros de esa sesión por
   `source_session_id`.
+
+**Celebraciones**: el aviso del inicio y el diálogo del inicio y del estudio.
+
+- **Aplicar la migración y publicar la página seguido, en ese orden.** Con la página nueva sin la
+  migración no hay aviso y el estudio celebra como antes. Con la migración y la página anterior, la subida
+  de rango se repetiría al cerrar cada sesión, porque esa página no la da por vista.
+- Si no se pudo avisar al servidor de lo ya visto, vuelve a salir en el inicio.
 
 Aplicar las migraciones pendientes, desde la raíz del repositorio. Sin `--remote` la CLI trabaja
 sobre la base **local**:
@@ -840,10 +906,11 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
 | `docs` | Las consultas de este documento | 5 |
 | `achievements` | Los 17 logros con sus casos negativos, disparadores del profesor, 12 conexiones a la vez, secreto, RLS y retroactividad sobre historial previo | 111 |
+| `celebrations` | Los cinco tipos, agrupación y orden, marcas exactas y repetidas, dos alumnos, correcciones, rango que baja y vuelve, notas privadas, RLS y retroactividad | 73 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
 | `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
 | `parity` | Alumnos simulados 4 semanas en `srs.js` y `gamification.js`, y en el SQL: intervalos, facilidad, cola, premios y rangos. 0 diferencias | miles |
-| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s, tampoco evaluar los logros de un alumno | — |
+| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s, tampoco evaluar los logros de un alumno ni pedir sus celebraciones | — |
 
 `npm test -- anki limits` corre solo esas dos.
 

@@ -33,6 +33,7 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `cards.html` + `assets/js/cards.js` + `assets/css/cards.css` | «Mis tarjetas»: estrellas, canjes y paquetes de 8 clases |
 | `achievements.html` + `assets/js/achievements.js` + `assets/css/achievements.css` | «Logros»: el álbum por categoría, con filtro |
 | `assets/js/achievement-emblems.js` | Emblema SVG de cada logro, nombres de rareza y fechas (sin DOM) |
+| `assets/js/celebrations.js` + `assets/css/celebrations.css` | Diálogo de celebraciones, paso a paso, y el aviso del inicio. Lo que arma las tarjetas son funciones puras |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
 | `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Panel del profesor: acceso y pestañas |
 | `assets/js/admin-content.js` | Mazos, Agregar y Explorar |
@@ -63,6 +64,7 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `tests/*.test.mjs` | Pruebas sin dependencias: `node --test` |
 | `tests/screenshots-recorrido.mjs` + `tests/arnes/` | Capturas de todas las pantallas contra una base local (ver «Capturas») |
 | `dev/audio-tour.html` | Recorrido local de las voces, con marcas y reporte. No se publica ni se enlaza |
+| `dev/celebrations-tour.html` | Recorrido local de las celebraciones, con datos de ejemplo. Tampoco se publica ni se enlaza |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Árbol de mazos y rutas `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
@@ -264,8 +266,8 @@ se ve. `--rank-progress` va de **0 a 1**, no en porcentaje.
 cualquier rango con datos de ejemplo y el aviso «Vista previa de rango»; `&gender=female` usa los
 nombres femeninos. No pide sesión, no consulta Supabase y no guarda nada.
 
-**Subida de rango**: el resumen de la sesión la celebra una sola vez; `complete_session()` la
-indica y anota `celebrated_rank_id`.
+**Subida de rango**: se celebra una sola vez (ver «Celebraciones»). `complete_session()` solo la indica;
+`celebrated_rank_id` se anota al verla.
 
 ### Logros del Grimorio
 
@@ -283,6 +285,22 @@ ni cambian el repaso. La regla exacta de cada una está en «Logros» de `supaba
   sesión y en el panel (`Logros (X / 17)`, cerrada de entrada). El total sale del catálogo activo.
 - Las páginas del alumno tienen tres pestañas: `Inicio`, `Logros` y `Mis tarjetas`.
 
+### Celebraciones
+
+Puntos de clase, Perfect, estrella, rango y logros, en ese orden, en un `<dialog>` de una tarjeta por
+paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en «Celebraciones» de
+`supabase/DESIGN.md`.
+
+- **El servidor sabe qué falta**: `get_pending_celebrations()` da las tarjetas y
+  `acknowledge_celebrations()` marca las que se vieron, al cerrar el diálogo (también con «Saltar»). Nada
+  se guarda en el navegador.
+- **Inicio**: aviso «Tienes novedades en tu Grimorio». No se abre solo ni suena hasta pulsar «Abrir».
+- **Estudio**: al terminar se celebra solo lo ganado en esa sesión; lo de clase espera en el inicio. Lo que
+  se celebra aquí no vuelve a salir allá, y si se cierra la pestaña antes de verlo, sí.
+- Premios del mismo tipo y origen van en una tarjeta. Más de 3 logros se juntan en una lista.
+- Nunca se muestra la nota del profesor: la respuesta no la trae.
+- Movimiento reducido: mismas tarjetas, sin animación.
+
 ## Voces (`assets/audio/`, `audio.js`)
 
 | Carpeta | Cuándo suena |
@@ -298,6 +316,7 @@ ni cambian el repaso. La regla exacta de cada una está en «Logros» de `supaba
 | `session/ok/` | Fin: el resto |
 | `milestone/rank_up/`, `milestone/star/` | Subida de rango y estrella, después del resultado |
 | `milestone/achievement/` | Uno o más logros nuevos: una sola vez, al final de todo |
+| `synth/chime` | Puntos de clase: campanazo de dos notas hecho con Web Audio, sin archivo |
 
 - Los resultados (`perfect`, `comeback`, `good`, `ok`) se evalúan en ese orden
   (`sessionPool`). Una sesión terminada tiene todo corregido: **nunca** suena `retry`.
@@ -307,6 +326,8 @@ ni cambian el repaso. La regla exacta de cada una está en «Logros» de `supaba
 - **Abandono**: al pulsar `← Salir` con un fallo sin corregir se encarga una voz de `retry`
   y la dice `index.html` (la navegación la cortaría). Si el navegador no permite
   reproducirla, no pasa nada.
+- **Celebraciones**: cada tarjeta dice la suya. Perfect usa `session/perfect/perfecto`, salvo en el estudio,
+  donde ya lo dijo la voz del resultado. «Siguiente» corta la anterior; «Saltar» y Esc callan.
 - Nunca dos voces a la vez: la de una tarjeta corta a la anterior; las del final se
   encadenan con 320 ms de pausa. No se repite la última voz de cada contexto.
 - Web Audio con caché en memoria (tarjetas primero) y `<audio>` de reserva. Si algo falla,
@@ -325,7 +346,8 @@ y «Copiar reporte» lista los marcados.
 
 `npm install` una vez en `tests/arnes` y en `supabase/tests`; después `node tests/screenshots-recorrido.mjs [filtro]` desde
 la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ruta). Con `logros` como
-filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`.
+filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con `celebraciones`, en
+`.impeccable/capturas/celebraciones/`.
 
 - Levanta PostgreSQL, PostgREST y un Auth imitado en 127.0.0.1, con datos de ejemplo. Nunca toca el
   proyecto real.
@@ -360,6 +382,8 @@ filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`.
   versión de la página.
 - **Falta aplicar `20261223213000_logros_grimorio.sql` en el proyecto real**, antes de publicar. Los
   comandos están en «Al conectar la app» de `supabase/DESIGN.md`.
+- **Falta aplicar `20261223230000_celebraciones_grimorio.sql` en el proyecto real**, justo antes de
+  publicar: con la página anterior, la subida de rango se repetiría en cada cierre.
 - `node --test` cubre el repaso, la elección de voz, la regla de usuario, los errores, los datos del alumno, la
   cola de envíos y lo que el panel calcula (mazos, reglas, tarjetas). De la interfaz contra
   Supabase solo quedan en el repositorio las capturas.
