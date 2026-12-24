@@ -1,124 +1,115 @@
-"""Escarabajo Compás: metal turquesa y bronce; el cuerno es un compás que se abre y traza."""
+"""Escarabajo Compás: turquesa metálico; su cuerno es un compás de bronce que se abre al crecer."""
 
-from ..engine import polar, wave
+from ..parts import eye, skin_wing, twinkle, wave
 
 NAME, RARITY, FLIES = 'Escarabajo Compás', 'common', False
 PALETTE = {
-    'k': '#175a66', 'd': '#1f8f96', 'm': '#36c4b6', 'l': '#9cf2d8', 'h': '#effff4',
-    'n': '#7a4420', 'b': '#b87333', 'B': '#eab05c', 'e': '#ffe08a',
+    'k': '#0f2530', 'd': '#1b8088', 'm': '#36c4b4', 'l': '#aff7de',
+    'b': '#a8622c', 'B': '#f0b860', 'w': '#fff6d6',
 }
 
 
-def compass(c, base, hinge, left, right, size, r=1.1):
-    """Cuerno: un mango desde la frente, la bisagra y dos brazos finos con punta de metal."""
-    c.tube('nbB', [(*base, r + 0.7), (*hinge, r + 0.2)], curve=False)
-    for angle in (right, left):
-        c.tube('nbB', [(*hinge, r), (*polar(*hinge, size * 0.6, angle), r), (*polar(*hinge, size, angle), 0.4)], curve=False)
-        c.px('h', polar(*hinge, size, angle), polar(*hinge, size - 1, angle))
-    c.ellipse('nBe', *hinge, r + 0.9, r + 0.9)
+def compass(c, x, y, h, opening, f):
+    """Cuerno en compás: la bisagra en la frente y dos patas con punta de acero hacia arriba."""
+    s = wave(f) * 0.6
+    for side in (-1, 1):
+        tip = x + side * (opening + s)
+        c.poly('kbB', [(x + side * 0.5 - 1.6, y), (x + side * (opening * 0.75) - 1.7, y - h * 0.62), (tip - 0.4, y - h),
+                       (tip + 0.4, y - h), (x + side * (opening * 0.75) + 1.7, y - h * 0.62), (x + side * 0.5 + 1.6, y)], bevel=2)
+        c.line('w', (tip, y - h), (tip - side * 0.3, y - h * 0.82))
+    c.ellipse('kbB', x, y, 3, 3)
+    c.stamp(round(x) - 1, round(y) - 1, 'w')
 
 
-def leg(c, *points, r=1.1):
-    """Pata de insecto: tramos rectos y pie en punta."""
-    c.tube('nbB', [(x, y, r) for x, y in points], curve=False)
+def bug_leg(c, *points, hook=1):
+    """Pata de insecto: dos tramos y una garra de bronce."""
+    x, y = points[-1]
+    c.tube('kdm', [(*points[0], 1.9), (*points[1], 1.7)], curve=False)
+    c.tube('kdm', [(*points[1], 1.7), (x, y - 3, 1.5)], curve=False)
+    c.poly('kbB', [(x - 1.6, y - 3), (x + 1.6, y - 3), (x + 1.6 + hook * 1.8, y), (x - 1.6 + hook * 0.8, y)], bevel=2)
 
 
 def stage1(c, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    for x in (33, 27, 21):
-        leg(c, (x - 1, 38), (x + 2, 40), (x + (3 if x > 25 else 0), 43))
-    # élitros
-    shell = c.ellipse('kdmlh', 27.5, 34 + b * 0.5, 10.4, 7.8)
-    c.line('k', (18, 32 + b), (24, 30 + b), (31, 30 + b), (37, 33 + b), within=shell)
-    for x, y in ((25, 34), (31, 35), (27, 38), (29, 28)):
-        c.px('B', (x, y + b), (x + 1, y + b), (x, y + 1 + b), (x + 1, y + 1 + b))
+    # cachorro redondo de lado, con la cara grande
+    for x, hook in ((27, -1), (37, 1), (47, 1)):
+        bug_leg(c, (x, 51), (x + hook * 2, 55), (x + hook * 2, 60), hook=hook)
     with c.at(0, b):
-        compass(c, (13.5, 31), (12.5, 25.5), 128 + s * 6, 58 - s * 6, 7.5, 0.9)
-        c.ellipse('kdml', 14.5, 35.5, 6.6, 6)
-        for x in (10, 16):
-            if f == 3:
-                c.line('k', (x, 36), (x + 2, 36))
-            else:
-                c.stamp(x, 34, 'kkk\nkhk\nkkk\nkkk')
-        c.px('e', (9, 38), (19, 38))
-        # mandíbulas
-        c.px('n', (12, 40), (15, 40), (11, 41), (16, 41))
+        shell = c.poly('kdml', [(27, 36), (36, 32), (46, 34), (53, 43), (53, 52), (44, 55), (28, 55)], smooth=True, bevel=6)
+        c.line('k', (34, 34), (41, 41), (45, 54), within=shell)
+        for x, y in ((48, 42), (49, 49)):
+            c.stamp(x, y, 'BB\nBB')
+        c.poly('kdml', [(13, 45), (16, 38), (24, 35), (32, 39), (34, 47), (30, 54), (18, 54)], smooth=True, bevel=5)
+        compass(c, 23, 36, 8, 4, f)
+        eye(c, 15, 43, f, '.kkk.\nkwwkk\nkwkkk\nkkkkk\n.kkk.')
+        eye(c, 25, 43, f, '.kkk.\nkwwkk\nkwkkk\nkkkkk\n.kkk.')
+        c.line('k', (20, 50), (22, 51), (24, 50))
+        for x, side in ((17, -1), (30, 1)):
+            c.stamp(x - 1, 50, 'BB')
+
+
+def armor(c, x, y, k):
+    """Peto de placas de bronce, por segmentos."""
+    for i, w in enumerate((8, 7.4, 6.2, 4.6)):
+        c.poly('kbB', [(x - w * k, y + i * 4 * k), (x + w * k, y + i * 4 * k), (x + (w - 1) * k, y + (i * 4 + 4) * k), (x - (w - 1) * k, y + (i * 4 + 4) * k)], bevel=2)
+
+
+def helm(c, x, y, k, f, jaws=0):
+    """Cabeza de frente: placa ancha, ojos rasgados y pinzas."""
+    def at(dx, dy):
+        return x + dx * k, y + dy * k
+    for side in (-1, 1):
+        if jaws:
+            c.tube('kbB', [(*at(side * 4, 5), 1.5), (*at(side * 6.5, 8.5), 1.3), (*at(side * 2, 10.5), 0.7)])
+        c.tube('kb', [(*at(side * 7, -3), 0.7), (*at(side * 12, -6 + wave(f)), 0.7), (*at(side * 14, -10 + wave(f)), 0.9)])
+    c.poly('kdml', [at(-9, -2), at(-5, -7), at(5, -7), at(9, -2), at(8, 4), at(4, 7), at(-4, 7), at(-8, 4)], smooth=True, bevel=4)
+    c.line('k', at(0, 2), at(0, 6))
+    for side in (-1, 1):
+        left = at(-7, 0)[0] if side < 0 else at(7, 0)[0] - 5
+        eye(c, left, at(0, -2)[1], f, 'kkk..\nkwwkk\nkwkwk\n.kkkk', flip=side > 0)
 
 
 def stage2(c, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # erguido, de tres cuartos; élitros a la espalda, terminados en punta
-    leg(c, (28, 35), (34, 37), (33, 43), r=1.4)
-    c.line('n', (35, 36), (37, 35))
-    c.poly('kdmlh', [(22, 24 + b), (28, 21 + b), (34, 24 + b), (39, 32), (41, 41), (34, 38), (27, 34)], smooth=True, bevel=5)
-    c.line('k', (28, 23 + b), (33, 29), (39, 39))
-    for x, y in ((30, 32), (35, 29)):
-        c.px('B', (x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1))
-    # vientre de bronce por anillos
-    c.poly('nbBe', [(18, 27), (27, 27), (28, 33), (25, 38), (21, 39), (18, 34)], smooth=True)
-    for y in (31, 34, 37):
-        c.line('n', (18 + (y - 31) // 3, y), (26 - (y - 31) // 3, y))
-    leg(c, (22, 37), (17, 38), (18, 43), r=1.5)
-    c.line('n', (16, 37), (14, 36))
-    for x in (17, 32):
-        c.line('n', (x - 3, 43), (x, 43))
-    # brazos con garra
-    c.tube('kdml', [(26, 28 + b, 1.8), (29, 32 + b, 1.4), (23, 34 + b + s, 1.2)], curve=False)
-    c.px('h', (21, 34 + b + s), (22, 35 + b + s))
-    c.tube('kdml', [(17, 28 + b, 1.7), (12, 32 + b, 1.4), (9, 28 + b - s, 1.1)], curve=False)
-    c.px('h', (8, 26 + b - s), (10, 26 + b - s))
+    # erguido, con los élitros cerrados a la espalda
+    for side in (-1, 1):
+        def at(x, y, side=side):
+            return 32 + side * x, y
+        bug_leg(c, at(5, 48), at(11, 51), at(10, 60), hook=side)
+        bug_leg(c, at(9, 42 + b), at(18, 43 + b), at(20, 52), hook=side)
     with c.at(0, b):
-        compass(c, (17, 20), (14.5, 15.5), 132 + s * 5, 52 - s * 5, 8.8, 1.1)
-        c.poly('kdmlh', [(10, 21), (14, 17.5), (21, 17.5), (26, 21), (26, 26), (20, 29), (13, 28.5), (10, 26)], smooth=True)
-        if f == 3:
-            c.line('k', (11, 24), (13, 24))
-            c.line('k', (18, 24), (22, 24))
-        else:
-            c.stamp(11, 21, 'kk.\nkek\nkek\n.kk')
-            c.stamp(18, 21, '..kk\nkkek\nkeek\n.kk.')
-        c.px('n', (13, 27), (17, 27), (12, 28), (12, 29), (18, 28), (18, 29))
-        # antenas
-        c.line('B', (23, 18), (27, 15), (29, 16))
+        c.poly('kdml', [(32, 28), (43, 30), (47, 41), (42, 52), (32, 55), (22, 52), (17, 41), (21, 30)], smooth=True, bevel=6)
+        armor(c, 32, 36, 0.98)
+        for side in (-1, 1):
+            c.tube('kdml', [(32 + side * 11, 33, 2.8), (32 + side * 18, 36, 2.4), (32 + side * 20, 30 + s * side, 1.8)])
+            c.tube('kB', [(32 + side * 20, 30 + s * side, 0.8), (32 + side * 18, 26 + s * side, 0.6)], curve=False)
+            c.tube('kB', [(32 + side * 20, 30 + s * side, 0.8), (32 + side * 23, 27 + s * side, 0.6)], curve=False)
+        helm(c, 32, 30, 1.0, f)
+        compass(c, 32, 24, 10, 6, f)
 
 
 def stage3(c, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # alas de gasa y élitros abiertos como dos escudos
     for side in (-1, 1):
         def at(x, y, side=side):
-            return 23.5 + side * x, y
-        c.poly('klh', [at(4, 25), at(13, 27 + s), at(20, 32 + s), at(21, 36 + s), at(15, 37), at(6, 32)], smooth=True)
-        c.line('m', at(7, 27), at(19, 34 + s))
-        c.line('m', at(7, 30), at(14, 35))
-        c.poly('kdmlh', [at(3, 25 + b), at(4, 19 + b), at(11, 13.5 - s), at(19, 11 - s), at(22, 12.5 - s), at(20, 20 - s), at(14, 26),
-                         at(7, 28 + b)], smooth=True, bevel=5)
-        c.line('k', at(7, 24), at(20, 14 - s))
-        for x, y in ((12, 17), (15, 21)):
-            gx, gy = at(x, y - s * 0.5)
-            c.px('B', (gx, gy), (gx + 1, gy), (gx, gy + 1), (gx + 1, gy + 1))
-        # patas de en medio y de atrás, con espolón
-        leg(c, at(4, 35), at(10, 36), at(9, 43), r=1.8)
-        c.line('B', at(11, 35), at(13, 34))
-        c.line('n', at(9, 43), at(12, 43))
-        c.tube('kdml', [(*at(6, 28 + b), 2.4), (*at(12, 31 + b), 1.8), (*at(14, 27 + b + side * s), 1.4)], curve=False)
-        c.px('h', at(13, 24 + b + side * s), at(15, 25 + b + side * s), at(13, 25 + b + side * s))
-    # vientre y peto
-    c.poly('nbBe', [(17, 26), (30, 26), (31, 33), (27, 40), (23.5, 42), (20, 40), (16, 33)], smooth=True)
-    for y, w in ((33, 6), (36, 5), (39, 3)):
-        c.line('n', (24 - w, y), (23 + w, y))
-    c.poly('kdmlh', [(15, 25 + b), (32, 25 + b), (29, 30 + b), (23.5, 32.5 + b), (18, 30 + b)], bevel=2)
-    c.stamp(22, 27 + b, '.nn.\nneen\nneen\n.nn.')
+            return 32 + side * x, y
+        # ala membranosa y élitro levantado: tres capas con aire entre ellas
+        skin_wing(c, 'kml', 'kbB', at(6, 34 + b), at(20, 25 + s), [at(29, 32 + s), at(28, 41 + s), at(22, 48 + s)], at(7, 45 + b))
+        c.poly('kdml', [at(5, 33 + b), at(10, 22 + b + s), at(20, 12 + s), at(27, 12 + s), at(27, 19 + s), at(18, 28 + b + s)], smooth=True, bevel=5)
+        c.line('B', at(12, 26 + b + s), at(24, 14 + s))
+        bug_leg(c, at(5, 50), at(12, 52), at(12, 60), hook=side)
     with c.at(0, b):
-        # el compás abierto y el arco que va trazando
-        a = 50 + s * 3
-        for t in range(int(a) + 8, int(180 - a), 9):
-            c.px('e', polar(23.5, 13, 11.5, t))
-        compass(c, (23.5, 19), (23.5, 12.5), 180 - a, a, 14.5, 1.3)
-        c.poly('kdmlh', [(16, 20), (20, 16.5), (27, 16.5), (31, 20), (30, 25), (26, 27.5), (21, 27.5), (17, 25)], smooth=True)
-        for x, flip in ((17, False), (26, True)):
-            if f == 3:
-                c.line('k', (x, 22), (x + 3, 22))
-            else:
-                c.stamp(x, 20, 'kk..\nkekk\nkeek\n.kkk', flip)
-        c.line('k', (23, 21), (23, 25))
-        c.px('B', (21, 27), (20, 28), (21, 29), (26, 27), (27, 28), (26, 29))
+        c.poly('kdml', [(32, 30), (42, 33), (44, 42), (39, 53), (32, 56), (25, 53), (20, 42), (22, 33)], smooth=True, bevel=5)
+        armor(c, 32, 38, 1.0)
+        for side in (-1, 1):
+            t = s * side
+            c.ellipse('kbB', 32 + side * 11, 35, 4, 3.6)
+            c.tube('kdml', [(32 + side * 12, 38, 2.6), (32 + side * 18, 42, 2.4), (32 + side * 18, 48 + t, 1.8)])
+            for dx in (-2, 2):
+                c.tube('kB', [(32 + side * 18, 49 + t, 0.8), (32 + side * 18 + dx, 53 + t, 0.6)], curve=False)
+        helm(c, 32, 31, 1.08, f, True)
+        # el compás abierto, con su arco graduado
+        c.tube('kB', [(25, 12, 0.7), (32, 9.6, 0.7), (39, 12, 0.7)])
+        compass(c, 32, 25, 23, 9.5, f)
+    twinkle(c, 11, 6 - s, 'B', 'w')
+    twinkle(c, 53, 6 + s, 'B', 'w')
