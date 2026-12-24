@@ -23,7 +23,7 @@ test('las 15 especies tienen sus tres etapas de 4 cuadros, sin pérdida', () => 
     assert.equal(species.length, 15);
     const files = species.flatMap((key) => [1, 2, 3].map((stage) => `${key}_s${stage}.webp`));
     assert.deepEqual(readdirSync(at('assets/pets')).sort(), [...files].sort());
-    for (const file of files) assert.deepEqual(lossless(`assets/pets/${file}`), [192, 48], file);
+    for (const file of files) assert.deepEqual(lossless(`assets/pets/${file}`), [256, 64], file);
 });
 
 test('los 4 cofres tienen sus tres cuadros, sin pérdida', () => {

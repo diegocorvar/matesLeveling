@@ -1,6 +1,6 @@
 /*
  * Revisa dev/bestiary-tour.html en Chrome: axe (WCAG 2.2 AA), desborde, consola y los controles. Deja
- * las capturas en .impeccable/capturas/bestiario/galeria-*.png.
+ * las capturas en .impeccable/capturas/bestiario-refs/galeria-*.png.
  *
  *     node tests/screenshots-bestiario.mjs
  *
@@ -17,7 +17,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const out = join(root, '.impeccable/capturas/bestiario');
+const out = join(root, '.impeccable/capturas/bestiario-refs');
 const require = createRequire(new URL('arnes/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
 const axe = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -78,7 +78,7 @@ const views = [
             seen.add(await position(page));
             await page.waitForTimeout(90);
         }
-        assert.deepEqual([...seen].sort(), ['-192px', '-288px', '-96px', '0px'], 'la animación pasa por los 4 cuadros');
+        assert.deepEqual([...seen].sort(), ['-128px', '-256px', '-384px', '0px'], 'la animación pasa por los 4 cuadros');
         await press(page, 'Pausar');
         const held = await position(page);
         await page.waitForTimeout(600);
@@ -89,19 +89,20 @@ const views = [
         await press(page, '3×');
         await page.getByLabel('Fondo').selectOption('grid');
         await press(page, 'Cuadro 2');
-        assert.equal(await position(page), '-144px');
-        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 144);
+        assert.equal(await position(page), '-192px');
+        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 192);
     }],
     ['1280-3x-242424-cuadro-3', { width: 1280 }, async (page) => {
         await press(page, '3×');
         await page.getByLabel('Fondo').selectOption('242424');
         await press(page, 'Cuadro 3');
-        assert.equal(await position(page), '-288px');
+        assert.equal(await position(page), '-384px');
     }],
     ['1280-1x', { width: 1280 }, async (page) => {
         await press(page, '1×');
         await press(page, 'Cuadro 1');
-        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 48);
+        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 64);
+        assert.equal(await page.$eval('.is-chests .sprite', (node) => node.offsetWidth), 48, 'los cofres siguen a 48');
     }],
     ['1280-cofres-abiertos', { width: 1280 }, async (page) => {
         for (const name of ['de pergamino', 'de cuarzo', 'astral', 'mítico']) {
