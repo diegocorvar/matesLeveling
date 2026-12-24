@@ -1,7 +1,8 @@
 # Base de datos de matesLeveling
 
 Esquema para Supabase (PostgreSQL 17) en tercera forma normal. Lo usan las páginas del alumno
-(`login.html`, `index.html`, `study.html` y `cards.html`) y el panel del profesor (`admin.html`).
+(`login.html`, `index.html`, `study.html`, `cards.html`,
+`achievements.html` y `pets.html`) y el panel del profesor (`admin.html`).
 
 La migración inicial y la semilla **ya están aplicadas en el proyecto real**: un cambio de
 esquema va en una migración nueva, no editando la primera.
@@ -12,7 +13,8 @@ esquema va en una migración nueva, no editando la primera.
 | `migrations/20261223180000_srs_anki.sql` | Repetición espaciada como la de Anki y sus ajustes. **Sin aplicar todavía en el proyecto real** |
 | `migrations/20261223213000_logros_grimorio.sql` | Logros: catálogo, desbloqueos, evaluación y su historial previo. **Sin aplicar todavía en el proyecto real** |
 | `migrations/20261223230000_celebraciones_grimorio.sql` | Celebraciones: qué premios ya vio cada alumno y cuáles faltan. **Sin aplicar todavía en el proyecto real** |
-| `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. El catálogo de logros va en su migración |
+| `migrations/20261224120000_bestiario_cofres.sql` | Bestiario: especies, cofres, esencia, evoluciones y 15 logros más. **Sin aplicar todavía en el proyecto real** |
+| `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. Los catálogos de logros y del Bestiario van en sus migraciones |
 | `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
 | `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
 | `tests/` | Pruebas en un PostgreSQL 17 temporal (`npm install && npm test` dentro de esa carpeta) |
@@ -69,6 +71,20 @@ erDiagram
     achievements ||--o{ student_achievements : ""
     study_sessions |o--o{ student_achievements : "disparó"
     student_achievements ||--o| achievement_celebrations : "ya visto"
+
+    pet_rarities ||--o{ pet_species : "clasifica"
+    pet_species ||--|{ pet_species_stages : "se llama"
+    chest_types ||--|{ chest_rarity_odds : "reparte"
+    pet_rarities ||--o{ chest_rarity_odds : ""
+    students ||--o{ student_pets : "colecciona"
+    pet_species ||--o{ student_pets : ""
+    students ||--o| student_bestiary_state : "lleva"
+    student_pets |o--o| student_bestiary_state : "familiar"
+    students ||--o{ student_chests : "gana"
+    chest_types ||--o{ student_chests : ""
+    study_sessions |o--o| student_chests : "dio"
+    pet_species |o--o{ student_chests : "salió"
+    students ||--o{ essence_ledger : "mueve"
 
     students ||--o{ study_days : "día activo"
     study_sessions ||--o| perfect_awards : "gana"
@@ -258,6 +274,59 @@ erDiagram
         achievement achievement PK
         smallint points
     }
+    pet_species {
+        text key PK
+        text name UK
+        text rarity FK
+        text description
+        boolean is_active
+    }
+    pet_species_stages {
+        text species_key PK, FK
+        smallint stage PK
+        text name UK
+    }
+    chest_rarity_odds {
+        text chest_type PK, FK
+        text rarity PK, FK
+        smallint weight
+    }
+    student_pets {
+        uuid student_id PK, FK
+        text species_key PK, FK
+        smallint stage
+        int xp
+        int times_obtained
+        timestamptz first_obtained_at
+    }
+    student_bestiary_state {
+        uuid student_id PK, FK
+        text equipped_species_key FK
+        int pity_epic_counter
+        int pity_mythic_counter
+        int essence_balance
+    }
+    student_chests {
+        uuid id PK
+        uuid student_id FK
+        text chest_type FK
+        chest_source source
+        uuid source_session_id FK
+        date awarded_on
+        timestamptz opened_at "null = por abrir"
+        text result_species_key FK
+        boolean result_is_duplicate
+        int result_essence
+        text triggered_pity_rarity FK
+    }
+    essence_ledger {
+        uuid id PK
+        uuid student_id FK
+        essence_reason reason
+        int delta
+        text species_key FK
+        timestamptz created_at
+    }
     app_settings {
         boolean id PK "siempre true"
         smallint daily_card_limit
@@ -309,11 +378,20 @@ erDiagram
 | `point_rules` | logro | Un puntaje por fila, no cuatro columnas | Llave simple | Una sola columna aparte de la llave |
 | `achievement_categories` | `key` (`title` y `sort_order` también) | Sí | Llave simple | Nombre y orden de la categoría, una sola vez |
 | `achievements` | `key` (`title` también) | Sí | Llave simple | Solo la llave de la categoría; sin cuántos lo tienen |
-| `student_achievements` | alumno + logro | Un desbloqueo por fila | Fecha y sesión son de *ese* logro de *ese* alumno | Ver excepción 10; sin contador «X de 17» |
+| `student_achievements` | alumno + logro | Un desbloqueo por fila | Fecha y sesión son de *ese* logro de *ese* alumno | Ver excepción 10; sin contador «X de 32» |
 | `manual_reward_celebrations` | premio | Una marca por fila | Llave simple | Solo cuándo se vio; de quién es lo dice el premio |
 | `perfect_award_celebrations` | sesión (llave de `perfect_awards`) | Igual | Llave simple | Igual |
 | `weekly_star_celebrations` | alumno + semana + hito | Igual | La fecha es de *esa* estrella | Una sola columna aparte de la llave |
 | `achievement_celebrations` | alumno + logro | Igual | La fecha es de *ese* desbloqueo | Una sola columna aparte de la llave |
+| `pet_rarities` | `key` (`name` y `sort_order` también) | Sí | Llave simple | La esencia de una repetida depende de la rareza, no de la especie |
+| `pet_species` | `key` (`name` también) | Sí | Llave simple | Solo la llave de su rareza |
+| `pet_species_stages` | especie + etapa (`name` también) | Un nombre por fila, no tres columnas | El nombre necesita ambas | Una sola columna aparte de la llave |
+| `chest_types` | `key` (`name` y el rango también) | Sí | Llave simple | Nada depende de otra columna |
+| `chest_rarity_odds` | cofre + rareza | Un porcentaje por fila, no cuatro columnas | El peso es de *esa* rareza en *ese* cofre | Una sola columna aparte de la llave |
+| `student_pets` | alumno + especie | Sí | Todo es de *esa* criatura de *ese* alumno | Ver excepción 11; sin nombre ni rareza |
+| `student_bestiary_state` | alumno | Sí | Llave simple | Ver excepción 12 |
+| `student_chests` | `id` (`source_session_id` también, si hay) | Un cofre por fila | Llave simple | Ver excepción 13; sin la rareza que salió: es de la especie |
+| `essence_ledger` | `id` | Un movimiento por fila | Llave simple | Solo se agrega |
 | `app_settings` | `id` (una sola fila) | Los pasos son una lista: ver excepción 8 | Llave simple | Cada ajuste es independiente |
 
 ### Excepciones, y cómo sería la versión pura
@@ -351,6 +429,15 @@ erDiagram
 10. **`student_id` en `student_achievements` con `source_session_id`**. La sesión ya dice de quién
     es, pero el alumno es parte de la llave que impide desbloquear dos veces y muchos logros no
     tienen sesión. Una llave foránea compuesta obliga a que coincidan.
+11. **`stage` en `student_pets`**. Se deduce de si hay fecha en `evolved_s2_at` y `evolved_s3_at`; un
+    `CHECK` obliga a que coincidan. *Pura*: solo las fechas.
+12. **`essence_balance` y los dos contadores del seguro**. El saldo es la suma de `essence_ledger`, y los
+    contadores se podrían contar en los cofres abiertos. Se guardan porque abrir un cofre los lee y los
+    cambia con la fila bloqueada, y un `CHECK` impide un saldo negativo. Solo `private.move_essence()`
+    mueve el saldo, y siempre junto con su movimiento. *Pura*: sumar y contar en cada apertura.
+13. **`student_id` en `student_chests` con `source_session_id`**. Como en la 10: una llave foránea compuesta
+    obliga a que coincidan. `result_is_duplicate` y `result_essence` no son excepción: son hechos de ese
+    momento, y cambiar la tabla de esencia no reescribe lo ya dado.
 
 `study_answers.prior_status` no es una excepción: es un hecho de ese momento (cómo estaba la tarjeta
 al responderla), y `card_progress` lo pisa enseguida.
@@ -588,7 +675,7 @@ tercer nombre, por ejemplo «Aprendiz del Cero», como fila `unspecified`.
 
 ### Logros
 
-17 insignias. **Son prestigio y nada más**: no dan puntos ni estrellas y no cambian la repetición
+32 insignias. **Son prestigio y nada más**: no dan puntos ni estrellas y no cambian la repetición
 espaciada. Los desbloquea el servidor, una sola vez, y **no se retiran**: borrar un canje o un sello
 mal capturado devuelve la estrella o la casilla, pero la insignia se queda.
 
@@ -614,27 +701,88 @@ semanas (de lunes a domingo) son de Ciudad de México.
 | `octavo_sello` | Taller · raro | Un paquete en estado `agotada` (8 sellos) |
 | `trono_del_cero_al_infinito` | Rango · legendario | Puntos acumulados en el umbral más alto de `ranks`, y que hoy se sigan alcanzando: un premio mal capturado y corregido no lo regala después |
 | `alquimista_mixto` | Secreto · raro | Aciertos de tarjetas de 3 mazos distintos en una misma semana. Cuenta el mazo que tiene la tarjeta (`cards.deck_id`), sea raíz o sub-mazo |
+| `folio_tras_folio` | Constancia · común | 20 `study_days`, seguidos o no |
+| `seis_lunas` | Constancia · épico | Como `llama_perenne`, con 6 semanas |
+| `centuria_arcana` | Constancia · legendario | 80 `study_days` |
+| `pluma_de_obsidiana` | Racha · épico | 10 filas en `perfect_awards` |
+| `sello_de_bronce` | Maestría · raro | 50 tarjetas en repaso (`status = 'review'`) a la vez. Las que se están reaprendiendo no cuentan |
+| `archivo_viviente` | Maestría · épico | 15 tarjetas en repaso con `interval_days` de 45 o más a la vez |
+| `doble_sello` | Taller · raro | 2 paquetes en estado `agotada` |
+| `arca_llena` | Taller · raro | 30 estrellas ganadas entre la app y la clase. Canjearlas no resta; las correcciones no suman ni restan |
+| `primer_pacto` | Bestiario · común | Un cofre abierto |
+| `bestiario_en_marcha`, `guardian_del_bestiario`, `cronista_del_taller` | Bestiario · común, raro y legendario | 5, 10 y 13 especies distintas |
+| `metamorfosis`, `ascenso_mitico` | Bestiario · raro y legendario | Una criatura evolucionada a la etapa 2, y a la 3 |
+| `vinculo_mitico` | Bestiario · legendario | Una especie de rareza mítica |
 
 - **Cómo se evalúa**: `private.evaluate_achievements(alumno)` bloquea su fila, lee todo el historial y
   añade lo que ya se cumpla (`on conflict do nothing`). `unlocked_at` es cuándo se cumplió, no cuándo
   se evaluó. Se llama desde `complete_session()`, que devuelve los nuevos en `new_achievements`, y con
-  disparadores al otorgar un premio, registrar un canje o sellar una casilla.
+  disparadores al otorgar un premio, registrar un canje o sellar una casilla. `open_chest()` y
+  `evolve_pet()` también la llaman y devuelven los nuevos.
 - **Una diaria que `submit_answer()` cierra sola** (al empezar la extendida) se evalúa en el
   siguiente `complete_session()`.
 - **Retroactivo**: la migración evalúa a todos los alumnos al terminar, sin celebración en pantalla.
   Sobre lo anterior, `runa_grabada` solo ve el intervalo actual y `folio_intacto` usa el tope de hoy.
-  Los sellos no guardan cuándo se pusieron: la fecha de `octavo_sello` es la de la última clase.
+  Los sellos no guardan cuándo se pusieron: la fecha de `octavo_sello` y `doble_sello` es la de la última
+  clase. `sello_de_bronce` y `archivo_viviente` llevan la de la última respuesta.
 - **Secretos**: el álbum (`achievement_album`) devuelve un secreto sin desbloquear sin llave, nombre,
   condición, rareza ni icono, y la tabla `achievements` ni siquiera muestra la fila. El código de la
   página sí es público: el dibujo de su emblema está en `achievement-emblems.js`, sin su nombre ni su
   condición.
 - **Cambiar el catálogo**: título, descripción, rareza, orden y `is_active` son datos. Un logro nuevo
-  sí necesita código: su regla en `private.achievement_evidence()` y su emblema.
+  sí necesita código: su regla en `private.achievement_evidence()` o
+  `private.bestiary_evidence()`, y su emblema.
+
+### Bestiario y cofres
+
+**No da puntos ni estrellas y no cambia el repaso**, y una criatura no se enferma, no decae ni se pierde:
+faltar no cuesta nada. Todo lo decide el servidor; el navegador solo pide.
+
+**Ganar un cofre** (`private.award_chest()`, desde `finish_session()`):
+
+| Sesión | Cofre | `source` |
+|---|---|---|
+| Diaria terminada | El de su rango de hoy: Pergamino (rangos 1 y 2), Cuarzo (3 y 4), Astral (5 y 6) o Mítico (7 en adelante) | `daily` |
+| Diaria con Perfect | El del nivel siguiente. Con Mítico ya no hay otro: sigue siendo `daily` | `perfect_upgrade` |
+| Extendida con 70 % o más de sus tarjetas acertadas sin fallarlas antes | Pergamino, uno al día | `extended` |
+
+- Es uno **por sesión diaria terminada** (índice único por sesión): si el profesor asigna más tarjetas y
+  ese día se cierra otra, da otro. Repetir `complete_session()` no.
+- El 70 % se mide en tarjetas distintas. Acertar tras un «casi» cuenta; los segundos pasos, no.
+- El rango se mira por su posición (`min_rank_position`), así que cambiar los puntos de un rango no rompe
+  nada.
+
+**Abrir** (`open_chest(id)`): bloquea al alumno, sortea la rareza con los pesos de `chest_rarity_odds` y
+después una especie activa de esa rareza, todas con la misma probabilidad.
+
+| Cofre | Común | Rara | Épica | Mítica |
+|---|---|---|---|---|
+| Pergamino | 70 % | 24 % | 5 % | 1 % |
+| Cuarzo | 45 % | 38 % | 14 % | 3 % |
+| Astral | 20 % | 40 % | 32 % | 8 % |
+| Mítico | 0 % | 30 % | 50 % | 20 % |
+
+- **Seguro**: tras 9 cofres sin épica ni mítica, el siguiente trae al menos una épica; tras 34 sin mítica, el
+  siguiente la trae. Los topes (10 y 35) están en `app_settings`. Si tocan los dos, gana el de la mítica.
+  `triggered_pity_rarity` solo se anota cuando el seguro cambió el resultado.
+- **Repetida**: 10, 20, 40 u 80 de esencia según su rareza (`pet_rarities.duplicate_essence`).
+- La primera criatura queda equipada sola. Abrir dos veces el mismo cofre devuelve lo mismo y no da nada más.
+
+**Crecer**: cada punto nuevo de la app o de clase es 1 XP para el familiar equipado (disparadores en
+`study_answers` y `manual_rewards`; las correcciones no cuentan). `invest_essence()` cambia esencia por XP,
+1 a 1, sin pasar de lo que pide la etapa 3; la pantalla ofrece hasta la siguiente etapa. La etapa 2 pide 150 XP en total y la 3, 700
+(`app_settings`). `evolve_pet()` la sube cuando el alumno quiere. En la etapa 3 ya no recibe nada.
+
+- **Retroactivo**: la migración desbloquea los logros nuevos que ya se cumplían, sin celebrarlos. No regala
+  cofres por sesiones anteriores.
+- **Cambiar el catálogo**: nombres, textos, pesos, esencia e `is_active` son datos (con la llave de
+  servicio; el panel solo los lee). Una especie nueva necesita sus dibujos en `assets/pets/` y su sombra en
+  `bestiary.js`.
 
 ### Celebraciones
 
-Los puntos y premios de clase, los Perfects, las estrellas, la subida de rango y los logros se celebran
-**una vez**, se esté donde se esté y desde cualquier celular. Es solo aviso: no cambia puntos, estrellas,
+Los puntos y premios de clase, los Perfects, las estrellas, la subida de rango, los cofres y los logros se
+celebran **una vez**, se esté donde se esté y desde cualquier celular. Es solo aviso: no cambia puntos, estrellas,
 repaso ni logros.
 
 | Tipo (`celebration_kind`) | Qué entra | Marca de «ya visto» |
@@ -643,6 +791,7 @@ repaso ni logros.
 | `perfect` | `perfect_awards` (`app`) y premios de Perfects (`class`) | `perfect_award_celebrations` y `manual_reward_celebrations` |
 | `star` | `weekly_star_awards` (`app`) y premios de estrellas (`class`) | `weekly_star_celebrations` y `manual_reward_celebrations` |
 | `rank_up` | El rango actual, si supera a `celebrated_rank_id` | `students.celebrated_rank_id` |
+| `chest` | `student_chests` sin abrir | Abrirlo: `opened_at` |
 | `achievement` | `student_achievements` de logros activos | `achievement_celebrations` |
 
 - **Una tabla de marcas por origen**, con la llave del premio. Una sola tabla con «tipo» e «id» no podría
@@ -653,6 +802,8 @@ repaso ni logros.
 - **`acknowledge_celebrations(refs)`** marca exactamente lo que se mostró y es del alumno; lo demás lo
   ignora. Un premio dado con las tarjetas abiertas no está en la lista y sigue pendiente. Repetirla no
   cambia nada.
+- **Un cofre no se da por visto: se abre.** `acknowledge_celebrations()` ignora los suyos, y sigue saliendo
+  hasta que el alumno lo abra, aquí o en el Bestiario.
 - **Correcciones** (`adjustment`): no se celebran.
 - **La subida de rango se anota al verla.** Antes la anotaba `complete_session()`, y quien cerraba la
   pestaña se la perdía. Ahora solo la anuncia. `celebrated_rank_id` nunca baja: perder un rango por una
@@ -710,6 +861,7 @@ nombres de los rangos.
 | Ver el álbum de logros | Vista `achievement_album` | Oculta los secretos sin desbloquear |
 | `get_pending_celebrations`, `acknowledge_celebrations` | RPC `SECURITY DEFINER` | Las marcas no se leen ni se escriben desde el navegador. El alumno sale de la sesión |
 | `get_study_queue`, `submit_answer`, `complete_session`, `update_my_profile` | RPC `SECURITY DEFINER` | El alumno no puede escribir tablas. Ninguna acepta un id de alumno: lo toman de la sesión |
+| `get_bestiary`, `open_chest`, `equip_pet`, `invest_essence`, `evolve_pet` | RPC `SECURITY DEFINER` | El sorteo y la esencia son del servidor. `get_bestiary()` no nombra las especies sin descubrir |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
 | `extend_active_packs` | RPC `SECURITY DEFINER` | Comprueba que llama el profesor y bloquea los paquetes |
 | Marcar estrellas entregadas, borrar un canje | Consulta directa del profesor | RLS y permiso solo sobre esa columna |
@@ -796,6 +948,8 @@ la llave **pública** y la cuenta del profesor; crea un alumno de prueba y lo bo
 | Categorías de logros | — | Lee | Lee |
 | Catálogo de logros | — | Lee los activos; un secreto, solo si ya es suyo | Lee todo |
 | Logros desbloqueados | — | Lee los suyos | Lee |
+| Catálogo del Bestiario y probabilidades | — | Lee | Lee |
+| Criaturas, cofres, esencia y familiar | — | Lee lo suyo | Lee |
 | Marcas de celebraciones | — | — (solo por RPC) | — |
 
 Sin política, está prohibido. Los permisos se conceden uno por uno, porque los proyectos nuevos
@@ -865,6 +1019,14 @@ ahora.
   de rango se repetiría al cerrar cada sesión, porque esa página no la da por vista.
 - Si no se pudo avisar al servidor de lo ya visto, vuelve a salir en el inicio.
 
+**Bestiario**: `pets.html`, la tarjeta del inicio, el cofre en las celebraciones y la sección del panel.
+
+- **Aplicar la migración y publicar la página seguido, en ese orden.** Con la página nueva sin la
+  migración, el inicio oculta al familiar y `pets.html` y la sección del panel dicen que no pudieron cargar.
+  Con la migración y la página anterior, un cofre saldría como un logro sin nombre.
+- El catálogo de especies se puede leer con la API, también las que faltan por descubrir. Es un secreto de
+  la pantalla, no de seguridad.
+
 Aplicar las migraciones pendientes, desde la raíz del repositorio. Sin `--remote` la CLI trabaja
 sobre la base **local**:
 
@@ -905,12 +1067,13 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `upgrade` | La migración `srs_anki` sobre datos de la versión anterior: nada se pierde | 11 |
 | `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
 | `docs` | Las consultas de este documento | 5 |
-| `achievements` | Los 17 logros con sus casos negativos, disparadores del profesor, 12 conexiones a la vez, secreto, RLS y retroactividad sobre historial previo | 111 |
-| `celebrations` | Los cinco tipos, agrupación y orden, marcas exactas y repetidas, dos alumnos, correcciones, rango que baja y vuelve, notas privadas, RLS y retroactividad | 73 |
+| `achievements` | Los 17 primeros logros con sus casos negativos, disparadores del profesor, 12 conexiones a la vez, secreto, RLS y retroactividad sobre historial previo | 111 |
+| `celebrations` | Los seis tipos, agrupación y orden, marcas exactas y repetidas, dos alumnos, correcciones, rango que baja y vuelve, notas privadas, RLS y retroactividad | 75 |
+| `bestiary` | Qué cofre da cada sesión, pesos con el azar fijado, los dos seguros, repetidas y su esencia, saldo contra movimientos, experiencia, evolución, 15 logros, conexiones a la vez, RLS y retroactividad | 235 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
 | `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
 | `parity` | Alumnos simulados 4 semanas en `srs.js` y `gamification.js`, y en el SQL: intervalos, facilidad, cola, premios y rangos. 0 diferencias | miles |
-| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s, tampoco evaluar los logros de un alumno ni pedir sus celebraciones | — |
+| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s, tampoco evaluar los logros de un alumno ni pedir sus celebraciones o su Bestiario | — |
 
 `npm test -- anki limits` corre solo esas dos.
 
@@ -928,7 +1091,8 @@ de la función.
 
 ## 9. Decisiones confirmadas
 
-Confirmadas por el profesor: de la 1 a la 9 el 22 de diciembre de 2026; el resto, el 23.
+Confirmadas por el profesor: de la 1 a la 9 el 22 de diciembre de 2026; hasta la 14,
+el 23, y las demás, el 24.
 
 1. Los Perfects de clase **no** cuentan para el atajo de 4 días: solo los de la app.
 2. Las tarjetas nuevas de un mazo asignado aparecen solas.
@@ -948,3 +1112,5 @@ Confirmadas por el profesor: de la 1 a la 9 el 22 de diciembre de 2026; el resto
 13. Un paquete dura 6 semanas (42 días) si no se indica otra cosa, y el vencimiento de cada uno se
     puede editar. Al cancelar una clase se recorre el de todos los activos.
 14. Los logros son insignias: no dan puntos ni estrellas.
+15. Las sesiones anteriores al Bestiario no dan cofres, y el panel solo lo mira: el profesor no regala ni
+    quita criaturas, cofres o esencia.

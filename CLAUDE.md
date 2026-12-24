@@ -6,7 +6,7 @@ Estudio entre semana, tipo Anki pero dinámico, para un taller de matemáticas. 
 12 a 14 años, **mobile-first**. El profesor administra todo en `admin.html` (mazos, tarjetas, alumnos,
 asignaciones, premios, paquetes y ajustes); el alumno entra en
 `login.html`, ve su inicio en `index.html`, repasa en `study.html`, colecciona logros en
-`achievements.html` y mira sus estrellas y paquetes de clases en `cards.html`.
+`achievements.html` y criaturas en `pets.html`, y mira sus estrellas y paquetes de clases en `cards.html`.
 
 ## Stack
 
@@ -33,7 +33,9 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `cards.html` + `assets/js/cards.js` + `assets/css/cards.css` | «Mis tarjetas»: estrellas, canjes y paquetes de 8 clases |
 | `achievements.html` + `assets/js/achievements.js` + `assets/css/achievements.css` | «Logros»: el álbum por categoría, con filtro |
 | `assets/js/achievement-emblems.js` | Emblema SVG de cada logro, nombres de rareza y fechas (sin DOM) |
-| `assets/js/achievement-emblems-ext.js` | Emblemas de los 15 logros del bestiario. Aún sin catálogo: solo los usa la galería de `dev/` |
+| `pets.html` + `assets/js/pets.js` + `assets/css/pets.css` | «Bestiario»: familiar equipado, cofres, esencia, probabilidades y colección |
+| `assets/js/bestiary.js` + `assets/css/sprites.css` | Dibujo de criaturas y cofres, su animación y las cuentas de etapas y seguro (sin DOM) |
+| `assets/js/pet-motion.js` | Botón que pausa a las criaturas |
 | `assets/pets/`, `assets/chests/` | Sprites del bestiario y los cofres. Los escribe `generate_bestiary.py`: no se editan a mano |
 | `assets/js/celebrations.js` + `assets/css/celebrations.css` | Diálogo de celebraciones, paso a paso, y el aviso del inicio. Lo que arma las tarjetas son funciones puras |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
@@ -41,7 +43,7 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `assets/js/admin-content.js` | Mazos, Agregar y Explorar |
 | `assets/js/admin-students.js` | Alumnos: lista, alta, detalle y su cuenta |
 | `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Otras tres secciones del detalle |
-| `assets/js/admin-achievements.js` | La sección «Logros» del detalle del alumno, de solo lectura |
+| `assets/js/admin-achievements.js`, `admin-bestiary.js` | Las secciones «Logros» y «Bestiario» del detalle del alumno, de solo lectura |
 | `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes, repetición espaciada y clase cancelada |
 | `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas y formularios |
 | `assets/js/admin-auth.js`, `admin-client.js` | Sesión del profesor; errores en español, listas largas y envíos sin repetir |
@@ -53,7 +55,7 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `assets/js/student-api.js` | Todas las lecturas, RPC y fotos del alumno |
 | `assets/js/outbox.js` | Cola de respuestas por enviar: en orden y con el mismo UUID al reintentar |
 | `assets/js/load-state.js` | Carga, error y «Reintentar» del inicio y de «Mis tarjetas» |
-| `assets/js/storage.js` | `localStorage`: preferencias de audio y la voz que se deja al inicio |
+| `assets/js/storage.js` | `localStorage`: preferencias de audio, la pausa de las criaturas y la voz que se deja al inicio |
 | `assets/js/templates.js` | La tarjeta: valores por defecto, fila de la base ↔ plantilla, y los ejemplos |
 | `assets/js/assignments.js` | Qué tarjetas ve un alumno, igual que `private.effective_cards()` |
 | `assets/js/math-engine.js` | Parser, fracciones exactas, render a TeX, instancias, valor de la respuesta |
@@ -67,6 +69,7 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `tests/screenshots-recorrido.mjs` + `tests/arnes/` | Capturas de todas las pantallas contra una base local (ver «Capturas») |
 | `dev/audio-tour.html` | Recorrido local de las voces, con marcas y reporte. No se publica ni se enlaza |
 | `dev/celebrations-tour.html` | Recorrido local de las celebraciones, con datos de ejemplo. Tampoco se publica ni se enlaza |
+| `dev/chests-tour.html` | Recorrido local de cofres y evoluciones. Tampoco se publica ni se enlaza |
 | `dev/bestiary-tour.html` | Galería del bestiario, los cofres y sus emblemas. Tampoco se publica ni se enlaza |
 | `scripts/generate_bestiary.py` + `scripts/bestiary/` | Dibuja el bestiario y los cofres (necesita Python con Pillow y numpy) |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
@@ -74,8 +77,8 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
-`srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js` y
-`achievement-emblems.js` no tocan DOM ni almacenamiento.
+`srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js`,
+`bestiary.js` y `achievement-emblems.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -144,6 +147,7 @@ archivedAt`. En la base, las listas son filas (`splitList`); se guarda con `save
 
 - `localStorage`: `matesLeveling.auth` y `matesLeveling.adminAuth` (sesiones) y
   `matesLeveling.audio`: `{ muted, last: {contexto: última voz} }`.
+- `matesLeveling.criaturas`: `pausa` si el alumno detuvo a las criaturas.
 - `matesLeveling.admin` y `matesLeveling.student` son anteriores a Supabase: nadie los lee, no se
   importan y no se borran.
 
@@ -275,7 +279,7 @@ nombres femeninos. No pide sesión, no consulta Supabase y no guarda nada.
 
 ### Logros del Grimorio
 
-17 insignias con rareza (común, raro, épico, legendario) y un secreto. **No dan puntos ni estrellas**
+32 insignias con rareza (común, raro, épico, legendario) y un secreto. **No dan puntos ni estrellas**
 ni cambian el repaso. La regla exacta de cada una está en «Logros» de `supabase/DESIGN.md`.
 
 - Las desbloquea el servidor (`private.evaluate_achievements()`): al cerrar la sesión
@@ -286,12 +290,13 @@ ni cambian el repaso. La regla exacta de cada una está en «Logros» de `supaba
   emblema (`tests/achievements.test.mjs` lo comprueba).
 - Un secreto sin desbloquear llega sin nombre, condición ni icono: se ve `??? · Logro secreto`.
 - Se muestran en `achievements.html`, en «Últimos logros» del inicio (hasta 3), en el resumen de la
-  sesión y en el panel (`Logros (X / 17)`, cerrada de entrada). El total sale del catálogo activo.
-- Las páginas del alumno tienen tres pestañas: `Inicio`, `Logros` y `Mis tarjetas`.
+  sesión y en el panel (`Logros (X / 32)`, cerrada de entrada). El total sale del catálogo activo.
+- Las páginas del alumno tienen tres pestañas: `Inicio`, `Logros` y `Mis tarjetas`. Al Bestiario se entra desde
+  la tarjeta del familiar del inicio.
 
 ### Celebraciones
 
-Puntos de clase, Perfect, estrella, rango y logros, en ese orden, en un `<dialog>` de una tarjeta por
+Puntos de clase, Perfect, estrella, rango, cofre y logros, en ese orden, en un `<dialog>` de una tarjeta por
 paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en «Celebraciones» de
 `supabase/DESIGN.md`.
 
@@ -303,6 +308,9 @@ paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en
   se celebra aquí no vuelve a salir allá, y si se cierra la pestaña antes de verlo, sí.
 - Premios del mismo tipo y origen van en una tarjeta. Más de 3 logros se juntan en una lista.
 - Nunca se muestra la nota del profesor: la respuesta no la trae.
+- **Cofre**: «Abrir cofre» llama a `open_chest()` y muestra lo que salió; los logros que dé se suman a los pasos
+  siguientes. Hasta 3 por diálogo. «Saltar» lo deja sin abrir y sigue avisando.
+- La evolución usa el mismo diálogo, pero la arma `pets.js`: no es algo pendiente del servidor.
 - Movimiento reducido: mismas tarjetas, sin animación.
 
 ## Voces (`assets/audio/`, `audio.js`)
@@ -320,7 +328,7 @@ paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en
 | `session/ok/` | Fin: el resto |
 | `milestone/rank_up/`, `milestone/star/` | Subida de rango y estrella, después del resultado |
 | `milestone/achievement/` | Uno o más logros nuevos: una sola vez, al final de todo |
-| `synth/chime` | Puntos de clase: campanazo de dos notas hecho con Web Audio, sin archivo |
+| `synth/chime`, `synth/chest`, `synth/evolve` | Puntos de clase, abrir un cofre y evolucionar: notas hechas con Web Audio, sin archivo. Respetan el silencio y no se solapan con las voces |
 
 - Los resultados (`perfect`, `comeback`, `good`, `ok`) se evalúan en ese orden
   (`sessionPool`). Una sesión terminada tiene todo corregido: **nunca** suena `retry`.
@@ -348,8 +356,20 @@ y «Copiar reporte» lista los marcados.
 
 ## Bestiario y cofres
 
-Solo existe el arte: 15 especies con 3 etapas y 4 cofres. Ninguna pantalla los usa todavía, y faltan su base de
-datos, la evolución y `pets.html`.
+15 especies con 3 etapas y 4 cofres. **No dan puntos ni estrellas** ni cambian el repaso, y nada se pierde por
+faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofres» de `supabase/DESIGN.md`.
+
+- **Cofre**: uno por sesión diaria terminada, según el rango; con Perfect, el del nivel siguiente. La extendida da
+  uno de Pergamino al día con 70 % o más a la primera.
+- **Experiencia**: cada punto nuevo (app o clase) es 1 XP del familiar equipado; 150 para la etapa 2 y 700 para la
+  3, en total. Una repetida da esencia (10, 20, 40, 80), que se invierte 1 a 1.
+- Las especies sin descubrir llegan sin nombre: se ven en silueta, con `???` y su rareza.
+- Los nombres salen de la base; el dibujo se elige por su llave. La rareza de una criatura es común, rara, épica o
+  **mítica** (la de un logro, legendario).
+- Nada de esto lo edita el profesor desde el panel: solo lo mira.
+- Las criaturas se mueven sin parar, así que donde salen hay un botón de pausa (WCAG 2.2.2).
+
+### Dibujos
 
 - **Criaturas**: `assets/pets/<especie>_s<1|2|3>.webp`, 256×64 (4 cuadros de 64×64). Se animan con CSS y
   `steps(4)`. **Cofres**: `assets/chests/<cofre>.webp`, 144×48 (cerrado, grieta, abierto; cuadros de 48×48).
@@ -370,7 +390,8 @@ datos, la evolución y `pets.html`.
 `npm install` una vez en `tests/arnes` y en `supabase/tests`; después `node tests/screenshots-recorrido.mjs [filtro]` desde
 la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ruta). Con `logros` como
 filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con `celebraciones`, en
-`.impeccable/capturas/celebraciones/`.
+`.impeccable/capturas/celebraciones/`; con `bestiario-sistema`, en `.impeccable/capturas/bestiario-sistema/`.
+Con otro `ARNES_PORT` caben varias corridas a la vez.
 
 - Levanta PostgreSQL, PostgREST y un Auth imitado en 127.0.0.1, con datos de ejemplo. Nunca toca el
   proyecto real.
@@ -386,8 +407,8 @@ filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con
 - Al tocar interfaz usar las skills `frontend-design`, `impeccable` (modo herramienta) y
   `design:accessibility-review`.
 - Verificar en **360 px, 390 px y 1280 px** y auditar con axe: **0 infracciones WCAG 2.2 AA**
-  en `login.html`, `index.html`, `study.html`, `cards.html`, `achievements.html` y `admin.html`, sin
-  errores propios en consola.
+  en `login.html`, `index.html`, `study.html`, `cards.html`, `achievements.html`, `pets.html` y `admin.html`,
+  sin errores propios en consola.
 - **No añadir enlaces visibles a `admin.html` desde las páginas del alumno.**
 - No dejar usuarios ni filas de prueba en el proyecto real de Supabase.
 
@@ -407,6 +428,8 @@ filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con
   comandos están en «Al conectar la app» de `supabase/DESIGN.md`.
 - **Falta aplicar `20261223230000_celebraciones_grimorio.sql` en el proyecto real**, justo antes de
   publicar: con la página anterior, la subida de rango se repetiría en cada cierre.
+- **Falta aplicar `20261224120000_bestiario_cofres.sql` en el proyecto real**, junto con las anteriores y justo antes
+  de publicar.
 - `node --test` cubre el repaso, la elección de voz, la regla de usuario, los errores, los datos del alumno, la
   cola de envíos y lo que el panel calcula (mazos, reglas, tarjetas). De la interfaz contra
   Supabase solo quedan en el repositorio las capturas.
