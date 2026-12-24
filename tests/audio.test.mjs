@@ -6,8 +6,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { POOLS, clipsOf, createQueue, endPools, sessionPool, verdictPool } from '../assets/js/audio.js';
+import { existsSync, readdirSync } from 'node:fs';
+import { POOLS, SFX, clipsOf, createQueue, cryOf, endPools, fileAndRate, sessionPool, verdictPool } from '../assets/js/audio.js';
 import { completeSession, recordFail, recordGood } from '../assets/js/gamification.js';
 
 const DAY = '2026-12-16';
@@ -92,7 +92,7 @@ test('la cola no empieza una voz hasta que termina la anterior', async () => {
         log.push(clip);
         done = end;
         return { cancel() {} };
-    }, 1);
+    }, () => 1);
     queue.add('resultado', 'logro');
     assert.deepEqual(log, ['resultado']);
     done();
@@ -100,8 +100,24 @@ test('la cola no empieza una voz hasta que termina la anterior', async () => {
     assert.deepEqual(log, ['resultado', 'logro']);
 });
 
-test('cada voz declarada tiene su archivo', () => {
-    for (const clip of Object.keys(POOLS).flatMap(clipsOf)) {
+test('cada sonido declarado tiene su archivo, y cada efecto generado está declarado', () => {
+    const effects = Object.entries(SFX).flatMap(([folder, names]) => names.map((name) => `${folder}/${name}`));
+    for (const clip of [...Object.keys(POOLS).flatMap(clipsOf), ...effects]) {
         assert.ok(existsSync(new URL(`../assets/audio/${clip}.mp3`, import.meta.url)), clip);
     }
+    for (const folder of Object.keys(SFX)) {
+        const files = readdirSync(new URL(`../assets/audio/${folder}`, import.meta.url)).map((name) => name.replace('.mp3', ''));
+        assert.deepEqual(files.sort(), [...SFX[folder]].sort(), folder);
+    }
+});
+
+test('el grito es el mismo archivo en las tres etapas, cada vez más grave', () => {
+    const stages = [1, 2, 3].map((stage) => fileAndRate(cryOf('zorro_grafito', stage)));
+    assert.deepEqual([...new Set(stages.map(({ file }) => file))], ['sfx/pets/zorro_grafito']);
+    assert.deepEqual(stages.map(({ rate }) => rate), [1.14, 1, 0.88]);
+    assert.equal(fileAndRate('session/ok/no_esta_mal').rate, 1);
+});
+
+test('los efectos no son voces: no se descargan con la página', () => {
+    assert.ok(Object.keys(POOLS).every((folder) => !folder.startsWith('sfx/')));
 });

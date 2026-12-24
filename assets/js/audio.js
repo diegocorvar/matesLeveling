@@ -1,10 +1,11 @@
 /*
- * Voces de la sesión de estudio. Suenan de una en una: la de una tarjeta corta a la
+ * Voces de la sesión de estudio y efectos del Bestiario. Suenan de una en una: la de una tarjeta corta a la
  * anterior; las del final se encadenan con una pausa. Con Web Audio las voces ya están
  * decodificadas en memoria; si no se puede, se usa <audio>. Un fallo nunca se muestra.
  * La primera mitad son funciones puras, sin navegador.
  */
 
+import { SPECIES_KEYS } from './bestiary.js';
 import { handOffVoice, loadAudioPrefs, saveAudioPrefs, takeHandedVoice } from './storage.js';
 
 /** Carpeta de assets/audio/ → archivos (.mp3). La carpeta es el contexto en que suenan. */
@@ -25,26 +26,41 @@ export const POOLS = {
     'milestone/achievement': ['logro'],
 };
 
-/** Sonidos que se sintetizan aquí, sin archivo: el campanazo de clase, abrir un cofre y evolucionar. */
-export const CHIME = 'synth/chime';
-export const CHEST = 'synth/chest';
-export const EVOLVE = 'synth/evolve';
-
-/** De cada uno, sus notas: frecuencia y cuándo entra, en segundos. */
-const TUNES = {
-    [CHIME]: [[784, 0], [1174.7, 0.13]],
-    // acorde mayor que se abre hacia arriba
-    [CHEST]: [[523.3, 0], [659.3, 0.08], [784, 0.16], [1046.5, 0.24]],
-    // sube, espera y se resuelve
-    [EVOLVE]: [[392, 0], [523.3, 0.18], [659.3, 0.36], [784, 0.54], [1046.5, 0.9], [1318.5, 0.9]],
+/**
+ * Efectos del Bestiario (scripts/generate_bestiary_sfx.py). No los descarga init(): cada pantalla pide
+ * los suyos con prepare() cuando ya se sabe que van a sonar.
+ */
+export const SFX = {
+    'sfx/chest': [
+        'shake_pergamino', 'shake_cuarzo', 'shake_astral', 'shake_mitico',
+        'reveal_common', 'reveal_rare', 'reveal_epic', 'reveal_mythic', 'essence_gain',
+    ],
+    'sfx/evolution': ['evolve_s2', 'evolve_s3'],
+    'sfx/pets': SPECIES_KEYS,
 };
+
+/** Un solo archivo por especie: la cría suena más aguda y la adulta más grave. */
+export const CRY_RATES = { 1: 1.14, 2: 1, 3: 0.88 };
+/** El grito de una criatura en esa etapa: «sfx/pets/<especie>@<etapa>». */
+export const cryOf = (species, stage) => `sfx/pets/${species}@${stage}`;
+/** Archivo y velocidad de un sonido. */
+export function fileAndRate(clip) {
+    const [file, stage] = clip.split('@');
+    return { file, rate: CRY_RATES[stage] ?? 1 };
+}
+
+/** El campanazo de clase se sintetiza aquí, sin archivo: frecuencia y entrada (s) de cada nota. */
+export const CHIME = 'synth/chime';
+const CHIME_NOTES = [[784, 0], [1174.7, 0.13]];
 /** Cuánto tarda en apagarse cada nota. */
 const RING_SECONDS = 0.7;
 
 export const clipsOf = (folder) => POOLS[folder].map((name) => `${folder}/${name}`);
 
-/** Pausa entre dos voces encadenadas. */
+/** Pausa entre dos voces encadenadas. Un efecto entra casi pegado: es la misma jugada. */
 export const GAP_MS = 320;
+export const SFX_GAP_MS = 80;
+const gapBefore = (clip) => (clip.startsWith('sfx/') ? SFX_GAP_MS : GAP_MS);
 /** En un «casi», cuántas veces suena la voz del motivo en lugar de la general. */
 const REASON_SHARE = 0.7;
 /** Motivos de «casi» que son de simplificar; el resto son de forma. */
@@ -100,9 +116,9 @@ export function endPools(summary, { rankUp = false } = {}) {
 
 /**
  * Cola de una sola voz. start(clip, done) devuelve { cancel } y llama a done cuando
- * termina (nunca antes de devolver).
+ * termina (nunca antes de devolver). gap(clip) es la pausa que va antes de ese.
  */
-export function createQueue(start, gap = GAP_MS) {
+export function createQueue(start, gap = gapBefore) {
     let pending = [];
     let active = null;
     let timer = null;
@@ -115,7 +131,7 @@ export function createQueue(start, gap = GAP_MS) {
             timer = setTimeout(() => {
                 timer = null;
                 pump();
-            }, gap);
+            }, gap(pending[0]));
         });
     }
 
@@ -136,7 +152,7 @@ export function createQueue(start, gap = GAP_MS) {
 
 /* ---------- Navegador ---------- */
 
-const url = (clip) => new URL(`../audio/${clip}.mp3`, import.meta.url).href;
+const url = (file) => new URL(`../audio/${file}.mp3`, import.meta.url).href;
 
 /** Avisa qué voz empieza ('start') y cuál termina ('end'), con la voz en «detail». */
 export const voiceEvents = new EventTarget();
@@ -148,11 +164,11 @@ let context = null;
 let prefs = null;
 
 /** Descarga y decodifica sin esperar a ningún gesto. */
-function preload(clip) {
+function preload(file) {
     const Decoder = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
     if (!Decoder) return Promise.resolve();
-    if (!loading.has(clip)) {
-        loading.set(clip, fetch(url(clip))
+    if (!loading.has(file)) {
+        loading.set(file, fetch(url(file))
             .then((response) => {
                 if (!response.ok) throw new Error(response.status);
                 return response.arrayBuffer();
@@ -161,10 +177,10 @@ function preload(clip) {
             .then((data) => new Promise((resolve, reject) => {
                 new Decoder(1, 1, 44100).decodeAudioData(data, resolve, reject);
             }))
-            .then((buffer) => { buffers.set(clip, buffer); })
+            .then((buffer) => { buffers.set(file, buffer); })
             .catch(() => { /* se intentará con <audio> */ }));
     }
-    return loading.get(clip);
+    return loading.get(file);
 }
 
 /** Los navegadores solo dejan sonar después de un toque o una tecla. */
@@ -187,11 +203,11 @@ function unlock() {
 }
 
 /** Notas suaves que se apagan solas. */
-function ring(tune) {
+function ring() {
     const out = context.createGain();
     out.connect(context.destination);
     const at = context.currentTime;
-    for (const [hertz, delay] of tune) {
+    for (const [hertz, delay] of CHIME_NOTES) {
         const note = context.createOscillator();
         const volume = context.createGain();
         note.frequency.value = hertz;
@@ -202,7 +218,7 @@ function ring(tune) {
         note.start(at + delay);
         note.stop(at + delay + RING_SECONDS);
     }
-    return { ms: (tune.at(-1)[1] + RING_SECONDS) * 1000 + 20, stop: () => out.disconnect() };
+    return { ms: (CHIME_NOTES.at(-1)[1] + RING_SECONDS) * 1000 + 20, stop: () => out.disconnect() };
 }
 
 function start(clip, done) {
@@ -225,23 +241,30 @@ function start(clip, done) {
     };
 
     tell('start', clip);
-    const buffer = buffers.get(clip);
+    const { file, rate } = fileAndRate(clip);
+    const buffer = buffers.get(file);
     try {
-        if (TUNES[clip]) {
+        if (clip === CHIME) {
             // sin Web Audio no suena, y no pasa nada
-            const bell = context ? ring(TUNES[clip]) : { ms: 0, stop };
+            const bell = context ? ring() : { ms: 0, stop };
             stop = bell.stop;
             giveUp(bell.ms);
         } else if (context && buffer) {
             const source = context.createBufferSource();
             source.buffer = buffer;
+            source.playbackRate.value = rate;
             source.connect(context.destination);
             source.onended = finish;
             stop = () => source.stop();
             source.start();
-            giveUp(buffer.duration * 1000 + 500);
+            giveUp((buffer.duration * 1000) / rate + 500);
         } else {
-            const element = new Audio(url(clip));
+            const element = new Audio(url(file));
+            // <audio> corrige el tono al cambiar la velocidad: aquí se quiere justo lo contrario
+            for (const name of ['preservesPitch', 'mozPreservesPitch', 'webkitPreservesPitch']) {
+                if (name in element) element[name] = false;
+            }
+            element.playbackRate = rate;
             element.onended = finish;
             element.onerror = finish;
             stop = () => element.pause();
@@ -274,10 +297,10 @@ function choose(key, pick) {
 
 const fromPool = (folder) => choose(folder, (last) => pickClip(clipsOf(folder), last));
 
-/** Voz de una tarjeta: interrumpe lo que estuviera sonando. */
-function say(clip) {
+/** Interrumpe lo que estuviera sonando. Con varias, se encadenan. */
+function say(...clips) {
     queue.clear();
-    queue.add(clip);
+    queue.add(...clips);
 }
 
 export const sound = {
@@ -293,24 +316,31 @@ export const sound = {
             .then(() => folders.filter((f) => !isCard(f)).flatMap(clipsOf).forEach(preload));
     },
 
+    /** Descarga esos sonidos por adelantado. Silenciado no gasta datos. */
+    prepare(...clips) {
+        if (!this.muted) clips.filter((clip) => clip !== CHIME).forEach((clip) => preload(fileAndRate(clip).file));
+    },
+
     get muted() {
-        return prefs?.muted ?? false;
+        prefs ??= loadAudioPrefs();
+        return prefs.muted;
     },
 
     set muted(value) {
+        prefs ??= loadAudioPrefs();
         prefs.muted = Boolean(value);
         saveAudioPrefs(prefs);
         if (prefs.muted) queue.clear();
     },
 
-    /** Una voz concreta, sin que cuente como la última de su contexto. */
-    play(clip) {
-        if (!this.muted) say(clip);
+    /** Unas voces concretas, en ese orden, sin que cuenten como las últimas de su contexto. */
+    play(...clips) {
+        if (!this.muted) say(...clips);
     },
 
     /** Igual, pero a continuación de lo que esté sonando. */
-    follow(clip) {
-        if (!this.muted) queue.add(clip);
+    follow(...clips) {
+        if (!this.muted) queue.add(...clips);
     },
 
     stop() {
@@ -338,7 +368,6 @@ export const sound = {
 
     /** Dice la voz encargada, si hay. Sin permiso de reproducción, no pasa nada. */
     speakHanded() {
-        prefs ??= loadAudioPrefs();
         const clip = takeHandedVoice();
         if (clip && !this.muted) say(clip);
     },

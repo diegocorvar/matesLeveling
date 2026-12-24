@@ -9,7 +9,7 @@
  * { kind, species_key, stage, title, rarity, refs }. La primera mitad son funciones puras.
  */
 
-import { CHEST, CHIME, EVOLVE, sound } from './audio.js';
+import { CHIME, cryOf, sound } from './audio.js';
 import { RARITIES, badgeSvg } from './achievement-emblems.js';
 import { applyTheme, emblemSvg } from './ranks-theme.js';
 import { ESSENCE_ICON, LAST_STAGE, PET_RARITIES, chestSprite, petSprite } from './bestiary.js';
@@ -29,8 +29,22 @@ const VOICES = {
     rank_up: 'milestone/rank_up/subiste_de_rango',
     achievement: 'milestone/achievement/logro',
     achievements: 'milestone/achievement/logro',
-    evolution: EVOLVE,
 };
+
+/** Lo que suena al llegar a una tarjeta, en orden. Un cofre cerrado espera a que lo toquen. */
+export function soundsOf({ kind, species_key: key, stage }) {
+    if (kind === 'chest') return [];
+    return kind === 'evolution' ? [`sfx/evolution/evolve_s${stage}`, cryOf(key, stage)] : [VOICES[kind]];
+}
+
+/** Al tocarlo. */
+export const shakeOf = ({ icon_key: type }) => `sfx/chest/shake_${type}`;
+
+/** Al abrirse: la fanfarria de su rareza y el grito de la cría; si ya la conocía, los cristales de esencia. */
+export const revealOf = ({ rarity, species_key: key, is_duplicate: repeated }) => [
+    `sfx/chest/reveal_${rarity}`,
+    repeated ? 'sfx/chest/essence_gain' : cryOf(key, 1),
+];
 
 /* ---------- Qué se muestra ---------- */
 
@@ -220,9 +234,10 @@ const ART = {
     star: () => `<i class="warmth"></i>${svg('0 0 120 120', `${STAR_BODY}${glint(20, 30, 11)}${glint(101, 24, 8)}${glint(98, 98, 10)}`, 'star-art')}`,
     rank_up: ({ theme_key: theme }) => `<i class="halo"></i>${wave(0)}${wave(1)}${SPARKS}${emblemSvg(theme)}`,
     achievement: (event) => shiningBadge(event),
+    // cerrado, el cofre es el botón: es lo que hay que tocar
     chest: ({ icon_key: type, found }) => (found
         ? `<i class="glow"></i>${wave(0)}${wave(1)}${petSprite(found.species_key, 1)}`
-        : `${wave(0)}${wave(1)}${chestSprite(type)}`),
+        : `${wave(0)}${wave(1)}<button type="button" class="chest-button"><i class="chest-halo"></i>${chestSprite(type)}</button>`),
     // la etapa anterior, que se vuelve luz, y la nueva encima
     evolution: ({ species_key: key, stage }) => `<i class="glow"></i>${svg('0 0 120 120', RAYS, 'rays')}${wave(0)}${wave(1)}`
         + `<div class="evolving-from">${petSprite(key, stage - 1)}</div><div class="evolving-to">${petSprite(key, stage)}</div>`,
@@ -230,7 +245,7 @@ const ART = {
 
 /* ---------- Diálogo ---------- */
 
-const MUTE_ICON = svg('0 0 24 24', '<path d="M4 9.5h3.5L13 5v14l-5.5-4.5H4z"/><path class="mute-on" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="mute-off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>');
+export const MUTE_ICON = svg('0 0 24 24', '<path d="M4 9.5h3.5L13 5v14l-5.5-4.5H4z"/><path class="mute-on" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="mute-off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>');
 
 const DIALOG = `
     <div class="celebration-head">
@@ -285,6 +300,10 @@ function badgeList(items) {
     return list;
 }
 
+/** Cuándo se abre el acorde de cada evolución, en segundos: ahí aparece la nueva etapa. */
+const BURST_AT = { 2: 0.65, 3: 1.1 };
+const CHEST_HINT = 'Toca el cofre para abrirlo';
+
 /** Llena la zona central con una tarjeta y devuelve lo que hay que anunciar. */
 function paint(stage, step, animated) {
     const texts = describe(step);
@@ -295,12 +314,15 @@ function paint(stage, step, animated) {
     stage.removeAttribute('style');
     if (step.kind === 'rank_up') applyTheme(stage, step.theme_key);
     else delete stage.dataset.rank;
+    if (step.kind === 'evolution') stage.style.setProperty('--burst', `${BURST_AT[step.stage]}s`);
+    const sealed = isSealed(step);
 
     const parts = [];
     if (ART[step.kind]) {
         const art = create('div', 'celebration-art');
-        art.setAttribute('aria-hidden', 'true');
         art.innerHTML = ART[step.kind](step);
+        if (sealed) art.querySelector('.chest-button').setAttribute('aria-label', `Abrir ${step.title}`);
+        else art.setAttribute('aria-hidden', 'true');
         parts.push(art);
     }
     const copy = create('div', 'celebration-copy');
@@ -315,6 +337,7 @@ function paint(stage, step, animated) {
     }
     if (texts.text) copy.append(create('p', 'celebration-text', texts.text));
     if (texts.note) copy.append(create('p', 'celebration-text', texts.note));
+    if (sealed) copy.append(create('p', 'celebration-hint', CHEST_HINT));
     parts.push(copy);
     if (step.items) parts.push(badgeList(step.items));
     stage.replaceChildren(...parts);
@@ -324,19 +347,21 @@ function paint(stage, step, animated) {
     else stage.removeAttribute('tabindex');
 
     const names = step.items?.map((item) => item.title).join(', ');
-    return [texts.spoken ?? texts.title, texts.name, texts.tag, texts.essence, texts.text, texts.note, names]
+    return [texts.spoken ?? texts.title, texts.name, texts.tag, texts.essence, texts.text, texts.note, names, sealed && CHEST_HINT]
         .filter(Boolean).map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(' ');
 }
 
 /** Lo mínimo que se sacude un cofre, aunque el servidor conteste antes, y lo que se ve abierto. */
-const SHAKE_MS = 900;
+const SHAKE_MS = 700;
 const BURST_MS = 420;
+const isSealed = (step) => step.kind === 'chest' && !step.found;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
  * Abre el diálogo con esos eventos y espera a que el alumno lo cierre: «Listo», «Saltar» o Escape.
  * Devuelve los refs de todos, vistos o saltados. chained: viene del final del estudio, así que la
  * primera voz espera a la del resultado, y la del Perfect sobra porque esa ya lo dice.
+ * Un cofre se abre tocándolo; «Siguiente» no aparece hasta que se ve lo que traía.
  * openChest(id): pide abrir ese cofre y devuelve lo que salió; sin ella, los cofres no se muestran.
  * reducedMotion: solo para probar sin cambiar el sistema.
  */
@@ -354,6 +379,10 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
     const $ = (selector) => dialog.querySelector(selector);
     const [stage, next, skip, mute] = ['.celebration-step', '.celebration-next', '.celebration-skip', '.celebration-mute'].map($);
     let index = 0;
+    let opening = false;
+
+    /** El cofre cerrado, o el botón de avanzar. */
+    const focusMain = () => (next.hidden ? $('.chest-button') : next).focus();
 
     function show() {
         const step = steps[index];
@@ -366,12 +395,13 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
             visible.setAttribute('aria-hidden', 'true');
             count.append(visible, create('span', 'sr-only', `Novedad ${index + 1} de ${steps.length}`));
         }
-        const sealed = step.kind === 'chest' && !step.found;
+        const sealed = isSealed(step);
         next.textContent = last ? 'Listo' : 'Siguiente';
-        if (sealed) next.textContent = 'Abrir cofre';
+        next.hidden = sealed;
         // en la última, «Listo» hace lo mismo; un cofre cerrado se puede dejar para después
         skip.hidden = last && !sealed;
         $('[role=status]').textContent = spoken;
+        focusMain();
 
         // un cofre suena al abrirse, no al llegar
         if (step.kind === 'chest') {
@@ -379,22 +409,32 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
             return;
         }
         if (chained && step.kind === 'perfect') return;
-        if (chained && index === 0) sound.follow(VOICES[step.kind]);
-        else sound.play(VOICES[step.kind]);
+        if (chained && index === 0) sound.follow(...soundsOf(step));
+        else sound.play(...soundsOf(step));
     }
 
     /** Pide lo que hay dentro mientras se sacude, y lo enseña. Si falla, sigue cerrado y se puede repetir. */
     async function unseal() {
+        if (opening) return;
+        opening = true;
         const step = steps[index];
-        const chest = $('.sprite.is-chest');
+        const [button, chest, hint] = ['.chest-button', '.sprite.is-chest', '.celebration-hint'].map($);
         $('.celebration-error')?.remove();
-        next.setAttribute('aria-disabled', 'true');
-        next.textContent = 'Abriendo…';
+        button.setAttribute('aria-disabled', 'true');
+        hint.textContent = 'Abriendo…';
+        $('[role=status]').textContent = 'Abriendo…';
         chest.dataset.state = animated ? 'opening' : 'cracked';
+        sound.play(shakeOf(step));
         try {
-            const [found] = await Promise.all([openChest(step.refs[0].slice('chest:'.length)), animated && wait(SHAKE_MS)]);
+            const request = openChest(step.refs[0].slice('chest:'.length)).then((found) => {
+                sound.prepare(...revealOf(found));
+                return found;
+            });
+            const [found] = await Promise.all([request, animated && wait(SHAKE_MS)]);
             if (!dialog.open) return;
-            sound.play(CHEST);
+            // sin animación el cofre se abre enseguida: la fanfarria espera a que acabe la sacudida
+            if (animated) sound.play(...revealOf(found));
+            else sound.follow(...revealOf(found));
             if (animated) {
                 stage.classList.add(`rarity-${found.rarity}`, 'is-bursting');
                 chest.dataset.state = 'open';
@@ -406,12 +446,13 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
         } catch (error) {
             console.warn(error);
             chest.dataset.state = 'closed';
+            button.removeAttribute('aria-disabled');
+            hint.textContent = 'Toca el cofre para reintentar';
             const message = create('p', 'celebration-error', `${error.message} Tu cofre sigue guardado.`);
             message.setAttribute('role', 'alert');
-            $('.celebration-copy').append(message);
-            next.textContent = 'Reintentar';
+            hint.before(message);
         } finally {
-            next.removeAttribute('aria-disabled');
+            opening = false;
         }
     }
 
@@ -421,10 +462,9 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
         renderMute();
     });
     skip.addEventListener('click', () => dialog.close());
+    stage.addEventListener('click', ({ target }) => { if (target.closest('.chest-button')) unseal(); });
     next.addEventListener('click', () => {
-        if (next.getAttribute('aria-disabled')) return;
-        if (steps[index].kind === 'chest' && !steps[index].found) unseal();
-        else if (++index < steps.length) show();
+        if (++index < steps.length) show();
         else dialog.close('done');
     });
     dialog.addEventListener('keydown', (event) => {
@@ -447,8 +487,11 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
         }, { once: true });
         document.body.append(dialog);
         renderMute();
+        for (const step of steps) {
+            if (isSealed(step)) sound.prepare(shakeOf(step), 'sfx/chest/essence_gain', ...Object.keys(PET_RARITIES).map((rarity) => `sfx/chest/reveal_${rarity}`));
+            else sound.prepare(...soundsOf(step));
+        }
         dialog.showModal();
         show();
-        next.focus();
     });
 }

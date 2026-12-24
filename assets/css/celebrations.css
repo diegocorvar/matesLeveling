@@ -390,6 +390,64 @@
     width: 9rem;
 }
 
+/* el cofre cerrado es el botón: 192 px para el pulgar */
+.celebration .chest-button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    align-self: center;
+    width: 12rem;
+    height: 12rem;
+    padding: 0;
+    border: 0;
+    border-radius: 1.5rem;
+    background: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.12s ease-out;
+}
+
+.celebration .chest-button > * {
+    grid-area: 1 / 1;
+}
+
+.celebration .chest-button:focus-visible {
+    outline-offset: 0;
+}
+
+.celebration .chest-button:not([aria-disabled]):active {
+    transform: scale(0.95);
+}
+
+.celebration .chest-button[aria-disabled] {
+    cursor: progress;
+}
+
+.chest-halo {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 26%, transparent), transparent);
+    opacity: 0.7;
+    transition: opacity 0.2s;
+}
+
+.chest-button[aria-disabled] .chest-halo {
+    opacity: 0.3;
+}
+
+@media (hover: hover) {
+    .chest-button:not([aria-disabled]):hover .chest-halo {
+        opacity: 1;
+    }
+}
+
+.celebration-hint {
+    margin-top: var(--space-2);
+    font-weight: 700;
+}
+
 /* mancha de luz con el color de la rareza, detrás de lo que salió */
 .glow {
     align-self: center;
@@ -424,13 +482,6 @@
     color: #ff8a8a;
     font-weight: 700;
     text-wrap: balance;
-}
-
-.celebration-next[aria-disabled] {
-    background: #2e2e2e;
-    box-shadow: none;
-    color: #b8b8b8;
-    cursor: progress;
 }
 
 /* ---------- 6 · Logros ---------- */
@@ -556,6 +607,15 @@
         animation: chest-drop 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
     }
 
+    /* tres latidos y se queda quieto: invita, pero no se mueve más de cinco segundos */
+    [data-motion='full'] .chest-button:not([aria-disabled]) .chest-halo {
+        animation: halo-beat 1.4s ease-in-out 0.5s 3;
+    }
+
+    [data-motion='full'] .chest-button:not([aria-disabled]) .pixels {
+        animation: chest-nudge 1.4s ease-in-out 0.5s 3;
+    }
+
     [data-motion='full'] :is(.is-bursting, .is-found) .wave {
         animation: wave-out 0.9s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--turn) * 0.16s);
     }
@@ -572,25 +632,25 @@
         animation: figure-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.35s backwards;
     }
 
-    /* la de antes parpadea hasta volverse luz (0.9 s) y ahí aparece la nueva, con el acorde */
+    /* la de antes parpadea hasta volverse luz y ahí aparece la nueva, con el acorde (--burst) */
     [data-motion='full'] .evolving-from {
-        animation: turn-to-light 0.95s steps(1);
+        animation: turn-to-light calc(var(--burst) + 0.05s) steps(1);
     }
 
     [data-motion='full'] .evolving-to {
-        animation: pet-emerge 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.9s backwards;
+        animation: pet-emerge 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--burst) backwards;
     }
 
     [data-motion='full'] .is-evolution .wave {
-        animation: wave-out 1s cubic-bezier(0.16, 1, 0.3, 1) calc(0.9s + var(--turn) * 0.2s);
+        animation: wave-out 1s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--burst) + var(--turn) * 0.2s);
     }
 
     [data-motion='full'] .rays {
-        animation: rays-out 1.1s cubic-bezier(0.16, 1, 0.3, 1) 0.9s backwards;
+        animation: rays-out 1.1s cubic-bezier(0.16, 1, 0.3, 1) var(--burst) backwards;
     }
 
     [data-motion='full'] .is-evolution .celebration-copy {
-        animation: celebration-fade 0.4s ease-out 0.95s backwards;
+        animation: celebration-fade 0.4s ease-out calc(var(--burst) + 0.05s) backwards;
     }
 
     [data-motion='full'] .is-achievement .emblem :is(.emblem-frame, .emblem-ring, .emblem-glyph) {
@@ -670,6 +730,15 @@
 
 @keyframes chest-drop {
     from { opacity: 0; transform: translateY(-1.5rem); }
+}
+
+@keyframes halo-beat {
+    50% { opacity: 1; transform: scale(1.12); }
+}
+
+@keyframes chest-nudge {
+    0%, 55%, 100% { transform: none; }
+    25% { transform: translateY(-6px); }
 }
 
 @keyframes pet-emerge {

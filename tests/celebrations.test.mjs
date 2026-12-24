@@ -2,8 +2,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_CHESTS, MAX_SINGLE_ACHIEVEMENTS, VOICE_FOLDERS, dayRange, describe, digest, toSteps, withAchievements, wonIn } from '../assets/js/celebrations.js';
-import { POOLS } from '../assets/js/audio.js';
+import { MAX_CHESTS, MAX_SINGLE_ACHIEVEMENTS, VOICE_FOLDERS, dayRange, describe, digest, revealOf, shakeOf, soundsOf, toSteps, withAchievements, wonIn } from '../assets/js/celebrations.js';
+import { POOLS, SFX, fileAndRate } from '../assets/js/audio.js';
 
 const award = (kind, source, amount, dates = ['2026-12-23'], refs = dates.map((_, i) => `${kind}:${source}:${i}`)) => (
     { kind, source, amount, awarded_on: dates, title: null, refs });
@@ -72,6 +72,18 @@ test('las voces de las celebraciones existen', () => {
 
 const chest = (id, source = 'daily') => ({ kind: 'chest', source, amount: 1, title: 'Cofre de Pergamino', icon_key: 'pergamino', refs: [`chest:${id}`] });
 const found = (fields) => ({ species_key: 'zorro_grafito', species_name: 'Zorro de Grafito', rarity: 'common', is_duplicate: false, essence: 0, pity: null, is_equipped: false, new_achievements: [], ...fields });
+
+test('un cofre se sacude al tocarlo y al abrirse suena su rareza y después lo que salió', () => {
+    const files = new Set(Object.entries(SFX).flatMap(([folder, names]) => names.map((name) => `${folder}/${name}`)));
+    assert.deepEqual(soundsOf(chest(1)), []);
+    assert.equal(shakeOf(chest(1)), 'sfx/chest/shake_pergamino');
+    assert.deepEqual(revealOf(found()), ['sfx/chest/reveal_common', 'sfx/pets/zorro_grafito@1']);
+    assert.deepEqual(revealOf(found({ rarity: 'mythic', is_duplicate: true })), ['sfx/chest/reveal_mythic', 'sfx/chest/essence_gain']);
+    assert.deepEqual(soundsOf({ kind: 'evolution', species_key: 'zorro_grafito', stage: 3 }), ['sfx/evolution/evolve_s3', 'sfx/pets/zorro_grafito@3']);
+    for (const clip of [shakeOf(chest(1)), ...revealOf(found()), ...soundsOf({ kind: 'evolution', species_key: 'zorro_grafito', stage: 2 })]) {
+        assert.ok(files.has(fileAndRate(clip).file), clip);
+    }
+});
 
 test('un cofre cerrado dice de dónde salió; abierto, qué traía', () => {
     assert.equal(describe(chest(1)).name, 'Cofre de Pergamino');
