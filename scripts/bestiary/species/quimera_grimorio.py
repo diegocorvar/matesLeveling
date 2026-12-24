@@ -73,26 +73,35 @@ def paws(p, y, spots, toes='k'):
 
 def stage1(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # asomado por encima del grimorio abierto
-    snake(p, ((46, 52, 2.4), (52, 46, 2.2), (50, 40, 2), (54, 35, 1.9)), f, 0.9)
-    with p.at(0, b):
-        p.fill(p.blob((18, 50), (22, 42), (32, 39), (42, 42), (46, 50), (32, 54)), 'dm', shade=1)
+    # el grimorio abierto
     p.fill(p.hard((4, 51), (60, 51), (60, 60), (4, 60)), 'kd', shade=2)
     p.line('G', (4, 60), (60, 60))
     for side in (0, 1):
         with p.mirror(32) if side else p.at():
-            sheet = p.fill(p.hard(curve((6, 50), (13, 45.6), (23, 46), (32, 50.6)), (32, 58.6), curve((32, 58.6), (23, 55), (13, 55), (6, 58))), 'lp', shade=2)
+            sheet = p.fill(p.hard(curve((6, 50), (13, 46), (23, 46), (32, 50.6)), (32, 59), curve((32, 59), (23, 57), (13, 57), (6, 58.4))), 'lp', shade=2)
             for y in (50, 52.6):
-                p.line('g', *[(x, y + dy) for x, dy in ((9, 0), (13, -1), (19, -1))], within=sheet)
+                p.line('g', *[(x, y + dy) for x, dy in ((9, 0), (13, -1), (17, -1))], within=sheet)
     p.line('l', (32, 51), (32, 58))
+    p.px('l', (31, 57), (33, 57))
+    # echada encima: la cola nace de la cadera y el pecho, los hombros y los brazos son una sola masa
+    snake(p, ((40, 47, 2.8), (48, 48, 2.6), (53, 44, 2.3), (51, 39, 2), (54, 34, 1.9)), f, 0.9)
+    body = p.hard(curve((17, 54), (18, 47), (22, 41), (32, 38), (42, 41), (46, 47), (47, 54)), (38, 54), (26, 54))
+    body = p.fill(body, 'dml', shade=1, shine=1)
+    p.patch(body, p.hard((28, 44), (36, 44), (35, 50), (32, 53), (29, 50)), 'l')
+    # pliegue entre el brazo y el pecho
+    for side in (-1, 1):
+        p.line('d', (32 + side * 7, 49), (32 + side * 6, 53), within=body)
+    # sombra de contacto sobre la hoja y, encima, las patas
+    for x in (21, 43):
+        p.fill(p.hard((x - 4, 53), (x + 4, 53), (x + 3.4, 55), (x - 3.4, 55)), 'd', shade=0, seam=False)
+    paws(p, 54, (21, 43))
     with p.at(0, b):
         # copete turquesa
         for dx, dy in ((-6, -3), (6, -3), (0, -5.4)):
-            p.fill(p.hard((32 + dx * 0.5 - 3, 32), (32 + dx, 28 + dy + s * 0.4), (32 + dx * 0.5 + 3, 32)), 'tT', shade=1)
-        lion(p, 32, 38, f, 1.3, True)
+            p.fill(p.hard((32 + dx * 0.5 - 3, 31), (32 + dx, 28 + dy + s * 0.4), (32 + dx * 0.5 + 3, 31)), 'tT', shade=1)
+        lion(p, 32, 37, f, 1.22, True)
         for side in (-1, 1):
-            ram(p, 32 + side * 5, 32.4, side, 0.62)
-    paws(p, 52, (20, 44))
+            ram(p, 32 + side * 5, 31.6, side, 0.62)
 
 
 def stage2(p, f):
