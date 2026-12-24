@@ -5,12 +5,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ICON_KEYS, RARITIES, badgeSvg, recentFirst, unlockedDay } from '../assets/js/achievement-emblems.js';
 
-const migration = readFileSync(new URL('../supabase/migrations/20261223213000_logros_grimorio.sql', import.meta.url), 'utf8');
-const catalog = [...migration.matchAll(/^ {4}\('([a-z_0-9]+)', '[a-z]+', '[^']+',\s+'[^']+', '([a-z]+)', '([a-z_0-9]+)', (true|false), \d+\)/gm)]
+const migrations = ['20261223213000_logros_grimorio', '20261224120000_bestiario_cofres']
+    .map((name) => readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), 'utf8')).join('\n');
+const catalog = [...migrations.matchAll(/^ {4}\('([a-z_0-9]+)', '[a-z]+', '[^']+',\s+'[^']+', '([a-z]+)', '([a-z_0-9]+)', (true|false), \d+\)/gm)]
     .map(([, key, rarity, icon_key]) => ({ key, rarity, icon_key }));
 
 test('cada logro del catálogo tiene su emblema y una rareza con nombre', () => {
-    assert.equal(catalog.length, 17);
+    assert.equal(catalog.length, 32);
+    assert.equal(new Set(catalog.map((a) => badgeSvg(a))).size, 32);
     assert.deepEqual(catalog.map((a) => a.icon_key).sort(), [...ICON_KEYS].sort());
     for (const { rarity } of catalog) assert.ok(RARITIES[rarity], rarity);
 });

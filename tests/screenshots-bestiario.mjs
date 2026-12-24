@@ -110,14 +110,14 @@ const views = [
             await page.getByRole('button', { name: `Abrir cofre ${name}` }).focus();
             await page.keyboard.press('Enter');
         }
-        assert.equal(await page.locator('[data-state="opening"]').count(), 4);
-        await page.waitForFunction(() => document.querySelectorAll('[data-state="open"]').length === 4);
+        assert.equal(await page.locator('.chest-live [data-state="opening"]').count(), 4);
+        await page.waitForFunction(() => document.querySelectorAll('.chest-live [data-state="open"]').length === 4);
         await page.waitForTimeout(500);
     }],
     ['390-movimiento-reducido', { width: 390, reducedMotion: 'reduce' }, async (page) => {
         assert.equal(await page.$eval('.is-pet .pixels', (node) => getComputedStyle(node).animationName), 'none');
         await press(page, 'Abrir cofre mítico');
-        assert.equal(await page.locator('[data-state="open"]').count(), 1, 'se abre sin sacudirse');
+        assert.equal(await page.locator('.chest-live [data-state="open"]').count(), 1, 'se abre sin sacudirse');
     }],
     ['1280-selector-reducido', { width: 1280 }, async (page) => {
         await page.getByLabel('Movimiento').selectOption('reduced');

@@ -3,33 +3,32 @@
  * y se cambian los data-* del <body>. Los nombres repiten los de scripts/bestiary/species/.
  */
 
-import { RARITIES } from '../assets/js/achievement-emblems.js';
-import { EXT_ACHIEVEMENTS, extBadgeSvg } from '../assets/js/achievement-emblems-ext.js';
+import { RARITIES, badgeSvg } from '../assets/js/achievement-emblems.js';
+import { chestSprite, petSprite } from '../assets/js/bestiary.js';
 
-/* shadow: centro y ancho de la sombra de cada etapa, en píxeles del dibujo; flies: etapas que no pisan el suelo */
 const GROUPS = [
     { title: 'Comunes', species: [
-        { key: 'ajolote_tinta', name: 'Ajolote de Tinta', shadow: [[30, 43], [32, 42], [32, 61]], flies: [3] },
-        { key: 'buho_papiro', name: 'Búho de Papiro', shadow: [[33, 34], [32, 59], [32, 61]], flies: [3] },
-        { key: 'zorro_grafito', name: 'Zorro de Grafito', shadow: [[26, 41], [32, 36], [36, 40]] },
-        { key: 'tortuga_abaco', name: 'Tortuga Ábaco', shadow: [[30, 43], [32, 45], [32, 48]] },
-        { key: 'escarabajo_compas', name: 'Escarabajo Compás', shadow: [[30, 37], [28, 49], [33, 58]], flies: [3] },
+        { key: 'ajolote_tinta', name: 'Ajolote de Tinta' },
+        { key: 'buho_papiro', name: 'Búho de Papiro' },
+        { key: 'zorro_grafito', name: 'Zorro de Grafito' },
+        { key: 'tortuga_abaco', name: 'Tortuga Ábaco' },
+        { key: 'escarabajo_compas', name: 'Escarabajo Compás' },
     ] },
     { title: 'Raras', species: [
-        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [[38, 41], [30, 38], [28, 41]] },
-        { key: 'murcielago_astral', name: 'Murciélago Astral', shadow: [[34, 53], [32, 61], [32, 59]], flies: [1, 2, 3] },
-        { key: 'tigre_cuarzo', name: 'Tigre de Cuarzo', shadow: [[32, 37], [31, 38], [27, 46]] },
-        { key: 'serpiente_fractal', name: 'Serpiente Fractal', shadow: [[32, 52], [34, 55], [32, 61]] },
+        { key: 'can_tricefalo', name: 'Can Tricéfalo' },
+        { key: 'murcielago_astral', name: 'Murciélago Astral' },
+        { key: 'tigre_cuarzo', name: 'Tigre de Cuarzo' },
+        { key: 'serpiente_fractal', name: 'Serpiente Fractal' },
     ] },
     { title: 'Épicas', species: [
-        { key: 'hipogrifo_runico', name: 'Hipogrifo Rúnico', shadow: [[30, 31], [30, 37], [20, 27]] },
-        { key: 'fenix_margen', name: 'Fénix del Margen', shadow: [[26, 30], [26, 37], [32, 59]], flies: [3] },
-        { key: 'golem_angulos', name: 'Gólem de Ángulos', shadow: [[31, 26], [32, 35], [32, 61]] },
-        { key: 'manticora_algebra', name: 'Mantícora de Álgebra', shadow: [[34, 37], [34, 47], [34, 47]] },
+        { key: 'hipogrifo_runico', name: 'Hipogrifo Rúnico' },
+        { key: 'fenix_margen', name: 'Fénix del Margen' },
+        { key: 'golem_angulos', name: 'Gólem de Ángulos' },
+        { key: 'manticora_algebra', name: 'Mantícora de Álgebra' },
     ] },
     { title: 'Míticas', species: [
-        { key: 'dragon_infinito', name: 'Dragón del Infinito', shadow: [[28, 41], [32, 49], [30, 55]] },
-        { key: 'quimera_grimorio', name: 'Quimera del Grimorio', shadow: [[32, 61], [32, 55], [36, 55]] },
+        { key: 'dragon_infinito', name: 'Dragón del Infinito' },
+        { key: 'quimera_grimorio', name: 'Quimera del Grimorio' },
     ] },
 ];
 
@@ -41,47 +40,62 @@ const CHESTS = [
 ];
 const CHEST_FRAMES = ['Cerrado', 'Grieta', 'Abierto'];
 
+/** Los 15 logros que llegaron con el bestiario. */
+const EMBLEMS = [
+    { icon_key: 'primer_pacto', rarity: 'common', title: 'Primer pacto' },
+    { icon_key: 'bestiario_en_marcha', rarity: 'common', title: 'Bestiario en marcha' },
+    { icon_key: 'folio_tras_folio', rarity: 'common', title: 'Folio tras folio' },
+    { icon_key: 'metamorfosis', rarity: 'rare', title: 'Metamorfosis' },
+    { icon_key: 'sello_de_bronce', rarity: 'rare', title: 'Sello de bronce' },
+    { icon_key: 'doble_sello', rarity: 'rare', title: 'Doble sello' },
+    { icon_key: 'arca_llena', rarity: 'rare', title: 'Arca llena' },
+    { icon_key: 'guardian_del_bestiario', rarity: 'rare', title: 'Guardián del bestiario' },
+    { icon_key: 'pluma_de_obsidiana', rarity: 'epic', title: 'Pluma de obsidiana' },
+    { icon_key: 'seis_lunas', rarity: 'epic', title: 'Seis lunas' },
+    { icon_key: 'archivo_viviente', rarity: 'epic', title: 'Archivo viviente' },
+    { icon_key: 'centuria_arcana', rarity: 'legendary', title: 'Centuria arcana' },
+    { icon_key: 'ascenso_mitico', rarity: 'legendary', title: 'Ascenso mítico' },
+    { icon_key: 'vinculo_mitico', rarity: 'legendary', title: 'Vínculo mítico' },
+    { icon_key: 'cronista_del_taller', rarity: 'legendary', title: 'Cronista del taller' },
+];
+
 const stageNames = (group) => ['Cría', 'Joven', group === 'Míticas' ? 'Mítica' : 'Ascendida'];
 const $ = (selector, root = document) => root.querySelector(selector);
 
-const sprite = (sheet, label, { classes = '', style = '' } = {}) => `<div class="sprite ${classes}" role="img" aria-label="${label}" style="--sheet: url('${sheet}'); ${style}"><div class="pixels"></div></div>`;
+/** El dibujo es decorativo; aquí se le pone nombre porque es lo único que hay. */
+const figure = (label, sprite) => `<div role="img" aria-label="${label}">${sprite}</div>`;
 
 /* ---------- Página ---------- */
 
-$('#chests').innerHTML = CHESTS.map(({ key, name }) => {
-    const sheet = `../assets/chests/${key}.webp`;
-    return `<article class="specimen" data-chest="${key}">
+$('#chests').innerHTML = CHESTS.map(({ key, name }) => `<article class="specimen" data-chest="${key}">
         <h3>${name} <small>${key}</small></h3>
         <div class="chest-live">
-            ${sprite(sheet, `${name}, cerrado`)}
+            ${figure(`${name}, cerrado`, chestSprite(key))}
             <button type="button" aria-label="Abrir ${name.toLowerCase()}">Abrir</button>
         </div>
         <ul class="plate">${CHEST_FRAMES.map((frame, i) => `<li class="stage">
-            ${sprite(sheet, `${name}: ${frame.toLowerCase()}`, { style: `--at: ${i}` })}
+            ${figure(`${name}: ${frame.toLowerCase()}`, chestSprite(key, ['closed', 'cracked', 'open'][i]))}
             <span class="stage-name" aria-hidden="true">${frame}</span>
         </li>`).join('')}</ul>
-    </article>`;
-}).join('');
+    </article>`).join('');
 
 $('#species').innerHTML = GROUPS.map(({ title, species }) => `<section aria-labelledby="group-${title}">
     <h2 id="group-${title}">${title}</h2>
-    <div class="specimens">${species.map(({ key, name, shadow, flies = [] }) => `<article class="specimen">
+    <div class="specimens">${species.map(({ key, name }) => `<article class="specimen">
         <h3>${name} <small>${key}</small></h3>
         <ul class="plate">${stageNames(title).map((stage, i) => `<li class="stage">
-            ${sprite(`../assets/pets/${key}_s${i + 1}.webp`, `${name}, etapa ${i + 1}: ${stage.toLowerCase()}`, {
-        classes: `is-pet${flies.includes(i + 1) ? ' is-flying' : ''}`, style: `--shadow-x: ${shadow[i][0]}; --shadow: ${shadow[i][1]}`,
-    })}
+            ${figure(`${name}, etapa ${i + 1}: ${stage.toLowerCase()}`, petSprite(key, i + 1))}
             <span class="stage-name" aria-hidden="true">${stage}</span>
         </li>`).join('')}</ul>
     </article>`).join('')}</div>
 </section>`).join('');
 
-$('#emblems').innerHTML = EXT_ACHIEVEMENTS.map((item) => `<li class="rarity-${item.rarity}">
-    ${extBadgeSvg(item)}
+$('#emblems').innerHTML = EMBLEMS.map((item) => `<li class="rarity-${item.rarity}">
+    ${badgeSvg(item)}
     <div>
         <p class="emblem-title">${item.title}</p>
         <p class="emblem-rarity">${RARITIES[item.rarity]}</p>
-        <p class="emblem-key">${item.key}</p>
+        <p class="emblem-key">${item.icon_key}</p>
     </div>
 </li>`).join('');
 
@@ -130,14 +144,17 @@ dataset.motion = $('#motion').value;
 
 const reduced = () => dataset.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const SHAKE_MS = 900;
+
 for (const { key, name } of CHESTS) {
     const card = $(`[data-chest="${key}"]`);
-    const chest = $('.chest-live .sprite', card);
+    const label = $('.chest-live [role=img]', card);
+    const chest = $('.sprite', label);
     const button = $('.chest-live button', card);
 
     const settle = (open) => {
         chest.dataset.state = open ? 'open' : 'closed';
-        chest.setAttribute('aria-label', `${name}, ${open ? 'abierto' : 'cerrado'}`);
+        label.setAttribute('aria-label', `${name}, ${open ? 'abierto' : 'cerrado'}`);
         button.textContent = open ? 'Cerrar' : 'Abrir';
         button.setAttribute('aria-label', `${button.textContent} ${name.toLowerCase()}`);
         button.removeAttribute('aria-disabled');
@@ -150,6 +167,6 @@ for (const { key, name } of CHESTS) {
         if (reduced()) { settle(true); return; }
         button.setAttribute('aria-disabled', 'true');
         chest.dataset.state = 'opening';
+        setTimeout(() => settle(true), SHAKE_MS);
     });
-    chest.addEventListener('animationend', ({ animationName }) => { if (animationName === 'shake') settle(true); });
 }

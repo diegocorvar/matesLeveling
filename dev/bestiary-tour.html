@@ -8,6 +8,7 @@
     <title>Recorrido del bestiario</title>
     <link rel="icon" href="../assets/icons/star.webp" type="image/webp">
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="../assets/css/sprites.css">
     <link rel="stylesheet" href="./audio-tour.css">
     <link rel="stylesheet" href="./bestiary-tour.css">
     <script type="module" src="./bestiary-tour.js"></script>
@@ -16,7 +17,7 @@
     <!-- Herramienta local: no se publica (.vercelignore) ni se enlaza desde la app -->
     <main>
         <h1>Recorrido del bestiario</h1>
-        <p class="lead">Los 4 cofres, las 15 especies y los 15 emblemas nuevos. Para redibujar una criatura, edita su módulo en <code>scripts/bestiary/species/</code> y vuelve a correr <code>generate_bestiary.py</code>.</p>
+        <p class="lead">Los 4 cofres, las 15 especies y sus 15 emblemas. Para redibujar una criatura, edita su módulo en <code>scripts/bestiary/species/</code> y vuelve a correr <code>generate_bestiary.py</code>.</p>
 
         <div class="bar" role="group" aria-label="Controles del recorrido">
             <fieldset class="choice" data-control="scale">
@@ -58,7 +59,7 @@
 
         <section aria-labelledby="emblems-title">
             <h2 id="emblems-title">Emblemas de logros</h2>
-            <p class="lead">A tamaño real: 56 px en el álbum. Los títulos son provisionales.</p>
+            <p class="lead">A tamaño real: 56 px en el álbum.</p>
             <ul id="emblems" class="emblems"></ul>
         </section>
     </main>

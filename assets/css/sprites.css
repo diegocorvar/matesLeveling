@@ -1,0 +1,181 @@
+/*
+ * Criaturas y cofres (bestiary.js). Cada archivo es una tira de cuadros: 4 de 64×64 las criaturas y 3 de
+ * 48×48 los cofres. --u es cuánto mide en pantalla un píxel del dibujo: siempre entero, y todo se mide en
+ * --u para que caiga en la rejilla. --at es el cuadro que se ve; la animación es CSS puro (steps).
+ */
+
+:root {
+    --rarity-mythic: #ff8ac4;
+    --color-essence: #74dfe8;
+}
+
+.rarity-mythic { --rarity: var(--rarity-mythic); }
+
+.sprite {
+    position: relative;
+    display: block;
+    flex: none;
+    isolation: isolate;
+    width: calc(var(--u, 2px) * var(--cell));
+    height: calc(var(--u, 2px) * var(--cell));
+}
+
+.sprite.is-pet {
+    --cell: 64;
+    --frames: 4;
+}
+
+.sprite.is-chest {
+    --cell: 48;
+    --frames: 3;
+    --shadow-x: 24;
+    --shadow: 36;
+}
+
+.sprite::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    bottom: 0;
+    left: calc(var(--u, 2px) * var(--shadow-x));
+    width: calc(var(--u, 2px) * var(--shadow));
+    height: calc(var(--u, 2px) * 5);
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.55);
+    translate: -50% 0;
+}
+
+/* las que vuelan proyectan una sombra más chica y tenue */
+.sprite.is-flying::before {
+    width: calc(var(--u, 2px) * var(--shadow) * 0.6);
+    height: calc(var(--u, 2px) * 3);
+    background: rgb(0 0 0 / 0.4);
+}
+
+.pixels {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background-repeat: no-repeat;
+    background-size: calc(var(--u, 2px) * var(--cell) * var(--frames)) 100%;
+    background-position: calc(var(--u, 2px) * var(--cell) * -1 * var(--at, 0)) 0;
+    image-rendering: pixelated;
+}
+
+/* sin descubrir: la silueta, con un filo claro para que se distinga del pedestal */
+.sprite.is-unknown .pixels {
+    filter: brightness(0)
+        drop-shadow(1px 0 0 #6a6a6a) drop-shadow(-1px 0 0 #6a6a6a)
+        drop-shadow(0 1px 0 #6a6a6a) drop-shadow(0 -1px 0 #6a6a6a);
+}
+
+/* ---------- Cofre ---------- */
+
+.is-chest:is([data-state='cracked'], [data-state='opening']) { --at: 1; }
+.is-chest[data-state='open'] { --at: 2; }
+
+/* ---------- Esencia ---------- */
+
+.essence-icon {
+    flex: none;
+    width: 1.25em;
+    height: 1.25em;
+    vertical-align: -0.25em;
+}
+
+.essence-body {
+    fill: #1f6d78;
+    stroke: var(--color-essence);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.essence-cut {
+    fill: none;
+    stroke: var(--color-essence);
+    stroke-width: 1.25;
+    stroke-linejoin: round;
+}
+
+/* ---------- Pausar a las criaturas (pet-motion.js) ---------- */
+
+.pet-pause {
+    display: none;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.pet-pause:hover {
+    color: var(--color-text);
+}
+
+.pet-pause:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: -3px;
+}
+
+.pet-pause svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: currentColor;
+}
+
+.pet-pause[aria-pressed='false'] .pause-off,
+.pet-pause[aria-pressed='true'] .pause-on {
+    display: none;
+}
+
+/* ---------- Movimiento ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+    .pet-pause {
+        display: grid;
+    }
+
+    .is-pet:not(.is-unknown) .pixels {
+        animation: pet-idle 1.1s steps(4) infinite;
+    }
+
+    [data-pets='paused'] .is-pet .pixels {
+        animation-play-state: paused;
+    }
+
+    [data-motion='reduced'] .is-pet .pixels {
+        animation: none;
+    }
+
+    .is-chest[data-state='opening'] .pixels {
+        animation: chest-shake 0.45s steps(1) infinite;
+    }
+
+    .is-chest[data-state='open'] .pixels {
+        animation: chest-burst 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    [data-motion='reduced'] .is-chest .pixels {
+        animation: none;
+    }
+}
+
+@keyframes pet-idle {
+    from { background-position-x: 0; }
+    to { background-position-x: calc(var(--u, 2px) * var(--cell) * -4); }
+}
+
+/* saltos de un píxel entero del dibujo */
+@keyframes chest-shake {
+    0%, 50% { translate: calc(var(--u, 2px) * -1) 0; }
+    25%, 75% { translate: var(--u, 2px) 0; }
+}
+
+@keyframes chest-burst {
+    from { filter: brightness(2.2); }
+    to { filter: brightness(1); }
+}
