@@ -1,36 +1,31 @@
-"""Can Tricéfalo: carmesí de frente, con tres cabezas en abanico; adulto, lleva cuernos y peto dorado."""
+"""Can Tricéfalo: carmesí de sombras frías y pelaje erizado; tres cabezas que miran al mismo lado."""
 
-from ..brush import leg, wave
+from ..brush import curve, eye, leg, shag, wave
 
 NAME, RARITY, FLIES = 'Can Tricéfalo', 'rare', False
 PALETTE = {
     'k': '#6a2b5c', 'd': '#a02c50', 'm': '#cc3f4a', 'l': '#f0805f', 'w': '#ffe2bd',
     'n': '#2c1236', 'y': '#ffd24a', 'b': '#f0b070',
 }
-RAMPS = ('kdml', 'mbyw')
+RAMPS = ('kdml', 'mbw')
 
 
-def wolf(p, x, y, f, turn=0, k=1.0, late=0, roar=0, ear=6):
-    """Lobo de frente: orejas en punta, mejillas erizadas y ceño. turn: hacia dónde mira, -1, 0 o 1."""
-    for side in (-1, 1):
-        lobe = p.fill(p.hard((x + side * 6.4 * k, y - 1 * k), (x + side * (6.2 * k + 1.4), y - 5 * k - ear), (x + side * 1.6 * k, y - 5 * k)), 'dm', shade=1)
-        p.patch(lobe, p.hard((x + side * 5.4 * k, y - 3 * k), (x + side * 5.8 * k, y - 3.4 * k - ear), (x + side * 3 * k, y - 4.6 * k)), 'k')
-    skull = p.fill(p.hard((x - 5 * k, y - 4.6 * k), (x - 2.4 * k, y - 6 * k), (x + 2.4 * k, y - 6 * k), (x + 5 * k, y - 4.6 * k), (x + 6.4 * k, y - 0.6 * k), (x + 8 * k, y + 2.6 * k), (x + 5.4 * k, y + 2.8 * k), (x + 6 * k, y + 5.4 * k), (x + 3 * k, y + 5.4 * k), (x, y + 8 * k),
-                          (x - 3 * k, y + 5.4 * k), (x - 6 * k, y + 5.4 * k), (x - 5.4 * k, y + 2.8 * k), (x - 8 * k, y + 2.6 * k), (x - 6.4 * k, y - 0.6 * k)), 'dml', shade=1, shine=1)
-    nose = round(x + turn * 1.6 * k)
-    p.patch(skull, p.hard((nose - 1, y - 6 * k), (nose + 1, y - 6 * k), (nose, y + 1)), 'l')
-    snout = p.fill(p.oval(nose, y + (4 + roar * 0.3) * k, 3.7 * k, (3 + roar * 0.4) * k), 'b', shade=0, seam=False)
-    top = round(y + 1.6 * k)
-    p.stamp(nose - 1, top, 'nnn\n.n.')
+def hound(p, x, y, f, tones='dml', k=1.0, roar=0, late=0, ear=6):
+    """Cabeza de lobo de perfil: ceño, hocico cuadrado, colmillo y nuca erizada."""
+    dark, base = tones[0], tones[1]
+    p.fill(p.hard((x + 0.6 * k, y - 4 * k), (x + 1.6 * k, y - 4 * k - ear), (x + 4.6 * k, y - 3 * k)), dark, shade=0)
+    # mandíbula
+    p.fill(p.hard((x - 1, y + 2 * k), (x + 9 * k, y + (3.6 + roar) * k), (x + 8 * k, y + (5.6 + roar) * k), (x + 1, y + 6 * k)), dark + base, shade=1)
     if roar:
-        p.stamp(nose - 2, top + 3, 'nnnnn\nwnnnw\nwdddw\n.nnn.', within=skull | snout)
-    else:
-        p.stamp(nose - 2, top + 3, 'nnnnn\n.w.w.', within=skull | snout)
-    shut = (f + late) % 4 == 3
-    # ceño en uve sobre los ojos de ámbar
-    mid, e = round(x + turn * 0.8), round(2.4 * k)
-    p.stamp(mid - e - 3, y - 3, '....\n....\n.nnn' if shut else 'nn..\nnnnn\n.yyn')
-    p.stamp(mid + e, y - 3, '....\n....\nnnn.' if shut else '..nn\nnnnn\nnyy.')
+        p.fill(p.hard((x + 3 * k, y + 2.4 * k), (x + 9 * k, y + 2.4 * k), (x + 8.4 * k, y + (3.6 + roar) * k), (x + 3 * k, y + 4 * k)), 'n', shade=0)
+    # nuca erizada, cráneo y hocico
+    skull = p.fill(p.hard(shag(curve((x - 7 * k, y + 7 * k), (x - 7.6 * k, y), (x - 3 * k, y - 5 * k)), 2 * k, 3 * k, -0.4), (x + 2 * k, y - 5.4 * k), (x + 5 * k, y - 2.6 * k), (x + 10.4 * k, y - 1.6 * k), (x + 11 * k, y + 1.6 * k), (x + 10 * k, y + 3 * k), (x + 3 * k, y + 3.4 * k), (x + 1, y + 7 * k)), tones, shade=2, shine=1)
+    p.patch(skull, p.hard((x + 5 * k, y + 0.8 * k), (x + 12 * k, y + 0.4 * k), (x + 11 * k, y + 4 * k), (x + 3 * k, y + 4 * k)), 'b' if len(tones) > 2 else 'm')
+    p.stamp(x + 9.6 * k, y - 2 * k, 'nn\nnn')
+    p.px('w', (x + 8 * k, y + 3.6 * k), (x + 5 * k, y + 3.6 * k))
+    near = p.fill(p.hard((x - 4 * k, y - 3 * k), (x - 3.4 * k, y - 4.6 * k - ear), (x + 1 * k, y - 4.4 * k)), tones, shade=0, shine=1)
+    p.patch(near, p.hard((x - 2.8 * k, y - 4 * k), (x - 2.8 * k, y - 2.4 * k - ear), (x - 0.4 * k, y - 4.6 * k)), 'n')
+    eye(p, x + 2.4 * k, y - 2 * k, (f + late) % 4, 'nn.\nnyn', '...\nnnn')
 
 
 def pup(p, x, y, f, turn=0, k=1.0, late=0):
@@ -75,63 +70,53 @@ def stage1(p, f):
     pup(p, 32, 32 + b, f, 0, 1.18)
 
 
-def ruff(p, a, b, r, tones='dm'):
-    """Cuello erizado entre dos puntos."""
-    p.fill(p.tube((*a, r * 1.15), (*b, r), curved=False), tones, shade=2)
-
-
-def stand(p, b, wide, top, thick):
-    """Cuerpo de frente: ancas detrás, pecho ancho y dos patas plantadas."""
-    for side in (-1, 1):
-        x = 32 + side * wide
-        p.fill(p.blob((x - side * 5, top + 9), (x + side * 2, top + 8), (x + side * 3, 54), (x + side * 2.4, 60), (x - side * 5, 60)), 'kd', shade=1)
-    with p.at(0, b):
-        chest = p.fill(p.hard((32 - wide * 0.55, top), (32 + wide * 0.55, top), (32 + wide, top + 7), (32 + wide * 0.9, top + 15), (32 + wide * 0.45, 55), (32 - wide * 0.45, 55), (32 - wide * 0.9, top + 15), (32 - wide, top + 7)), 'dml', shade=2, shine=1)
-    for side in (-1, 1):
-        x = 32 + side * wide * 0.56
-        p.fill(p.tube((x + side, top + 12, thick * 1.35), (x, 52, thick), (x, 58, thick * 0.92), curved=False), 'dml', shade=1)
-        foot = p.fill(p.blob((x - thick - 1.4, 60), (x - thick - 0.6, 56.6), (x + thick + 0.6, 56.6), (x + thick + 1.4, 60)), 'dm', shade=0)
-        for dx in (-2, 1):
-            p.px('w', (round(x) + dx, 60), (round(x) + dx + 1, 60), within=foot)
-    return chest
+def beast(p, f, b, top, girth):
+    """Cuerpo robusto de perfil: cruz alta y erizada, ancas bajas, patas gruesas."""
+    leg(p, 'k', (23, top + 13, 4), (27, top + 19, 2.6), (25, 59, 2.2), paw=(3.6, 2.4))
+    leg(p, 'k', (39, top + 13, 3.6), (38, top + 19, 2.6), (41, 59, 2.2), paw=(3.6, 2.4))
 
 
 def stage2(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # de frente y plantado, como la cría pero ya lobo: la cabeza del centro manda
-    bristle_tail(p, ((44, 50, 2.8), (53, 50, 2.6), (57, 44, 2)), f, 'dm')
-    with p.at(0, b * 0.5):
-        for side in (-1, 1):
-            ruff(p, (32 + side * 7, 41), (32 + side * 18, 34), 4)
-        ruff(p, (32, 38), (32, 27), 5.6)
-    chest = stand(p, b * 0.5, 14, 35, 3.6)
-    p.patch(chest, p.hard((26, 36), (38, 36), (35, 42), (32, 47), (29, 42)), 'b')
-    p.tufts('l', ((23, 41), (39, 41)), chest)
-    wolf(p, 12, 29 + (f in (1, 2)), f, -1, 0.98, 1, ear=5)
-    wolf(p, 52, 29 + (f in (2, 3)), f, 1, 0.98, 2, ear=5)
-    wolf(p, 32, 21 + b, f, 0, 1.16)
+    bristle_tail(p, ((17, 41, 2.8), (9, 41, 2.6), (6, 34, 2)), f)
+    beast(p, f, b, 32, 14)
+    with p.mirror(25):
+        p.fill(p.tube((22, 33, 5), (26, 26, 4)), 'kd')
+        hound(p, 29, 23 + (f in (1, 2)), f, 'kd', 0.96, 1, 1)
+    with p.at(0, b):
+        body = p.fill(p.hard(shag(curve((13, 45), (15, 37), (24, 33), (32, 28), (40, 29)), 2.6, 3.4, -0.3), curve((46, 36), (45, 46), (39, 51)), curve((29, 48), (20, 51), (14, 49))), 'kdm', shade=3, shine=0)
+        p.patch(body, p.hard(shag(curve((40, 33), (32, 36), (26, 42), (30, 48)), 2, 3, 0), (44, 50), (48, 36)), 'm')
+        p.tufts('l', ((33, 38), (37, 36), (35, 43)), body)
+    p.fill(p.tube((33, 34, 5.4), (37, 25, 4.4)), 'dm')
+    hound(p, 40, 18 + (f in (2, 3)), f, 'dm', 0.96, 0, 2)
+    p.fill(p.blob((12, 45), (16, 38), (23, 40), (24, 48), (19, 53), (13, 51)), 'dm', shade=2)
+    leg(p, 'dm', (18, 49, 3.8), (15, 54, 2.4), (17, 59, 2.2), paw=(3.8, 2.6), toes='k')
+    leg(p, 'dm', (37, 47, 4), (39, 53, 2.8), (39, 59, 2.4), paw=(3.8, 2.6), toes='k')
+    with p.at(0, b):
+        hound(p, 46, 34, f, 'dml', 1.05, 1)
 
 
 def stage3(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    bristle_tail(p, ((46, 51, 3.2), (56, 52, 2.8), (60, 47, 2)), f, 'dm')
-    with p.at(0, b * 0.5):
-        for side in (-1, 1):
-            ruff(p, (32 + side * 8, 42), (32 + side * 18, 36), 5)
-        ruff(p, (32, 40), (32, 29), 7.4)
-    stand(p, b * 0.5, 16.4, 37, 4.4)
-    with p.at(0, b * 0.5):
-        # pechera de pelo claro bajo el collar dorado
-        p.fill(p.hard((24, 41), (40, 41), (37, 47), (34.4, 48), (32, 54), (29.6, 48), (27, 47)), 'bw', shade=1, seam=False)
-        p.fill(p.hard((20.6, 36.4), (43.4, 36.4), (41, 41), (32, 44.6), (23, 41)), 'by', shade=1)
-        p.stamp(30, 39, '.nnn.\nnmmmn\nnmlmn\n.nmn.\n..n..')
-    for side in (-1, 1):
-        x = 32 + side * 9.2
-        p.fill(p.hard((x - 5, 52), (x + 5, 52), (x + 4.4, 55), (x - 4.4, 55)), 'by', shade=1)
-    wolf(p, 11.6, 31 + (f in (1, 2)), f, -1, 1.1, 1, 1, 5)
-    wolf(p, 52.4, 31 + (f in (2, 3)), f, 1, 1.1, 2, 1, 5)
+    bristle_tail(p, ((14, 40, 3.2), (6.6, 38, 3), (5, 30, 2.4)), f)
+    beast(p, f, b, 30, 16)
+    with p.mirror(23):
+        p.fill(p.tube((18, 32, 6), (24, 22, 5)), 'kd')
+        hound(p, 28, 19 + (f in (1, 2)), f, 'kd', 1.08, 1, 1, 7)
     with p.at(0, b):
-        # cuernos de la cabeza guía
-        for side in (-1, 1):
-            p.fill(p.tube((32 + side * 4, 15, 2.2), (32 + side * 8, 9, 1.9), (32 + side * 5.4, 3, 0.7)), 'bw', shade=1)
-        wolf(p, 32, 22, f, 0, 1.32, 0, 1, 5)
+        body = p.fill(p.hard(shag(curve((10, 45), (12, 35), (20, 31), (28, 24), (38, 23)), 3.4, 4, -0.3), curve((47, 32), (47, 45), (41, 51)), curve((30, 48), (20, 52), (12, 50))), 'kdm', shade=3, shine=0)
+        p.patch(body, p.hard(shag(curve((40, 28), (31, 32), (24, 39), (28, 48)), 2.4, 3.4, 0), (44, 52), (50, 34)), 'm')
+        p.tufts('l', ((31, 36), (36, 33), (33, 42), (38, 40)), body)
+        p.tufts('m', ((17, 38), (21, 35)), body)
+    p.fill(p.tube((33, 31, 6.4), (37, 21, 5.2)), 'dm')
+    hound(p, 41, 14 + (f in (2, 3)), f, 'dm', 1.02, 1, 2, 7)
+    p.fill(p.blob((9, 45), (13, 37), (21, 39), (23, 48), (18, 54), (11, 52)), 'dm', shade=2)
+    leg(p, 'dm', (16, 49, 4.4), (12, 54, 2.8), (14, 59, 2.6), paw=(4.4, 2.8), toes='w')
+    leg(p, 'dm', (37, 46, 4.8), (39, 53, 3.2), (39, 59, 2.8), paw=(4.4, 2.8), toes='w')
+    with p.at(0, b):
+        # la cabeza guía, baja y rugiendo
+        hound(p, 46.6, 31, f, 'dml', 1.18, 2, 0, 7)
+        # collar de púas
+        p.fill(p.tube((38, 26, 1.3), (39.6, 33, 1.5), (43, 39.6, 1.3)), 'b', shade=0)
+        for x, y in ((37, 28), (38, 34), (41, 39)):
+            p.px('w', (x, y))
