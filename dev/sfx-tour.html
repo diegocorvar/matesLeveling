@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex">
+    <title>Recorrido de sonidos</title>
+    <link rel="icon" href="../assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="../assets/css/sprites.css">
+    <link rel="stylesheet" href="./audio-tour.css">
+    <link rel="stylesheet" href="./sfx-tour.css">
+    <script type="module" src="./sfx-tour.js"></script>
+</head>
+<body class="tour">
+    <!-- Herramienta local: no se publica (.vercelignore) ni se enlaza desde la app -->
+    <main>
+        <h1>Recorrido de sonidos</h1>
+        <p class="lead">Los efectos del Bestiario, con el mismo <code>audio.js</code> de la app. Debajo de cada uno está su archivo, por si hay que retocarlo. Se vuelven a generar con <code>python scripts/generate_bestiary_sfx.py &lt;nombre&gt;</code>.</p>
+
+        <div class="bar" role="group" aria-label="Controles del recorrido">
+            <button type="button" id="mute" aria-pressed="false">Silenciar</button>
+            <button type="button" id="stop">Detener</button>
+            <p id="status" role="status"></p>
+        </div>
+
+        <section aria-labelledby="chain-title">
+            <h2 id="chain-title">Cadena completa</h2>
+            <p class="lead">Sacudida, apertura, grito y logro, seguidos y sin encimarse. La rareza es la de la criatura.</p>
+            <div class="chain">
+                <label>Cofre <select id="chain-chest"></select></label>
+                <label>Criatura <select id="chain-pet"></select></label>
+                <label class="check"><input type="checkbox" id="chain-repeated"> Repetida</label>
+                <button type="button" class="main" id="chain">Reproducir la cadena</button>
+            </div>
+        </section>
+
+        <section aria-labelledby="shake-title">
+            <h2 id="shake-title">Al tocar el cofre</h2>
+            <ul class="effects" id="shakes"></ul>
+        </section>
+
+        <section aria-labelledby="reveal-title">
+            <h2 id="reveal-title">Al abrirse, por rareza</h2>
+            <ul class="effects" id="reveals"></ul>
+        </section>
+
+        <section aria-labelledby="evolution-title">
+            <h2 id="evolution-title">Evolución</h2>
+            <p class="lead">Con el grito de la nueva etapa al final. La criatura es la elegida en la cadena.</p>
+            <ul class="effects" id="evolutions"></ul>
+        </section>
+
+        <section aria-labelledby="pets-title">
+            <h2 id="pets-title">Criaturas</h2>
+            <div class="stages is-global">
+                <span id="all-stages">Etapa de todas</span>
+                <div class="stage-choice" role="group" aria-labelledby="all-stages" id="all"></div>
+            </div>
+            <ul class="cries" id="cries"></ul>
+        </section>
+    </main>
+</body>
+</html>
