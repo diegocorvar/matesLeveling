@@ -7,6 +7,8 @@
  * Los originales quedan en .audio-originals/ (fuera de git) y siempre se codifica desde
  * ahí, así que ejecutarlo dos veces no degrada el audio. Para cambiar una voz, copia la
  * grabación nueva sobre la de assets/audio/ y vuelve a ejecutarlo.
+ *
+ * assets/audio/sfx/ no pasa por aquí: lo escribe generate_bestiary_sfx.py, ya recortado e igualado.
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -16,6 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'assets', 'audio');
+/** Lo sintetizado, que se vuelve a generar en vez de optimizarse. */
+const SYNTHESIZED = join(AUDIO, 'sfx');
 const ORIGINALS = join(ROOT, '.audio-originals');
 /** Marca en los metadatos: distingue un archivo ya procesado de una grabación nueva. */
 const MARK = 'matesleveling-optimizado';
@@ -33,7 +37,7 @@ const TRIM = [
 
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return walk(path);
+    if (entry.isDirectory()) return path === SYNTHESIZED ? [] : walk(path);
     return entry.name.endsWith('.mp3') ? [path] : [];
 });
 
