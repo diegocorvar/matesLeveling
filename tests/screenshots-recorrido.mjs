@@ -28,7 +28,7 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -237,15 +237,19 @@ async function dismiss(page, close = () => page.keyboard.press('Escape')) {
     await noted;
     if (await page.locator(CELEBRATION).count()) throw new Error('el diálogo no se cerró');
 }
+/** ¿Es un cofre cerrado? Entonces no hay «Siguiente»: se abre tocándolo. */
+const isSealed = async (page) => await page.locator('.chest-button').count() > 0;
+/** ¿Es la última tarjeta, ya abierta si es un cofre? */
+const atEnd = async (page) => !await isSealed(page) && await page.locator('.celebration-next').innerText() === 'Listo';
 /** Pasa la tarjeta. Un cofre cerrado se abre primero: hace falta otro toque para seguir. */
 async function pass(page) {
-    const sealed = await page.locator('.celebration-next').innerText() === 'Abrir cofre';
-    await page.click('.celebration-next');
-    if (sealed) await page.waitForSelector('.celebration-step.is-found');
+    if (!await isSealed(page)) return page.click('.celebration-next');
+    await page.click('.chest-button');
+    return page.waitForSelector('.celebration-step.is-found');
 }
-/** Pasa todas hasta quedar en la última, ya abierta si es un cofre. */
+/** Pasa todas hasta quedar en la última. */
 async function passAll(page) {
-    while (await page.locator('.celebration-next').innerText() !== 'Listo') await pass(page);
+    while (!await atEnd(page)) await pass(page);
 }
 const shownTitle = (page) => page.locator('#celebration-title').innerText().then((text) => text.replace(/\s+/g, ' '));
 
@@ -692,15 +696,22 @@ const listen = (page) => page.evaluate(async () => {
         voiceEvents.addEventListener(type, ({ detail }) => window.heard.push([type, detail, performance.now()]));
     }
 });
+/** Espera a que no suene nada, ni quede otra encadenada. */
+const quiet = (page) => page.waitForFunction(() => {
+    const last = window.heard.at(-1);
+    return last && last[0] === 'end' && performance.now() - last[2] > 500;
+}, null, { timeout: 30000 });
+/** Lo que sonó, en orden. Falla si dos sonidos se encimaron. */
+async function played(page) {
+    const heard = await page.evaluate(() => window.heard);
+    if (heard.some(([type], i) => type !== (i % 2 ? 'end' : 'start'))) throw new Error(`se solapan: ${JSON.stringify(heard)}`);
+    return heard.filter(([type]) => type === 'start').map(([, clip]) => clip);
+}
 /** Pasa las tarjetas dejando terminar cada voz: nada se solapa, y el logro va al final. */
 async function chain(page) {
     for (;;) {
-        // sin voces nuevas durante la pausa entre dos encadenadas, ya acabó la de esta tarjeta
-        await page.waitForFunction(() => {
-            const last = window.heard.at(-1);
-            return last && last[0] === 'end' && performance.now() - last[2] > 500;
-        }, null, { timeout: 30000 });
-        if (await page.locator('.celebration-next').innerText() === 'Listo') break;
+        await quiet(page);
+        if (await atEnd(page)) break;
         await pass(page);
     }
     await dismiss(page, () => page.click('.celebration-next'));
@@ -1201,10 +1212,10 @@ scene(SISTEMA, 'pets-sin-conexion', 360, 'Sin internet al equipar: lo dice y no 
     return page;
 });
 
-scene(SISTEMA, 'cofre-cerrado', ALL_SIZES, 'Un cofre por abrir: su nombre, de dónde salió y «Abrir cofre».', async (size) => {
+scene(SISTEMA, 'cofre-cerrado', ALL_SIZES, 'Un cofre por abrir: su nombre, de dónde salió y la pista de tocarlo.', async (size) => {
     const page = await chestDialog('bestia.coleccion', size, { reducedMotion: 'no-preference' });
     await expectText(page, '.celebration-name', 'Cofre de Cuarzo');
-    if (await page.evaluate(() => document.activeElement.textContent) !== 'Abrir cofre') fail('el foco no está en «Abrir cofre»');
+    if (await page.evaluate(() => document.activeElement.getAttribute('aria-label')) !== 'Abrir Cofre de Cuarzo') fail('el foco no está en el cofre');
     await page.waitForTimeout(1200);
     return page;
 });
@@ -1227,7 +1238,7 @@ scene(SISTEMA, 'cofre-abierto', ALL_SIZES, 'El instante en que se abre, con el d
         const real = window.setTimeout;
         window.setTimeout = (run, ms, ...rest) => (ms === 420 ? 0 : real(run, ms, ...rest));
     });
-    await page.click('.celebration-next');
+    await page.click('.chest-button');
     await page.waitForSelector('.is-bursting .is-chest[data-state=open]');
     return page;
 });
@@ -1301,12 +1312,13 @@ scene(SISTEMA, 'pausa', 390, 'El botón de pausa detiene a las criaturas, y se r
     return page;
 });
 await collector('cofre.sin.red', 'Ofelia', { chests: [['pergamino', 'daily']] });
-scene(SISTEMA, 'cofre-sin-conexion', 360, 'Sin internet al abrir: el cofre sigue cerrado y «Reintentar» lo vuelve a pedir.', async (size) => {
+scene(SISTEMA, 'cofre-sin-conexion', 360, 'Sin internet al abrir: el cofre sigue cerrado y se puede volver a tocar.', async (size) => {
     const page = await chestDialog('cofre.sin.red', size);
     await page.route('**/rpc/open_chest', (route) => route.abort());
-    await page.click('.celebration-next');
+    await page.click('.chest-button');
     await page.waitForSelector('.celebration-error');
-    if (await page.locator('.celebration-next').innerText() !== 'Reintentar') fail('no deja repetir');
+    await expectText(page, '.celebration-hint', 'Toca el cofre para reintentar');
+    if (await visible(page, '.celebration-next')) fail('ofrece seguir sin haber abierto');
     page.problems = page.problems.filter((text) => !text.includes('ERR_FAILED'));
     return page;
 });
@@ -1318,7 +1330,7 @@ scene(SISTEMA, 'ruta-completa', 390, 'Estudio → cofre → Bestiario (equipar, 
     await finish(page, { celebrating: true });
     await page.waitForSelector(CELEBRATION);
     const titles = [];
-    while (await page.locator('.celebration-next').innerText() !== 'Listo') {
+    while (!await atEnd(page)) {
         titles.push(await shownTitle(page));
         await pass(page);
     }
@@ -1387,23 +1399,21 @@ const chestTour = async (size, options) => {
     return page;
 };
 scene(SISTEMA, 'recorrido', ALL_SIZES, 'Herramienta local: los cuatro cofres, cada rareza, repetidas, evoluciones y casos especiales.', (size) => chestTour(size));
-scene(SISTEMA, 'recorrido-secuencia', 1280, 'Puntos → Perfect → Estrella → Rango → Cofre → Logro, con sus seis sonidos en orden y sin solaparse.', async (size) => {
+scene(SISTEMA, 'recorrido-secuencia', 1280, 'Puntos → Perfect → Estrella → Rango → Cofre → Logro, con sus sonidos en orden y sin solaparse.', async (size) => {
     const page = await chestTour(size, { reducedMotion: 'no-preference' });
     await listen(page);
     await page.click('#sequence');
     for (;;) {
-        const sealed = await page.locator('.celebration-next').innerText() === 'Abrir cofre';
-        if (!sealed) await page.waitForFunction(() => window.heard.at(-1)?.[0] === 'end', null, { timeout: 15000 });
-        const last = await page.locator('.celebration-next').innerText() === 'Listo';
+        if (!await isSealed(page)) await quiet(page);
+        const last = await atEnd(page);
         await pass(page);
         if (last) break;
         await page.waitForTimeout(150);
     }
     await page.waitForFunction(() => document.querySelector('#status').textContent);
     const status = await page.locator('#status').innerText();
-    if (!status.includes('synth/chime → session/perfect/perfecto → milestone/star/estrella_ganada → milestone/rank_up/subiste_de_rango → synth/chest → milestone/achievement/logro')) fail(status);
-    const heard = await page.evaluate(() => window.heard);
-    if (heard.some(([type], i) => type !== (i % 2 ? 'end' : 'start'))) fail(`se solapan: ${JSON.stringify(heard)}`);
+    if (!status.includes('synth/chime → session/perfect/perfecto → milestone/star/estrella_ganada → milestone/rank_up/subiste_de_rango → sfx/chest/shake_cuarzo → sfx/chest/reveal_rare → sfx/pets/tigre_cuarzo@1 → milestone/achievement/logro')) fail(status);
+    await played(page);
     return page;
 });
 scene(SISTEMA, 'recorrido-todo', 1280, 'Cada botón del recorrido se abre y se cierra; con el silencio puesto no suena nada y en «Reducido» nada se mueve.', async (size) => {
@@ -1416,15 +1426,228 @@ scene(SISTEMA, 'recorrido-todo', 1280, 'Cada botón del recorrido se abre y se c
         await page.waitForSelector(CELEBRATION);
         await still(page);
         if (label === 'Sin internet al abrir') {
-            await page.click('.celebration-next');
-            await page.getByRole('button', { name: 'Reintentar' }).click();
-            await page.waitForSelector('.celebration-step.is-found');
+            await page.click('.chest-button');
+            await page.waitForSelector('.celebration-error');
         }
         await passAll(page).catch((error) => fail(`${label}: ${error.message}`));
         await page.click('.celebration-next');
         await page.waitForSelector('dialog.celebration', { state: 'detached' });
         if (!(await page.locator('#status').innerText()).startsWith('No sonó nada')) fail(`${label}: sonó en silencio`);
     }
+    return page;
+});
+
+// ---------- Sonidos del Bestiario y cofre que se toca ----------
+const SONIDOS = 'sonidos-cofre';
+/** Los efectos que la página ya descargó. */
+const effectsAsked = (page) => page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.includes('/audio/sfx/')));
+const same = (got, expected) => { if (got.join() !== expected.join()) fail(`sonó ${got.join(' → ')}; debía ser ${expected.join(' → ')}`); };
+for (const size of ALL_SIZES) {
+    const id = await student(`toca.${size}`, 'Quique');
+    await bestiary(id, { chests: [['cuarzo', 'daily']] });
+    const owner = await student(`toca.repite.${size}`, 'Rita');
+    await bestiary(owner, { pets: PETS.map((key) => [key]), equipped: PETS[0], chests: [['astral', 'daily']] });
+    await fresh(`toca.estudia.${size}`);
+}
+scene(SONIDOS, 'cofre-cerrado', ALL_SIZES, 'El cofre es el botón: sin nada debajo, con la pista de tocarlo. La invitación dura menos de cinco segundos.', async (size) => {
+    const page = await chestDialog('bestia.coleccion', size, { reducedMotion: 'no-preference' });
+    const box = await page.locator('.chest-button').boundingBox();
+    if (Math.min(box.width, box.height) < 160) fail(`mide ${box.width}×${box.height}`);
+    if (await visible(page, '.celebration-next')) fail('hay un botón debajo');
+    await expectText(page, '.celebration-hint', 'Toca el cofre para abrirlo');
+    for (const selector of ['.celebration-skip', '.celebration-mute']) if (!await visible(page, selector)) fail(`falta ${selector}`);
+    const ends = await page.evaluate(() => Math.max(...document.getAnimations().filter(({ effect }) => effect.target.closest('dialog')).map(({ effect }) => effect.getComputedTiming().endTime)));
+    if (!(ends < 5000)) fail(`se mueve ${ends} ms`);
+    await page.waitForTimeout(900);
+    return page;
+});
+scene(SONIDOS, 'cofre-foco', ALL_SIZES, 'Llegando con el teclado: el foco cae en el cofre y su anillo se ve entero.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size);
+    await page.focus('#chests-open');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(CELEBRATION);
+    const ring = await page.evaluate(() => {
+        const { outlineStyle, outlineWidth } = getComputedStyle(document.activeElement);
+        return [document.activeElement.className, document.activeElement.matches(':focus-visible'), outlineStyle, outlineWidth].join(' ');
+    });
+    if (ring !== 'chest-button true solid 3px') fail(ring);
+    const stops = [];
+    for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('Tab');
+        stops.push(await page.evaluate(() => document.activeElement.className));
+    }
+    if (stops.join() !== 'celebration-skip,celebration-mute,chest-button') fail(`tabulador: ${stops}`);
+    await page.waitForTimeout(500);
+    return page;
+});
+scene(SONIDOS, 'cofre-revelado', ALL_SIZES, 'Tres toques seguidos abren una sola vez: sacudida, fanfarria y grito, sin encimarse. Al revelarse aparece «Siguiente» y recibe el foco.', async (size) => {
+    const page = await petsPage(`toca.${size}`, size, { reducedMotion: 'no-preference' });
+    await listen(page);
+    if ((await effectsAsked(page)).length) fail(`descarga efectos sin necesitarlos: ${await effectsAsked(page)}`);
+    let calls = 0;
+    page.on('request', (request) => { calls += request.method() === 'POST' && request.url().includes('/rpc/open_chest'); });
+    await page.click('#chests-open');
+    await page.waitForSelector(CELEBRATION);
+    await page.click('.chest-button', { clickCount: 3, delay: 20 });
+    await expectText(page, '.celebration-hint', 'Abriendo…');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.celebration-step.is-found');
+    if (await page.evaluate(() => document.activeElement.className) !== 'big-button celebration-next') fail('el foco no pasa a «Siguiente»');
+    await quiet(page);
+    if (calls !== 1) fail(`open_chest se llamó ${calls} veces`);
+    const [rarity] = await page.locator('.celebration-step').evaluate((node) => /rarity-(\w+)/.exec(node.className).slice(1));
+    const name = await page.locator('.celebration-name').innerText();
+    const [{ key }] = await sql('select key from pet_species where name = $1', name);
+    same(await played(page), ['sfx/chest/shake_cuarzo', `sfx/chest/reveal_${rarity}`, `sfx/pets/${key}@1`]);
+    return page;
+});
+scene(SONIDOS, 'cofre-repetida', ALL_SIZES, 'Abierto con la barra espaciadora: una repetida suena a esencia en vez de a grito.', async (size) => {
+    const page = await petsPage(`toca.repite.${size}`, size, { reducedMotion: 'no-preference' });
+    await listen(page);
+    await page.focus('#chests-open');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(CELEBRATION);
+    await page.keyboard.press('Space');
+    await page.waitForSelector('.celebration-step.is-found');
+    await quiet(page);
+    const heard = await played(page);
+    if (heard[0] !== 'sfx/chest/shake_astral' || !heard[1].startsWith('sfx/chest/reveal_') || heard[2] !== 'sfx/chest/essence_gain') fail(`sonó ${heard}`);
+    return page;
+});
+scene(SONIDOS, 'estudio', ALL_SIZES, 'Al terminar la sesión, el cofre espera a que lo toquen. Resultado, estrella, rango, cofre y logro suenan sin encimarse.', async (size) => {
+    const page = await open(size, { reducedMotion: 'no-preference' });
+    await signIn(page, `toca.estudia.${size}`);
+    await page.waitForURL(/index\.html/);
+    await homeReady(page);
+    await page.goto(`${BASE}/study.html`);
+    await screen(page);
+    await listen(page);
+    await finish(page, { celebrating: true });
+    await page.waitForSelector(CELEBRATION);
+    if ((await effectsAsked(page)).some((url) => !url.includes('/chest/'))) fail('el estudio descarga gritos por adelantado');
+    // sin esperar a nadie: cada toque corta lo anterior, y tampoco se encima
+    while (!await isSealed(page)) await pass(page);
+    await played(page);
+    await pass(page);
+    await quiet(page);
+    await pass(page);
+    await quiet(page);
+    const heard = await played(page);
+    const tail = heard.slice(heard.findIndex((clip) => clip.startsWith('sfx/')));
+    if (tail.length !== 4 || !tail[0].startsWith('sfx/chest/shake_') || !tail[1].startsWith('sfx/chest/reveal_') || !tail[2].startsWith('sfx/pets/') || tail[3] !== 'milestone/achievement/logro') fail(`sonó ${heard}`);
+    return page;
+});
+scene(SONIDOS, 'inicio', [360, 1280], 'El mismo cofre desde el aviso del inicio.', async (size) => {
+    const page = await home('reducido.aviso', size);
+    await openNews(page);
+    while (!await isSealed(page)) await pass(page);
+    return page;
+});
+const avisada = await student('reducido.aviso', 'Sofía', { gender: 'female' });
+await bestiary(avisada, { chests: [['mitico', 'perfect_upgrade']] });
+withNews.add(avisada);
+scene(SONIDOS, 'gritos', ALL_SIZES, 'En el Bestiario, tocar una criatura la hace sonar en su etapa: en la colección (y abre su ficha), en la ficha y en el familiar.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size, { reducedMotion: 'no-preference' });
+    await listen(page);
+    await page.click('#companion-art .pet-cry');
+    if (!await page.locator('#companion-art .is-crying').count()) fail('el familiar no salta');
+    await quiet(page);
+    await page.click('[data-pet=zorro_grafito] .pet-face');
+    await page.waitForSelector('#pet-dialog[open]');
+    await quiet(page);
+    await page.getByRole('button', { name: 'Escuchar a Cachorro de Grafito' }).click();
+    await quiet(page);
+    if (await page.locator('#pet-dialog .pet-cry').count() !== 2) fail('suena una etapa sin alcanzar');
+    same(await played(page), ['sfx/pets/dragon_infinito@2', 'sfx/pets/zorro_grafito@2', 'sfx/pets/zorro_grafito@1']);
+    const length = await page.evaluate(() => window.heard.slice(-4).reduce((sum, [type, , at], i) => sum + (i < 2 ? 1 : -1) * (type === 'end' ? at : -at), 0));
+    if (!(length > 0)) fail('la etapa 1 no suena más aguda (más corta) que la 2');
+    return page;
+});
+scene(SONIDOS, 'gritos-silencio', 390, 'Con el silencio puesto en el Bestiario: la criatura salta y no suena nada.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size, { reducedMotion: 'no-preference' });
+    await listen(page);
+    await page.click('#pet-mute');
+    await page.click('#companion-art .pet-cry');
+    await page.waitForTimeout(400);
+    if ((await played(page)).length) fail('sonó en silencio');
+    if (await page.locator('#pet-mute').getAttribute('aria-pressed') !== 'true') fail('el botón no queda marcado');
+    return page;
+});
+const crece = await student('crece', 'Tomás');
+await bestiary(crece, { pets: [['zorro_grafito', 1, 150, 1]], equipped: 'zorro_grafito' });
+scene(SONIDOS, 'evolucion', 390, 'Evolucionar: la fanfarria de la etapa 2 y después el grito, ya más grave.', async (size) => {
+    const page = await petsPage('crece', size, { reducedMotion: 'no-preference' });
+    await listen(page);
+    await page.click('#evolve');
+    await page.waitForSelector(CELEBRATION);
+    await quiet(page);
+    same(await played(page), ['sfx/evolution/evolve_s2', 'sfx/pets/zorro_grafito@2']);
+    return page;
+});
+const soundTour = async (size, options) => {
+    const page = await open(size, options);
+    await page.goto(`${BASE}/dev/sfx-tour.html`);
+    await page.waitForSelector('html[data-ready]');
+    await listen(page);
+    return page;
+};
+scene(SONIDOS, 'recorrido-sonidos', ALL_SIZES, 'dev/sfx-tour.html: cadena completa, cofres, rarezas, evoluciones y las 15 criaturas con su etapa.', (size) => soundTour(size, { reducedMotion: 'no-preference' }));
+scene(SONIDOS, 'recorrido-sonidos-todo', 1280, 'Cada botón de dev/sfx-tour.html suena, la cadena va en orden y la etapa cambia la velocidad.', async (size) => {
+    const page = await soundTour(size);
+    await page.click('#chain');
+    await quiet(page);
+    same(await played(page), ['sfx/chest/shake_pergamino', 'sfx/chest/reveal_rare', 'sfx/pets/tigre_cuarzo@1', 'milestone/achievement/logro']);
+    for (const button of await page.locator('.effects .play').all()) await button.click();
+    await page.locator('#all button').nth(2).click();
+    for (const button of await page.locator('.cries .cry').all()) await button.click();
+    const heard = new Set(await played(page));
+    // la cadena, once efectos y quince gritos: lo que se interrumpe también cuenta
+    if (heard.size !== 4 + 11 - 2 + 15) fail(`sonaron ${heard.size}`);
+    if (![...heard].filter((clip) => clip.endsWith('@3')).length) fail('la etapa 3 no suena');
+    await page.click('#mute');
+    const before = (await played(page)).length;
+    await page.click('#chain');
+    await page.waitForTimeout(300);
+    if ((await played(page)).length !== before) fail('sonó en silencio');
+    return page;
+});
+scene(SONIDOS, 'sin-web-audio', 360, 'Sin Web Audio: el mismo grito con <audio>, sin corregir el tono.', async (size) => {
+    const page = await open(size);
+    await page.addInitScript(() => {
+        for (const name of ['AudioContext', 'webkitAudioContext', 'OfflineAudioContext', 'webkitOfflineAudioContext']) delete window[name];
+        const { play } = HTMLMediaElement.prototype;
+        window.rates = [];
+        HTMLMediaElement.prototype.play = function record() {
+            window.rates.push([this.playbackRate, this.preservesPitch]);
+            return play.call(this);
+        };
+    });
+    await page.goto(`${BASE}/dev/sfx-tour.html`);
+    await page.waitForSelector('html[data-ready]');
+    await listen(page);
+    await page.locator('.cries .cry').first().click();
+    await quiet(page);
+    same(await page.evaluate(() => window.rates), [[1.14, false]]);
+    return page;
+});
+scene(SONIDOS, 'recorrido-cofres', ALL_SIZES, 'dev/chests-tour.html, con el cofre que se toca.', async (size) => {
+    const page = await chestTour(size);
+    await page.getByRole('button', { name: 'Mítico', exact: true }).click();
+    await page.waitForSelector(CELEBRATION);
+    if (await visible(page, '.celebration-next')) fail('hay un botón debajo');
+    return page;
+});
+scene(SONIDOS, 'recorrido-cofres-pagina', ALL_SIZES, 'dev/chests-tour.html, con sus botones.', (size) => chestTour(size));
+scene(SONIDOS, 'cofre-reducido', 360, 'Con movimiento reducido el cofre no late ni salta, y la fanfarria espera a la sacudida.', async (size) => {
+    const page = await chestTour(size);
+    await listen(page);
+    await page.getByRole('button', { name: 'Astral', exact: true }).click();
+    await page.waitForSelector(CELEBRATION);
+    await still(page);
+    await pass(page);
+    await still(page);
+    await quiet(page);
+    same(await played(page), ['sfx/chest/shake_astral', 'sfx/chest/reveal_epic', 'sfx/pets/fenix_margen@1']);
     return page;
 });
 
@@ -1465,7 +1688,8 @@ async function audit(page) {
 const wanted = scenes.filter(({ group, name }) => !only || `${group}/${name}`.includes(only));
 mkdirSync(OUT, { recursive: true });
 const complete = !only || ALBUMS.includes(only);
-if (complete) for (const file of readdirSync(OUT)) if (/\.png$|^INDICE\.md$/.test(file)) rmSync(`${OUT}${file}`);
+// los espectrogramas de generate_bestiary_sfx.py viven en la misma carpeta y no llevan número
+if (complete) for (const file of readdirSync(OUT)) if (/^\d.*\.png$|^INDICE\.md$/.test(file)) rmSync(`${OUT}${file}`);
 
 const pad = (n) => String(n).padStart(2, '0');
 for (const item of scenes) item.file = `${pad(scenes.indexOf(item) + 1)}-${item.group}-${item.name}-${item.size}.png`;
@@ -1495,7 +1719,7 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 }));
 const TITLES = {
     login: 'login.html', inicio: 'index.html', estudio: 'study.html', 'mis-tarjetas': 'cards.html', panel: 'admin.html', audios: 'dev/audio-tour.html',
-    logros: 'Logros', celebraciones: 'Celebraciones', 'bestiario-sistema': 'Bestiario y cofres',
+    logros: 'Logros', celebraciones: 'Celebraciones', 'bestiario-sistema': 'Bestiario y cofres', 'sonidos-cofre': 'Sonidos y cofre que se toca',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
