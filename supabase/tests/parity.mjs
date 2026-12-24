@@ -141,6 +141,8 @@ for (let s = 0; s < ALUMNOS; s++) {
         if (sum) {
             sesiones++;
             perfects += sum.perfect;
+            // el modelo la da por celebrada al cerrar; la app, cuando el alumno la ve
+            if (f.rank_up_id) await q('update students set celebrated_rank_id = $2 where id = $1', [id, f.rank_up_id]);
             eq(
                 'resumen',
                 [

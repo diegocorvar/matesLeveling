@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import pg from 'pg';
 
 pg.types.setTypeParser(1082, (value) => value); // date como texto
+pg.types.setTypeParser(1182, (value) => value.slice(1, -1).split(',').filter(Boolean)); // date[] igual
 pg.types.setTypeParser(20, Number);
 
 export const PORT = Number(process.env.PGTESTPORT ?? 5544);

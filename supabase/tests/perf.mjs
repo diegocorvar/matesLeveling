@@ -26,6 +26,7 @@ const al = await id(2),
 await t('alumno: su rango y totales', al, 'select * from student_ranks');
 await t('alumno: cola (600 nuevas)', al, 'select * from get_study_queue()');
 await t('alumno: sus tarjetas', al, 'select * from cards');
+await t('alumno: celebraciones pendientes', al, 'select * from get_pending_celebrations()');
 await t('profesor: rango de los 40', pr, 'select * from student_ranks');
 await c.query('begin');
 const z = performance.now();

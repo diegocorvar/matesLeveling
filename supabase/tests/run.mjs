@@ -21,12 +21,12 @@ const log = join(dir, 'postgres.log');
 const pgCtl = (...args) => execFileSync(join(bin, 'pg_ctl'), ['-D', data, '-w', ...args], { stdio: 'ignore' });
 
 const ALL = [
-    ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'], ['points.mjs'], ['limits.mjs'], ['classroom.mjs'], ['docs.mjs'], ['functions.mjs'], ['assignments.mjs'], ['anki.mjs'], ['upgrade.mjs'], ['achievements.mjs'],
+    ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'], ['points.mjs'], ['limits.mjs'], ['classroom.mjs'], ['docs.mjs'], ['functions.mjs'], ['assignments.mjs'], ['anki.mjs'], ['upgrade.mjs'], ['achievements.mjs'], ['celebrations.test.mjs'],
     ['parity.mjs', '1'], ['parity.mjs', '2'], ['parity.mjs', '3'],
 ];
 /** «npm test -- anki limits» corre solo esas. */
 const wanted = process.argv.slice(2);
-const SUITES = ALL.filter(([file]) => !wanted.length || wanted.includes(file.replace('.mjs', '')));
+const SUITES = ALL.filter(([file]) => !wanted.length || wanted.includes(file.replace(/(\.test)?\.mjs$/, '')));
 
 const run = ([file, ...args]) => new Promise((resolve) => {
     // la app corta el día con la hora del dispositivo: aquí, la de los alumnos
