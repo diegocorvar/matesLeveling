@@ -9,6 +9,7 @@
     <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
     <link rel="stylesheet" href="./assets/css/styles.css">
     <link rel="stylesheet" href="./assets/css/ranks.css">
+    <link rel="stylesheet" href="./assets/css/sprites.css">
     <link rel="stylesheet" href="./assets/css/celebrations.css">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
         integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
@@ -51,6 +52,23 @@
             <a class="big-button" id="start-study-session-btn" href="./study.html">EMPEZAR A ESTUDIAR</a>
         </div>
         <hr class="section-divider">
+        <section class="familiar" id="familiar" aria-labelledby="familiar-title" hidden>
+            <div class="familiar-head">
+                <h2 id="familiar-title">Tu familiar</h2>
+                <button type="button" class="pet-pause" id="pet-pause" aria-label="Pausar animación" aria-pressed="false" hidden></button>
+            </div>
+            <div class="familiar-body">
+                <div class="familiar-art" id="familiar-art"></div>
+                <div class="familiar-copy">
+                    <p class="familiar-name" id="familiar-name"></p>
+                    <p class="familiar-stage" id="familiar-stage"></p>
+                    <div class="pet-bar" id="familiar-bar" role="progressbar" aria-label="Experiencia para la siguiente etapa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+                    <p class="stat-hint" id="familiar-hint"></p>
+                </div>
+            </div>
+            <ul class="familiar-alerts" id="familiar-alerts"></ul>
+            <a class="button-secondary familiar-link" href="./pets.html">Ver Bestiario</a>
+        </section>
         <section class="rank-container">
             <h2>Rango</h2>
             <div class="rank-card" id="rank-card">

@@ -1,7 +1,7 @@
 /* Inicio del alumno: pinta lo que dice Supabase. El diseño está en index.html. */
 
 import { requireStudentSession, signOut } from './auth.js';
-import { acknowledgeCelebrations, getHome, getPhotoUrl, saveProfile } from './student-api.js';
+import { acknowledgeCelebrations, getHome, getPhotoUrl, openChest, saveProfile } from './student-api.js';
 import { loadPage } from './load-state.js';
 import { mexicoDay } from './srs.js';
 import { RANKS, weekDays, weekHint, weekView } from './gamification.js';
@@ -10,6 +10,8 @@ import { sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
 import { badgeSvg, recentFirst } from './achievement-emblems.js';
 import { VOICE_FOLDERS, celebrate, digest } from './celebrations.js';
+import { LAST_STAGE, chestSprite, nextStage, petSprite } from './bestiary.js';
+import { initPetMotion } from './pet-motion.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -101,6 +103,44 @@ function renderLatest(album) {
     $('#latest-all').textContent = unlocked.length ? `Ver todos (${unlocked.length} / ${album.length})` : `Ver los ${album.length} logros`;
 }
 
+/** La criatura equipada y lo que la espera en el Bestiario. Sin datos, la tarjeta no sale. */
+function renderFamiliar(book) {
+    $('#familiar').hidden = !book;
+    if (!book) return;
+    const pet = book.species.find((species) => species.is_equipped);
+    const next = pet && nextStage(pet, book);
+    const chests = book.chests.length;
+
+    $('#familiar-art').innerHTML = pet ? petSprite(pet.key, pet.stage) : chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
+    $('#pet-pause').hidden = !pet;
+    $('#familiar-name').textContent = pet ? pet.stages[pet.stage - 1] : 'Todavía no tienes ninguno';
+    $('#familiar-stage').textContent = pet ? `${pet.name}, etapa ${pet.stage} de ${LAST_STAGE}` : '';
+    $('#familiar-stage').hidden = !pet;
+    $('#familiar-bar').hidden = !next;
+    if (next) {
+        const percent = Math.floor(next.progress * 100);
+        $('#familiar-bar').setAttribute('aria-valuenow', percent);
+        $('#familiar-bar').setAttribute('aria-valuetext', `${pet.xp} de ${next.goal} de experiencia`);
+        $('#familiar-bar').style.setProperty('--done', next.progress);
+    }
+    let hint = chests ? 'Sale de tu primer cofre.' : 'Termina tu primera sesión para abrir un cofre.';
+    if (next) hint = `${pet.xp} / ${next.goal} XP para la etapa ${next.stage}`;
+    else if (pet) hint = 'Llegó a su etapa máxima.';
+    $('#familiar-hint').textContent = hint;
+
+    const alerts = [
+        next?.ready && ['¡Listo para evolucionar!', 'is-ready'],
+        chests > 0 && [count(chests, 'cofre por abrir', 'cofres por abrir'), 'is-chest-alert'],
+    ].filter(Boolean);
+    $('#familiar-alerts').hidden = !alerts.length;
+    $('#familiar-alerts').replaceChildren(...alerts.map(([text, className]) => {
+        const item = document.createElement('li');
+        item.className = className;
+        item.textContent = text;
+        return item;
+    }));
+}
+
 /** El aviso de novedades. El diálogo espera a que lo abra: sin un toque, el móvil no deja sonar nada. */
 function renderNews(events) {
     shown.news = events;
@@ -166,6 +206,7 @@ function render(home) {
     renderStudy(home.study);
     renderTotals(home.totals, home.starCard);
     renderWeek(home.week);
+    renderFamiliar(home.bestiary);
     renderLatest(home.achievements);
     renderNews(home.news);
 }
@@ -211,7 +252,7 @@ async function load() {
 }
 
 $('#news-open').addEventListener('click', async () => {
-    const refs = await celebrate(shown.news);
+    const refs = await celebrate(shown.news, { openChest });
     renderNews([]);
     $('#greeting').focus();
     // sin anotarlo, volver a pedir los datos repetiría el aviso de lo que acaba de ver
@@ -225,6 +266,8 @@ $('#news-open').addEventListener('click', async () => {
 });
 
 const preview = previewHome();
+
+initPetMotion($('#pet-pause'));
 
 initProfileEditor({
     opener: $('#avatar'),
