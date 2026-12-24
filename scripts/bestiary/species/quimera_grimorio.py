@@ -1,147 +1,176 @@
-"""Quimera del Grimorio: león violeta, cabra que nace del lomo y serpiente por cola, entre páginas sueltas."""
+"""Quimera del Grimorio: león lavanda de frente, con cabra y serpiente a los lados y las alas hechas de páginas."""
 
-from ..brush import curve, eye, leg, lerp, quill, shag, spark, wave
+from ..brush import curve, lerp, shag, spark, wave
 
 NAME, RARITY, FLIES = 'Quimera del Grimorio', 'mythic', False
 PALETTE = {
-    'k': '#4b2c86', 'd': '#7446b8', 'm': '#a775e2', 'l': '#d9b6ff', 'p': '#fff1d2',
-    'n': '#241440', 'g': '#b9803a', 'G': '#f7c95c', 't': '#1c9ea6', 'T': '#7cf0de',
+    'k': '#4b2c86', 'd': '#7446b8', 'm': '#a775e2', 'l': '#d9b6ff', 'p': '#fff3d6',
+    'n': '#241440', 'g': '#c0893a', 'G': '#f7c95c', 't': '#1c9ea6', 'T': '#7cf0de',
 }
 RAMPS = ('kdmlp', 'tT', 'gG')
 
 
-def horns(p, x, y, k, size=1.0, far=False, cub=False):
-    """Cuerno de carnero: sale de la frente y da la vuelta dejando ver el hueco."""
-    s = size * k
+def lion(p, x, y, f, k=1.0, cub=False, late=0):
+    """Cara de frente: orejas redondas, frente clara y hocico de papel."""
+    for side in (-1, 1):
+        ear = p.fill(p.oval(x + side * 6.6 * k, y - 4.4 * k, 3 * k, 3 * k), 'dm', shade=1)
+        p.patch(ear, p.oval(x + side * 6.4 * k, y - 4 * k, 1.5 * k, 1.6 * k), 'l')
+    skull = p.fill(p.blob((x - 8 * k, y), (x - 5.6 * k, y - 6 * k), (x, y - 7.4 * k), (x + 5.6 * k, y - 6 * k), (x + 8 * k, y), (x + 5 * k, y + 6 * k), (x, y + 7.6 * k), (x - 5 * k, y + 6 * k)), 'dml', shade=1, shine=1)
+    p.patch(skull, p.hard((x - 2 * k, y - 8 * k), (x + 2 * k, y - 8 * k), (x + 1.4 * k, y + 1), (x - 1.4 * k, y + 1)), 'l')
+    p.patch(skull, p.oval(x, y + 4.4 * k, 4.6 * k, 3.2 * k), 'p')
+    top = round(y + 2 * k)
+    p.stamp(x - 1, top, 'nnn\n.n.')
+    p.px('n', (x - 2, top + 2), (x - 1, top + 3), (x + 1, top + 3), (x + 2, top + 2))
+    shut = (f + late) % 4 == 3
+    a, c = round(x - 5 * k), round(x + 5 * k) - 2
     if cub:
-        p.fill(p.tube((x + 1, y + 1, 1.8), (x - 2, y - 2.4, 1.6), (x - 5.4, y - 1.6, 1.1), (x - 5.4, y + 1, 0.5)), 'g' if far else 'gG', shade=1)
-        return
-    if far:
-        p.fill(p.tube((x, y, 1.8 * k), (x - 3 * s, y - 4 * s, 1.6 * k), (x - 8 * s, y - 4 * s, 1 * k)), 'g', shade=0)
-        return
-    p.fill(p.tube((x, y, 2 * k), (x - 4 * s, y - 5 * s, 1.9 * k), (x - 10 * s, y - 3 * s, 1.7 * k), (x - 11 * s, y + 3 * s, 1.5 * k), (x - 6.6 * s, y + 5 * s, 1.2 * k), (x - 5 * s, y + 1.6 * s, 0.7)), 'gG', shade=1)
-
-
-def lion(p, x, y, f, k=1.0, roar=0, cub=False):
-    if not cub:
-        ring = curve((x, y + 11 * k), (x - 8 * k, y + 8 * k), (x - 10.4 * k, y - 1), (x - 5 * k, y - 8 * k), (x + 3 * k, y - 8 * k))
-        p.fill(p.hard(shag(ring, 2.6 * k, 3.4 * k, -0.2), (x + 5 * k, y - 3 * k), (x + 3 * k, y + 6 * k)), 'dl', shade=2)
-    p.fill(p.hard((x + 1, y + 3 * k), (x + 8 * k, y + (3.6 + roar) * k), (x + 7.4 * k, y + (6 + roar) * k), (x + 2 * k, y + 7 * k)), 'dm', shade=1)
-    if roar:
-        p.fill(p.hard((x + 2 * k, y + 2.6 * k), (x + 8 * k, y + 2.6 * k), (x + 7.4 * k, y + (4 + roar) * k), (x + 3 * k, y + 5 * k)), 'n', shade=0)
-    skull = p.fill(p.blob((x - 5 * k, y + 1), (x - 3.4 * k, y - 4.4 * k), (x + 2 * k, y - 5.4 * k), (x + 6 * k, y - 2.4 * k), (x + 9 * k, y - 0.4 * k), (x + 9 * k, y + 2.8 * k), (x + 3 * k, y + 4 * k), (x - 2 * k, y + 5 * k)), 'dml', shade=1, shine=2)
-    p.patch(skull, p.blob((x + 4 * k, y + 0.8 * k), (x + 10 * k, y), (x + 10 * k, y + 4 * k), (x + 3 * k, y + 4.4 * k)), 'p')
-    p.stamp(x + 8 * k, y - 1 * k, 'nn\n.n')
-    if roar:
-        p.px('p', (x + 7 * k, y + 4 * k), (x + 7 * k, y + 5 * k), (x + 4 * k, y + 4 * k))
-    if cub:
-        eye(p, x + 2, y - 2, f, 'nn\npn\nnn', '..\n..\nnn')
+        for ex in (a, c):
+            p.stamp(ex, y - 2, '...\n...\nnnn' if shut else 'pnn\nnnn\nnTn\n.n.')
     else:
-        eye(p, x + 3 * k, y - 2 * k, f, 'nn.\n.Tn', '...\nnnn')
+        p.stamp(a, y - 2, '...\nnnn' if shut else 'nn.\nnTn\n.Tn')
+        p.stamp(c, y - 2, '...\nnnn' if shut else '.nn\nnTn\nnT.')
 
 
-def goat(p, x, y, f, k=1.0):
-    """Cabra que mira hacia atrás: se dibuja dentro de mirror()."""
-    p.fill(p.tube((x + 1, y - 3 * k, 1.5 * k), (x - 1 * k, y - 9 * k, 1.2 * k), (x - 6 * k, y - 13 * k, 0.7)), 'G', shade=0)
-    p.fill(p.hard((x + 6 * k, y + 4 * k), (x + 9 * k, y + 4 * k), (x + 6.4 * k, y + 9 * k + wave(f) * 0.6)), 'l', shade=0)
-    p.fill(p.blob((x - 3.4 * k, y), (x, y - 4 * k), (x + 4 * k, y - 2.4 * k), (x + 10 * k, y + 2 * k), (x + 9.4 * k, y + 5 * k), (x + 3 * k, y + 4.4 * k), (x - 2 * k, y + 4 * k)), 'mlp', shade=1, shine=1)
-    quill(p, 'dm', (x - 1 * k, y), (x - 7 * k, y + 2 * k), 1.6 * k)
-    p.px('n', (x + 9 * k, y + 2 * k))
-    eye(p, x + 2.4 * k, y - 1.6 * k, (f + 1) % 4, 'nn\nGn', '..\nnn')
+def ram(p, x, y, side, k=1.0):
+    """Cuerno de carnero: sube, sale hacia fuera y se enrosca bajo la oreja."""
+    p.fill(p.tube(*[(x + side * dx * k, y + dy * k, r * k) for dx, dy, r in ((0, 0, 2), (3, -4, 2.2), (8, -4.4, 2.1), (11, 0, 1.8), (9.4, 4.6, 1.4), (6.4, 4, 0.8))]), 'gG', shade=1)
 
 
-def snake(p, points, f, k=1.0, left=True):
-    """Cola que acaba en cabeza de serpiente."""
-    s = wave(f)
-    n = len(points) - 1
-    pts = [(x + s * i / n, y + s * 1.2 * i / n, r) for i, (x, y, r) in enumerate(points)]
+def snake(p, points, f, k=1.0):
+    """Cola que acaba en cabeza de serpiente, hacia fuera."""
+    s, n = wave(f), len(points) - 1
+    pts = [(x + s * 0.8 * i / n, y + s * i / n, r) for i, (x, y, r) in enumerate(points)]
     p.fill(p.tube(*pts), 'tT', shade=1)
     x, y, _ = pts[-1]
-    way = -1 if left else 1
-    p.fill(p.blob((x - way * 2.6 * k, y), (x, y - 3 * k), (x + way * 4 * k, y - 1.6 * k), (x + way * 6.4 * k, y + 1), (x + way * 3 * k, y + 2.8 * k), (x - way * 2 * k, y + 2.4 * k)), 'tT', shade=1)
-    p.stamp(x + (way * 1.6 if left else 1), y - 1.4, 'n' if f == 3 else 'nn\nnG'.replace('G', 'p'))
+    p.fill(p.blob((x - 3.4 * k, y), (x - 1 * k, y - 3.2 * k), (x + 3 * k, y - 2 * k), (x + 5 * k, y + 0.6 * k), (x + 2 * k, y + 2.6 * k), (x - 2.4 * k, y + 2.6 * k)), 'tT', shade=1)
+    p.stamp(x, y - 1, '..\nnn' if f == 3 else 'pn\nnn')
     if f in (1, 2):
-        p.line('G', (x + way * 6 * k, y + 1.4), (x + way * 7.6 * k, y + 2))
+        p.line('G', (x + 5 * k, y + 1), (x + 6 * k, y + 1))
 
 
-def page(p, root, tip, w, tone='lp', ink=True):
-    """Página del grimorio: hoja ancha con renglones."""
-    (x, y), (tx, ty) = root, tip
-    size = max(1, ((tx - x) ** 2 + (ty - y) ** 2) ** 0.5)
-    ux, uy = (tx - x) / size, (ty - y) / size
-    nx, ny = -uy * w, ux * w
-    a = lerp(root, tip, 0.86)
-    mask = p.fill(p.hard((x + nx * 0.4, y + ny * 0.4), (a[0] + nx, a[1] + ny), (tx + nx * 0.2, ty + ny * 0.2), (tx - nx, ty - ny), (x - nx * 0.4, y - ny * 0.4)), tone, shade=1)
-    if ink:
-        for t in (0.62, 0.8):
-            c = lerp(root, tip, t)
-            p.line('m', (c[0] + nx * 0.4, c[1] + ny * 0.4), (c[0] - nx * 0.5, c[1] - ny * 0.5), within=mask)
+def leaf(p, root, top, out, low, tone='lp', edge='gG', lines=0, runes=False):
+    """
+    Media hoja de libro abierta: nace en el hombro (root), sube a top, llega al canto (out) y baja a low.
+    El canto y el pie van dorados; los renglones siguen la curva de la hoja.
+    """
+    sag = lambda a, b, h: [(lerp(a, b, t)[0], lerp(a, b, t)[1] - h * 4 * t * (1 - t)) for t in (0, 0.2, 0.4, 0.6, 0.8, 1)]
+    head, foot = sag(root[0], top, 2.4), sag(root[1], low, 2.4)
+    gilt = p.fill(p.hard(head, out, low, foot[::-1]), edge, shade=1)
+    page = p.fill(p.hard(*[[(x, y - 1.6) for x, y in foot[::-1]]], *[head], (out[0] + (root[0][0] - out[0]) * 0.07, out[1] + 1), (low[0] + (root[0][0] - low[0]) * 0.07, low[1] - 1.8)) & gilt, tone, shade=1, seam=False)
+    for i in range(lines):
+        t = (i + 1.2) / (lines + 1.2)
+        row = [lerp(a, b, t) for a, b in zip(head, foot)]
+        p.line('m' if i or not runes else 'd', *row[2:5], within=page)
+    return page
+
+
+def paws(p, y, spots, toes='k'):
+    for x in spots:
+        foot = p.fill(p.blob((x - 4, y), (x - 3.2, y - 4), (x + 3.2, y - 4), (x + 4, y)), 'dml', shade=0, shine=1)
+        for dx in (-1, 1):
+            p.px(toes, (x + dx, y), (x + dx, y - 1), within=foot)
 
 
 def stage1(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # cachorro echado sobre un grimorio abierto
-    snake(p, ((22, 47, 2), (14, 47, 1.9), (11, 41, 1.8), (15, 36, 1.7)), f, 0.8)
+    # asomado por encima del grimorio abierto
+    snake(p, ((46, 52, 2.4), (52, 46, 2.2), (50, 40, 2), (54, 35, 1.9)), f, 0.9)
     with p.at(0, b):
-        p.fill(p.hard(curve((17, 52), (21, 43), (31, 41), (39, 45)), curve((42, 50), (38, 54), (20, 54))), 'dml', shade=3, shine=1)
-        horns(p, 41, 34, 1.0, 1.0, True, True)
-        lion(p, 39, 40, f, 1.14, 0, True)
-        p.fill(p.hard(shag(curve((37, 51), (31, 49), (29, 43), (31, 37)), 1.8, 3, -0.2), (35, 38), (36, 46), (40, 49)), 'ml', shade=2)
-        horns(p, 36, 35, 1.0, 1.0, False, True)
-    # tapas, y hojas que se levantan a cada lado
-    p.fill(p.hard((5, 56), (57, 56), (56, 60), (6, 60)), 'kd', shade=1)
-    for outer, inner in ((4, 31), (58, 31)):
-        way = 1 if outer < inner else -1
-        leaf = p.fill(p.hard(curve((outer, 51 - (s > 0.5)), (outer + way * 8, 50), (outer + way * 18, 53), (inner, 56)), (inner, 59), curve((outer + way * 16, 56.6), (outer + way * 1, 57))), 'lp', shade=2)
-        for y in (0, 2):
-            p.line('m', (outer + way * 4, 52.6 + y), (outer + way * 11, 53 + y), within=leaf)
-    p.stamp(29, 57, '.GG.\nGGGG\n.GG.')
-    for x in (33, 43):
-        p.fill(p.blob((x - 3, 55), (x - 1, 51.4), (x + 3, 51.6), (x + 4.6, 55.4)), 'dml', shade=1)
+        p.fill(p.blob((18, 50), (22, 42), (32, 39), (42, 42), (46, 50), (32, 54)), 'dm', shade=1)
+    p.fill(p.hard((4, 51), (60, 51), (60, 60), (4, 60)), 'kd', shade=2)
+    p.line('G', (4, 60), (60, 60))
+    for side in (0, 1):
+        with p.mirror(32) if side else p.at():
+            sheet = p.fill(p.hard(curve((6, 50), (13, 45.6), (23, 46), (32, 50.6)), (32, 58.6), curve((32, 58.6), (23, 55), (13, 55), (6, 58))), 'lp', shade=2)
+            for y in (50, 52.6):
+                p.line('g', *[(x, y + dy) for x, dy in ((9, 0), (13, -1), (19, -1))], within=sheet)
+    p.line('l', (32, 51), (32, 58))
+    with p.at(0, b):
+        # copete turquesa
+        for dx, dy in ((-6, -3), (6, -3), (0, -5.4)):
+            p.fill(p.hard((32 + dx * 0.5 - 3, 32), (32 + dx, 28 + dy + s * 0.4), (32 + dx * 0.5 + 3, 32)), 'tT', shade=1)
+        lion(p, 32, 38, f, 1.3, True)
+        for side in (-1, 1):
+            ram(p, 32 + side * 5, 32.4, side, 0.62)
+    paws(p, 52, (20, 44))
 
 
 def stage2(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    snake(p, ((16, 43, 2.6), (9, 44, 2.5), (6.4, 37, 2.3), (11, 32, 2.2), (10.8, 26, 2)), f)
-    # lomo de páginas
+    snake(p, ((40, 47, 2.6), (48, 49, 2.5), (55, 48.4, 2.3), (54, 42, 2)), f)
     with p.at(0, b):
-        for tip in ((14, 22), (19, 17), (26, 15)):
-            page(p, (28, 41), (tip[0], tip[1] + s), 2.8)
-    leg(p, 'k', (25, 46, 3.4), (29, 53, 2.1), (27, 59, 1.9), paw=(3.4, 2.2))
-    leg(p, 'k', (41, 46, 3), (40, 53, 2.2), (45, 59, 1.9), paw=(3.4, 2.2))
+        # primeros brotes: dos hojas por lado
+        for side in (0, 1):
+            with p.mirror(32) if side else p.at():
+                leaf(p, ((25, 34), (25, 40)), (10, 26 - s), (7.4, 27 - s), (9, 35.4 - s), 'lp', 'gG', 1)
+                leaf(p, ((26, 31), (26, 38)), (9, 15.4 - s), (6, 17 - s), (8.4, 28 - s), 'lp', 'gG', 2)
+    # grimorio cerrado como pedestal
+    p.fill(p.hard((7, 51), (57, 51), (57, 61), (7, 61)), 'kdm', shade=2, shine=1)
+    block = p.fill(p.hard((11, 53.6), (57.6, 53.6), (57.6, 58), (11, 58)), 'lp', shade=1)
+    p.line('g', (12, 56), (56, 56), within=block)
+    p.fill(p.hard((29, 51), (35, 51), (35, 61), (29, 61)), 'gG', shade=1)
+    p.stamp(31, 55, 'TT\ntT')
+    with p.at(0, b * 0.5):
+        for x in (22, 42):
+            p.fill(p.blob((x - 5, 50), (x - 3.4, 42), (x + 3.4, 42), (x + 5, 50), (x, 52)), 'dm', shade=1)
+        chest = p.fill(p.blob((22, 48), (24, 36), (32, 32), (40, 36), (42, 48), (32, 52)), 'dml', shade=2, shine=1)
+        p.patch(chest, p.hard((27, 34), (37, 34), (35.4, 42), (32, 46), (28.6, 42)), 'l')
+        for x in (28, 36):
+            p.fill(p.tube((x, 42, 2.8), (x, 50, 2.6), curved=False), 'dm', shade=1)
+    paws(p, 52, (27.4, 36.6), 'G')
     with p.at(0, b):
-        p.fill(p.hard(curve((14, 45), (19, 39), (29, 40), (38, 36)), curve((46, 41), (45, 50), (38, 53)), curve((28, 49), (17, 51))), 'dml', shade=3, shine=1)
-    p.fill(p.blob((13, 46), (18, 40), (25, 42), (26, 50), (20, 54), (15, 52)), 'dml', shade=2, shine=1)
-    leg(p, 'dm', (19, 50, 3.6), (15, 55, 2.3), (18, 59, 2.1), paw=(3.8, 2.4), toes='k')
-    leg(p, 'dm', (38, 48, 3.6), (38, 54, 2.5), (40, 59, 2.2), paw=(3.8, 2.4), toes='k')
-    with p.at(0, b):
-        horns(p, 46, 26, 1.0, 1.0, True)
-        lion(p, 44, 33, f, 1.04)
-        horns(p, 42, 27, 1.0, 1.0)
+        # melena incipiente
+        for side in (-1, 1):
+            p.fill(p.hard((32 + side * 4, 16), shag([(32 + side * 12, 20), (32 + side * 11, 29), (32 + side * 5, 35)][::side], 1.6, 3, 0), (32 + side * 3, 30)), 'tT', shade=1)
+        for dx, dy in ((-5, -2.4), (5, -2.4), (0, -5)):
+            p.fill(p.hard((32 + dx * 0.5 - 3, 18), (32 + dx, 13 + dy + s * 0.4), (32 + dx * 0.5 + 3, 18)), 'tT', shade=1)
+        lion(p, 32, 24, f, 1.16)
+        for side in (-1, 1):
+            ram(p, 32 + side * 4.6, 17.6, side, 0.86)
+
+
+def goat(p, x, y, f, k=1.0):
+    """Cabra que mira al frente desde el hombro izquierdo: cara larga, orejas caídas y barba."""
+    for side in (-1, 1):
+        p.fill(p.tube((x + side * 1.8 * k, y - 4 * k, 1.3 * k), (x + side * 2.8 * k, y - 8 * k, 1.1 * k), (x + side * 5 * k, y - 10.4 * k, 0.5)), 'gG', shade=0)
+        p.fill(p.hard((x + side * 2.6 * k, y - 3 * k), (x + side * 7 * k, y - 1.4 * k), (x + side * 6 * k, y + 1 * k), (x + side * 2.6 * k, y)), 'dm', shade=0)
+    p.fill(p.hard((x - 1.6, y + 5 * k), (x + 1.6, y + 5 * k), (x, y + 10 * k + wave(f) * 0.6)), 'l', shade=0)
+    p.fill(p.blob((x - 3.6 * k, y - 3 * k), (x, y - 5 * k), (x + 3.6 * k, y - 3 * k), (x + 2.8 * k, y + 3 * k), (x, y + 6 * k), (x - 2.8 * k, y + 3 * k)), 'lp', shade=1)
+    shut = (f + 1) % 4 == 3
+    for ex in (round(x - 3 * k), round(x + 3 * k) - 1):
+        p.stamp(ex, y - 1, '..\nnn' if shut else 'nn\nnG')
+    p.px('n', (x - 1, y + 4 * k), (x + 1, y + 4 * k))
 
 
 def stage3(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    snake(p, ((14, 46, 3), (7, 49, 2.9), (5.4, 43, 2.7), (8.6, 39, 2.5), (10, 34, 2.3)), f, 1.1)
+    # las alas: dos pares de hojas abiertas detrás de los hombros
     with p.at(0, b):
-        # alas de páginas: la lejana en sombra, la cercana escrita
-        for tip in ((41, 6), (46, 10), (50, 15)):
-            page(p, (33, 37), (tip[0], tip[1] - s), 3, 'dl', False)
-        for tip in ((28, 4.6), (34, 4)):
-            page(p, (31, 41), (tip[0], tip[1] + s), 3.3)
-    leg(p, 'k', (25, 47, 3.8), (30, 54, 2.3), (28, 59, 2.1), paw=(3.6, 2.4))
-    leg(p, 'k', (43, 46, 3.4), (44, 53, 2.5), (49, 59, 2.1), paw=(3.8, 2.4))
+        for side in (0, 1):
+            with p.mirror(32) if side else p.at():
+                leaf(p, ((24, 24), (24, 38)), (5, 11 - s), (1.6, 13 - s), (3.4, 32.4 - s), 'ml', 'gG')
+                leaf(p, ((25, 20), (25, 35)), (6, 3.6 - s), (2, 5.4 - s), (4, 27.6 - s), 'lp', 'gG', 5, True)
+    # serpiente alzada a la derecha y cabra a la izquierda
+    snake(p, ((42, 55, 3.4), (51, 57, 3.3), (58.6, 52, 3), (54.6, 46, 2.7), (55, 40, 2.4)), f, 1.1)
+    with p.at(0, b * 0.5):
+        for x in (20, 44):
+            p.fill(p.blob((x - 6, 60), (x - 5, 50), (x + 3, 48), (x + 6, 54), (x + 5, 60)), 'dm', shade=1)
+        p.fill(p.tube((22, 52, 4.4), (16, 52, 3.8), (11, 48, 3.2)), 'dm', shade=1)
+        p.fill(p.blob((20, 54), (21, 42), (32, 36), (43, 42), (44, 54), (32, 60)), 'dml', shade=2, shine=1)
+        for x in (26.6, 37.4):
+            p.fill(p.tube((x, 48, 3.8), (x, 58, 3.2), curved=False), 'dm', shade=1)
+    paws(p, 60, (26, 38), 'G')
     with p.at(0, b):
-        body = p.fill(p.hard(curve((12, 46), (17, 38), (27, 39), (37, 34)), curve((46, 39), (46, 49), (39, 54)), curve((28, 51), (16, 53))), 'dml', shade=3, shine=1)
-        # la cabra nace del lomo y vigila la espalda
-        with p.mirror(24):
-            p.fill(p.tube((22, 41, 4.4), (22, 33, 3.4), (25, 28, 3)), 'ml', shade=1)
-            goat(p, 26, 26 + (f in (2, 3)), f, 0.96)
-    p.fill(p.blob((11, 47), (16, 40), (24, 42), (26, 50), (20, 55), (13, 53)), 'dml', shade=2, shine=1)
-    leg(p, 'dm', (18, 51, 4), (14, 55, 2.6), (17, 59, 2.3), paw=(4.2, 2.6), toes='G')
-    leg(p, 'dm', (39, 48, 4), (38, 54, 2.8), (42, 59, 2.5), paw=(4.2, 2.6), toes='G')
-    with p.at(0, b):
-        horns(p, 50, 24, 1.1, 1.0, True)
-        lion(p, 47.6, 32, f, 1.16, 2)
-        horns(p, 45, 25, 1.14, 1.0)
-    spark(p, 57, 12 + s, 'T', 'p')
+        # melena de tinta turquesa, en dos capas
+        mane = curve((32, 53), (24, 48), (18.6, 40), (17, 30), (20, 20), (32, 13), (44, 20), (47, 30), (45.4, 40), (40, 48), (32, 53))
+        fur = p.fill(p.hard(shag(mane, 2, 4, 0)), 'tT', shade=3)
+        p.patch(fur, p.hard(shag(curve((32, 45), (25, 42), (22, 33), (24, 23), (32, 18), (40, 23), (42, 33), (39, 42), (32, 45)), 1.6, 3, 0)), 't')
+        lion(p, 32, 28, f, 1.2)
+        for side in (-1, 1):
+            ram(p, 32 + side * 5, 20, side, 1.06)
+        # llama de la frente
+        for dx, y in ((-6, 11), (6, 11), (0, 7)):
+            p.fill(p.hard((32 + dx * 0.4 - 3.4, 21), (32 + dx, y + s * 0.5), (32 + dx * 0.4 + 3.4, 21)), 'tT', shade=1)
+        p.fill(p.hard((32, 17), (33.8, 20), (32, 23), (30.2, 20)), 'gG', shade=1, seam=False)
+    goat(p, 10, 46 + (f in (1, 2)), f, 1.04)
+    spark(p, 32, 4 + (f in (1, 2)), 'T', 'p')
