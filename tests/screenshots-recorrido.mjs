@@ -853,7 +853,8 @@ const STEPS = [
     ['perfect-clase', 'Perfect de clase: sello de lacre.'],
     ['estrella-semanal', 'Estrella semanal, de la app.'],
     ['rango-femenino', 'Subida de rango en femenino: Sabia Astral.'],
-    ['logro-epico', 'Logro épico: marco, dibujo y rareza.'],
+    ['logro-comun', 'Logro común: Pluma del maestro.'],
+    ['logro-epico', 'Logro épico, la última tarjeta: marco, dibujo y rareza.'],
 ];
 for (const [index, [name, about]] of STEPS.entries()) {
     scene('celebraciones', name, [360, 390, 1280], about, async (size) => {
@@ -864,7 +865,8 @@ for (const [index, [name, about]] of STEPS.entries()) {
         if (!title.includes(ORDER[index])) fail(`en la tarjeta ${index + 1} dice «${title}»`);
         await expectText(page, '.celebration-count', `${index + 1} / 7 Novedad ${index + 1} de 7`);
         const focused = await page.evaluate(() => document.activeElement.textContent);
-        if (focused !== 'Siguiente') fail(`el foco está en «${focused}»`);
+        if (focused !== (index === 6 ? 'Listo' : 'Siguiente')) fail(`el foco está en «${focused}»`);
+        if (name === 'logro-epico') await expectText(page, '.celebration-name', 'Nudo desatado');
         await page.waitForTimeout(2200);
         return page;
     });
