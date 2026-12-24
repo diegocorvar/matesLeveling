@@ -8,6 +8,7 @@ import { RANKS, weekDays, weekHint, weekView } from './gamification.js';
 import { applyTheme, decorateBar, frameSvg, setPalettes } from './ranks-theme.js';
 import { sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
+import { badgeSvg, recentFirst } from './achievement-emblems.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -81,6 +82,24 @@ function renderTotals(totals, starCard) {
     $('#points-amount').textContent = totals.points;
 }
 
+/** Los tres sellos más recientes y cuántos lleva. Sin datos, la franja no sale. */
+function renderLatest(album) {
+    $('#latest').hidden = !album?.length;
+    if (!album?.length) return;
+    const unlocked = recentFirst(album);
+    $('#latest-list').replaceChildren(...unlocked.slice(0, 3).map((row) => {
+        const item = document.createElement('li');
+        item.innerHTML = badgeSvg(row);
+        const title = document.createElement('span');
+        title.textContent = row.title;
+        item.append(title);
+        return item;
+    }));
+    $('#latest-list').hidden = !unlocked.length;
+    $('#latest-empty').hidden = unlocked.length > 0;
+    $('#latest-all').textContent = unlocked.length ? `Ver todos (${unlocked.length} / ${album.length})` : `Ver los ${album.length} logros`;
+}
+
 /** Qué decir y a dónde lleva el botón según lo que quede hoy. */
 function studyState({ daily, extended, extendedNew, unclosed, hasCards }) {
     if (daily) {
@@ -137,6 +156,7 @@ function render(home) {
     renderStudy(home.study);
     renderTotals(home.totals, home.starCard);
     renderWeek(home.week);
+    renderLatest(home.achievements);
 }
 
 /* ---------- Vista previa de rangos ---------- */

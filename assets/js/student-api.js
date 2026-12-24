@@ -83,7 +83,7 @@ export async function getAchievements() {
 /* ---------- Inicio ---------- */
 
 export async function getHome(gender) {
-    const [ranked, totals, starCard, week, queue, open, anyCard] = await Promise.all([
+    const [ranked, totals, starCard, week, queue, open, anyCard, achievements] = await Promise.all([
         getRank(gender),
         run(db().from('student_totals').select('points, stars, perfects, app_perfects, manual_perfects').single()),
         getStarCard(),
@@ -92,6 +92,11 @@ export async function getHome(gender) {
         // respondida pero sin cerrar: se cerró la página justo después de la última tarjeta
         run(db().from('session_results').select('kind').eq('study_date', mexicoDay()).is('completed', false).gt('graded', 0)),
         run(db().from('cards').select('id').limit(1)),
+        // un adorno del inicio: si falla, el resto de la pantalla se muestra igual
+        getAchievements().catch((error) => {
+            console.warn(`Sin logros: ${error.message}`);
+            return null;
+        }),
     ]);
     const daily = queue.filter((row) => row.session_kind === 'daily').length;
     const extended = queue.filter((row) => row.session_kind === 'extended');
@@ -100,6 +105,7 @@ export async function getHome(gender) {
         totals,
         starCard,
         week,
+        achievements,
         study: {
             daily,
             extended: extended.length,
