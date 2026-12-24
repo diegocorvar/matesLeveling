@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex">
+    <title>Recorrido de celebraciones</title>
+    <link rel="icon" href="../assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="../assets/css/ranks.css">
+    <link rel="stylesheet" href="../assets/css/celebrations.css">
+    <link rel="stylesheet" href="./audio-tour.css">
+    <link rel="stylesheet" href="./celebrations-tour.css">
+    <script type="module" src="./celebrations-tour.js"></script>
+</head>
+<body class="tour">
+    <!-- Herramienta local: no se publica (.vercelignore) ni se enlaza desde la app -->
+    <main>
+        <h1>Recorrido de celebraciones</h1>
+        <p class="lead">El mismo diálogo, los mismos estilos y las mismas voces que ve el alumno, con datos de ejemplo. No pide sesión ni guarda nada.</p>
+
+        <div class="bar" role="group" aria-label="Controles del recorrido">
+            <button type="button" class="main" id="sequence">Secuencia completa</button>
+            <button type="button" id="mute" aria-pressed="false">Silenciar</button>
+            <label class="pause">Movimiento
+                <select id="motion">
+                    <option value="system">Como el sistema</option>
+                    <option value="reduced">Reducido</option>
+                </select>
+            </label>
+            <label class="pause">Rango <select id="rank"></select></label>
+            <p id="status" role="status"></p>
+        </div>
+
+        <div id="groups"></div>
+    </main>
+</body>
+</html>

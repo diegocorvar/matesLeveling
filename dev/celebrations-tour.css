@@ -1,0 +1,37 @@
+/* Solo lo que audio-tour.css no tiene: los botones de cada variante y los selectores. */
+
+.variants {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+}
+
+.tour select {
+    min-height: 2.5rem;
+    margin-left: var(--space-1);
+    padding: 0 var(--space-3);
+    border: 1px solid #6f6f6f;
+    border-radius: 0.625rem;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font: inherit;
+}
+
+/* los botones del recorrido no deben vestir a los del diálogo */
+.tour .celebration button {
+    border: 0;
+}
+
+.tour .celebration .celebration-next {
+    min-height: 3.75rem;
+    border-radius: var(--radius);
+    background: var(--color-primary);
+}
+
+.tour .celebration :is(.celebration-skip, .celebration-mute) {
+    min-height: 2.75rem;
+    padding-inline: var(--space-3);
+    background: none;
+    color: var(--color-text-muted);
+}
