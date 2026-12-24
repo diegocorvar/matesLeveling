@@ -28,14 +28,18 @@ def hound(p, x, y, f, tones='dml', k=1.0, roar=0, late=0, ear=6):
     eye(p, x + 2.4 * k, y - 2 * k, (f + late) % 4, 'nn.\nnyn', '...\nnnn')
 
 
-def pup(p, x, y, f, tones='dml', k=1.0, late=0):
-    """Cachorro de perfil: orejas caídas, ojo grande, hocico corto."""
-    skull = p.fill(p.blob((x - 5.4 * k, y), (x - 3 * k, y - 5 * k), (x + 2 * k, y - 5.4 * k), (x + 5 * k, y - 2 * k), (x + 8.6 * k, y + 0.4), (x + 8.4 * k, y + 3 * k), (x + 3 * k, y + 5 * k), (x - 3 * k, y + 4.6 * k)), tones, shade=2, shine=1)
-    p.patch(skull, p.blob((x + 4 * k, y + 0.6), (x + 9 * k, y), (x + 9 * k, y + 4 * k), (x + 4 * k, y + 4.4 * k)), 'b' if len(tones) > 2 else 'm')
-    p.stamp(x + 7.4 * k, y - 0.6, 'nn')
-    p.line('n', (x + 5 * k, y + 3 * k), (x + 7 * k, y + 3 * k))
-    p.fill(p.blob((x - 4 * k, y - 4.6 * k), (x - 0.4, y - 4.6 * k), (x - 1.4 * k, y + 2 * k), (x - 4 * k, y + 4.4 * k), (x - 6 * k, y + 1)), tones[0] + tones[1], shade=1)
-    eye(p, x + 1.4 * k, y - 2.4 * k, (f + late) % 4, 'nn\nwn\nnn', '..\n..\nnn')
+def pup(p, x, y, f, turn=0, k=1.0, late=0):
+    """Cachorro de frente: orejas caídas, ojos grandes y hocico claro. turn: hacia dónde mira, -1, 0 o 1."""
+    skull = p.fill(p.oval(x, y - 0.6 * k, 6.4 * k, 6.4 * k) | p.oval(x + turn, y + 2.4 * k, 5 * k, 4 * k), 'dml', shade=1, shine=1)
+    for side in (-1, 1):
+        p.fill(p.blob((x + side * 4 * k, y - 5.6 * k), (x + side * 7 * k, y - 4.4 * k), (x + side * 8 * k, y + 1 * k), (x + side * 6.8 * k, y + 3.4 * k), (x + side * 5.6 * k, y - 1 * k)), 'kd', shade=1)
+    nose = round(x + turn * 1.6)
+    p.patch(skull, p.oval(nose, y + 3.6 * k, 3.7 * k, 2.8 * k) | p.hard((nose - 1, y + 2), (nose, y - 4 * k), (nose + 1, y + 2)), 'b')
+    p.stamp(nose - 1, y + 2, 'nnn\n.n.')
+    p.px('d', (nose - 1, y + 5), (nose + 1, y + 5))
+    shut = (f + late) % 4 == 3
+    for dx in (-4, 3):
+        p.stamp(nose + dx, y - 2, '..\n..\nnn' if shut else 'wn\nnn\nnn')
 
 
 def bristle_tail(p, points, f, tones='kdm'):
@@ -49,21 +53,21 @@ def bristle_tail(p, points, f, tones='kdm'):
 
 def stage1(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    bristle_tail(p, ((21, 54, 2.4), (14, 52, 2.2), (11, 46, 1.8)), f, 'dm')
-    leg(p, 'k', (25, 52, 2.6), (27, 59, 1.8), paw=(2.8, 2))
-    leg(p, 'k', (39, 52, 2.4), (41, 59, 1.8), paw=(2.8, 2))
-    # cabezas lejanas: la de atrás mira arriba
-    with p.mirror(25):
-        pup(p, 27, 39 + (f in (1, 2)), f, 'kd', 0.92, 1)
-    p.fill(p.tube((30, 47, 3.4), (34, 38, 3)), 'dm', shade=1)
-    pup(p, 35, 34 + (f in (2, 3)), f, 'dm', 0.96, 2)
-    with p.at(0, b):
-        body = p.fill(p.hard(shag(curve((18, 54), (19, 47), (26, 44), (36, 43)), 1.6, 3, -0.2), curve((42, 47), (43, 53), (38, 57)), curve((28, 57), (20, 57))), 'dml', shade=3, shine=1)
-        p.patch(body, p.blob((36, 48), (43, 46), (43, 55), (38, 58)), 'b')
-    leg(p, 'dm', (22, 53, 3), (21, 59, 2), paw=(3, 2.2), toes='k')
-    leg(p, 'dm', (36, 53, 2.6), (36, 59, 2), paw=(3, 2.2), toes='k')
-    with p.at(0, b):
-        pup(p, 42, 44, f, 'dml', 1.05)
+    # sentado de frente: tres cabezas en abanico, con aire entre ellas
+    p.fill(p.tube((40, 58, 2), (47, 58, 2), (52, 56.4 + s * 0.5, 1.5), (56, 53.6 + s, 0.7)), 'dm', shade=1)
+    with p.at(0, b * 0.5):
+        for turn in (-1, 1):
+            p.fill(p.tube((32 + turn * 5, 52, 4), (32 + turn * 14, 46, 3.4)), 'dm', shade=1)
+        p.fill(p.tube((32, 48, 4.4), (32, 37, 4)), 'dm', shade=1)
+        body = p.fill(p.blob((21, 58), (23, 48), (28, 43), (36, 43), (41, 48), (43, 58), (32, 61)), 'dml', shade=2, shine=1)
+        p.patch(body, p.hard((27, 45), (37, 45), (37, 50), (34.4, 53), (32, 56), (29.6, 53), (27, 50)), 'b')
+    for x in (23, 41):
+        p.fill(p.blob((x - 4, 60), (x - 3.4, 54), (x + 3.4, 54), (x + 4, 60)), 'dm', shade=1)
+    for x in (29, 35):
+        leg(p, 'dm', (x, 54, 2.2), (x, 59, 2.2), paw=(3, 2), toes='k', lead=0, seam=True)
+    pup(p, 13, 42 + (f in (1, 2)), f, -1, 1.12, 1)
+    pup(p, 51, 42 + (f in (2, 3)), f, 1, 1.12, 2)
+    pup(p, 32, 32 + b, f, 0, 1.18)
 
 
 def beast(p, f, b, top, girth):
