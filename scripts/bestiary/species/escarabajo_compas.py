@@ -1,124 +1,102 @@
-"""Escarabajo Compás: metal turquesa y bronce; el cuerno es un compás que se abre y traza."""
+"""Escarabajo Compás: coraza petróleo y un cuerno que se abre como compás; adulto, vuela con los élitros abiertos."""
 
-from ..engine import polar, wave
+from ..brush import curve, eye, quill, spark, wave
 
-NAME, RARITY, FLIES = 'Escarabajo Compás', 'common', False
+NAME, RARITY = 'Escarabajo Compás', 'common'
+FLIES = {3}
 PALETTE = {
-    'k': '#175a66', 'd': '#1f8f96', 'm': '#36c4b6', 'l': '#9cf2d8', 'h': '#effff4',
-    'n': '#7a4420', 'b': '#b87333', 'B': '#eab05c', 'e': '#ffe08a',
+    'k': '#1c4a66', 'd': '#22739a', 'm': '#35a9c4', 'l': '#8fe4e2', 'w': '#effdf6',
+    'g': '#a8682f', 'G': '#efb04c', 'y': '#ffe08a', 'n': '#14213a', 'v': '#6f8fd8',
 }
+RAMPS = ('kdmlw', 'gGy')
 
 
-def compass(c, base, hinge, left, right, size, r=1.1):
-    """Cuerno: un mango desde la frente, la bisagra y dos brazos finos con punta de metal."""
-    c.tube('nbB', [(*base, r + 0.7), (*hinge, r + 0.2)], curve=False)
-    for angle in (right, left):
-        c.tube('nbB', [(*hinge, r), (*polar(*hinge, size * 0.6, angle), r), (*polar(*hinge, size, angle), 0.4)], curve=False)
-        c.px('h', polar(*hinge, size, angle), polar(*hinge, size - 1, angle))
-    c.ellipse('nBe', *hinge, r + 0.9, r + 0.9)
+def compass(p, x, y, open_, size, f, w=1.6):
+    """Cuerno: bisagra redonda y dos brazos, uno con punta y otro con mina."""
+    o = open_ + wave(f) * 0.6
+    p.fill(p.tube((x, y, w), (x + size * 0.36, y - size * 0.4, w * 0.9), (x + size * 0.5 - o * 0.4, y - size, 0.6)), 'gG', shade=1)
+    p.fill(p.tube((x, y, w), (x + size * 0.6, y - size * 0.24, w * 0.9), (x + size * 0.86 + o * 0.4, y - size * 0.72, 0.6)), 'gGy', shade=1, shine=1)
+    p.fill(p.oval(x, y, w * 1.3, w * 1.3), 'y', shade=0)
 
 
-def leg(c, *points, r=1.1):
-    """Pata de insecto: tramos rectos y pie en punta."""
-    c.tube('nbB', [(x, y, r) for x, y in points], curve=False)
+def limb(p, tones, *pts):
+    """Pata de insecto: fina, con rodilla y gancho."""
+    p.fill(p.tube(*pts, curved=False), tones, shade=1)
 
 
-def stage1(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f)
-    for x in (33, 27, 21):
-        leg(c, (x - 1, 38), (x + 2, 40), (x + (3 if x > 25 else 0), 43))
-    # élitros
-    shell = c.ellipse('kdmlh', 27.5, 34 + b * 0.5, 10.4, 7.8)
-    c.line('k', (18, 32 + b), (24, 30 + b), (31, 30 + b), (37, 33 + b), within=shell)
-    for x, y in ((25, 34), (31, 35), (27, 38), (29, 28)):
-        c.px('B', (x, y + b), (x + 1, y + b), (x, y + 1 + b), (x + 1, y + 1 + b))
-    with c.at(0, b):
-        compass(c, (13.5, 31), (12.5, 25.5), 128 + s * 6, 58 - s * 6, 7.5, 0.9)
-        c.ellipse('kdml', 14.5, 35.5, 6.6, 6)
-        for x in (10, 16):
-            if f == 3:
-                c.line('k', (x, 36), (x + 2, 36))
-            else:
-                c.stamp(x, 34, 'kkk\nkhk\nkkk\nkkk')
-        c.px('e', (9, 38), (19, 38))
-        # mandíbulas
-        c.px('n', (12, 40), (15, 40), (11, 41), (16, 41))
+def head(p, x, y, f, k=1.0, cub=False):
+    s = wave(f)
+    p.line('G', (x + 3 * k, y - 2 * k), (x + 7 * k, y - 4 * k + s * 0.6), (x + 9 * k, y - 3 * k + s))
+    p.px('y', (x + 9 * k, y - 3 * k + s))
+    p.fill(p.blob((x - 4.4 * k, y), (x - 2 * k, y - 4.4 * k), (x + 3 * k, y - 4 * k), (x + 6 * k, y), (x + 4.4 * k, y + 3.6 * k), (x - 2 * k, y + 4 * k)), 'dm', shade=1, shine=1)
+    if cub:
+        eye(p, x, y - 2, f, 'nnn\nwnn\nnnn', '...\n...\nnnn')
+    else:
+        eye(p, x + 1 * k, y - 2 * k, f, 'nnn\nwnn\n.nn', '...\nnnn')
+    p.px('G', (x + 5 * k, y + 2 * k), (x + 4 * k, y + 3 * k))
 
 
-def stage2(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f)
-    # erguido, de tres cuartos; élitros a la espalda, terminados en punta
-    leg(c, (28, 35), (34, 37), (33, 43), r=1.4)
-    c.line('n', (35, 36), (37, 35))
-    c.poly('kdmlh', [(22, 24 + b), (28, 21 + b), (34, 24 + b), (39, 32), (41, 41), (34, 38), (27, 34)], smooth=True, bevel=5)
-    c.line('k', (28, 23 + b), (33, 29), (39, 39))
-    for x, y in ((30, 32), (35, 29)):
-        c.px('B', (x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1))
-    # vientre de bronce por anillos
-    c.poly('nbBe', [(18, 27), (27, 27), (28, 33), (25, 38), (21, 39), (18, 34)], smooth=True)
-    for y in (31, 34, 37):
-        c.line('n', (18 + (y - 31) // 3, y), (26 - (y - 31) // 3, y))
-    leg(c, (22, 37), (17, 38), (18, 43), r=1.5)
-    c.line('n', (16, 37), (14, 36))
-    for x in (17, 32):
-        c.line('n', (x - 3, 43), (x, 43))
-    # brazos con garra
-    c.tube('kdml', [(26, 28 + b, 1.8), (29, 32 + b, 1.4), (23, 34 + b + s, 1.2)], curve=False)
-    c.px('h', (21, 34 + b + s), (22, 35 + b + s))
-    c.tube('kdml', [(17, 28 + b, 1.7), (12, 32 + b, 1.4), (9, 28 + b - s, 1.1)], curve=False)
-    c.px('h', (8, 26 + b - s), (10, 26 + b - s))
-    with c.at(0, b):
-        compass(c, (17, 20), (14.5, 15.5), 132 + s * 5, 52 - s * 5, 8.8, 1.1)
-        c.poly('kdmlh', [(10, 21), (14, 17.5), (21, 17.5), (26, 21), (26, 26), (20, 29), (13, 28.5), (10, 26)], smooth=True)
-        if f == 3:
-            c.line('k', (11, 24), (13, 24))
-            c.line('k', (18, 24), (22, 24))
-        else:
-            c.stamp(11, 21, 'kk.\nkek\nkek\n.kk')
-            c.stamp(18, 21, '..kk\nkkek\nkeek\n.kk.')
-        c.px('n', (13, 27), (17, 27), (12, 28), (12, 29), (18, 28), (18, 29))
-        # antenas
-        c.line('B', (23, 18), (27, 15), (29, 16))
+def stage1(p, f):
+    b = (0, 0, 1, 1)[f]
+    for x, dx in ((24, -2), (32, 1), (40, 4)):
+        limb(p, 'k', (x, 53, 1.3), (x + dx, 56, 1.1), (x + dx + 1, 59.4, 0.9))
+    with p.at(0, b):
+        body = p.fill(p.hard(curve((14, 55), (15, 45), (25, 39), (36, 43), (40, 51)), curve((39, 55), (28, 58), (16, 57))), 'dml', shade=3, shine=2)
+        p.line('d', (19, 43), (28, 50), (39, 52), within=body)
+        for x, y in ((22, 46), (29, 44), (34, 48)):
+            p.stamp(x, y, 'yy\nyy', within=body)
+        p.fill(p.blob((34, 53), (35, 44), (41, 43), (43, 51), (39, 55)), 'kdm', shade=1, shine=1)
+        compass(p, 45, 44, 1, 9, f, 1.4)
+        head(p, 44, 49, f, 1.1, True)
+    for x, dx in ((20, -4), (29, -1), (38, 2)):
+        limb(p, 'dm', (x, 55, 1.5), (x + dx, 57, 1.2), (x + dx + 1, 59.4, 1))
 
 
-def stage3(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f)
-    # alas de gasa y élitros abiertos como dos escudos
-    for side in (-1, 1):
-        def at(x, y, side=side):
-            return 23.5 + side * x, y
-        c.poly('klh', [at(4, 25), at(13, 27 + s), at(20, 32 + s), at(21, 36 + s), at(15, 37), at(6, 32)], smooth=True)
-        c.line('m', at(7, 27), at(19, 34 + s))
-        c.line('m', at(7, 30), at(14, 35))
-        c.poly('kdmlh', [at(3, 25 + b), at(4, 19 + b), at(11, 13.5 - s), at(19, 11 - s), at(22, 12.5 - s), at(20, 20 - s), at(14, 26),
-                         at(7, 28 + b)], smooth=True, bevel=5)
-        c.line('k', at(7, 24), at(20, 14 - s))
-        for x, y in ((12, 17), (15, 21)):
-            gx, gy = at(x, y - s * 0.5)
-            c.px('B', (gx, gy), (gx + 1, gy), (gx, gy + 1), (gx + 1, gy + 1))
-        # patas de en medio y de atrás, con espolón
-        leg(c, at(4, 35), at(10, 36), at(9, 43), r=1.8)
-        c.line('B', at(11, 35), at(13, 34))
-        c.line('n', at(9, 43), at(12, 43))
-        c.tube('kdml', [(*at(6, 28 + b), 2.4), (*at(12, 31 + b), 1.8), (*at(14, 27 + b + side * s), 1.4)], curve=False)
-        c.px('h', at(13, 24 + b + side * s), at(15, 25 + b + side * s), at(13, 25 + b + side * s))
-    # vientre y peto
-    c.poly('nbBe', [(17, 26), (30, 26), (31, 33), (27, 40), (23.5, 42), (20, 40), (16, 33)], smooth=True)
-    for y, w in ((33, 6), (36, 5), (39, 3)):
-        c.line('n', (24 - w, y), (23 + w, y))
-    c.poly('kdmlh', [(15, 25 + b), (32, 25 + b), (29, 30 + b), (23.5, 32.5 + b), (18, 30 + b)], bevel=2)
-    c.stamp(22, 27 + b, '.nn.\nneen\nneen\n.nn.')
-    with c.at(0, b):
-        # el compás abierto y el arco que va trazando
-        a = 50 + s * 3
-        for t in range(int(a) + 8, int(180 - a), 9):
-            c.px('e', polar(23.5, 13, 11.5, t))
-        compass(c, (23.5, 19), (23.5, 12.5), 180 - a, a, 14.5, 1.3)
-        c.poly('kdmlh', [(16, 20), (20, 16.5), (27, 16.5), (31, 20), (30, 25), (26, 27.5), (21, 27.5), (17, 25)], smooth=True)
-        for x, flip in ((17, False), (26, True)):
-            if f == 3:
-                c.line('k', (x, 22), (x + 3, 22))
-            else:
-                c.stamp(x, 20, 'kk..\nkekk\nkeek\n.kkk', flip)
-        c.line('k', (23, 21), (23, 25))
-        c.px('B', (21, 27), (20, 28), (21, 29), (26, 27), (27, 28), (26, 29))
+def stage2(p, f):
+    b = (0, 0, 1, 1)[f]
+    for x, dx in ((20, -3), (31, 2), (40, 7)):
+        limb(p, 'k', (x, 48, 1.7), (x + dx, 51, 1.4), (x + dx + 2, 59, 1))
+    with p.at(0, b):
+        # coraza alta, en cuesta: la cabeza carga hacia delante
+        body = p.fill(p.hard(curve((7, 48), (9, 35), (20, 28), (33, 32), (38, 42)), curve((37, 49), (24, 54), (9, 52))), 'dml', shade=3, shine=2)
+        p.line('d', (12, 34), (23, 42), (38, 45), within=body)
+        for a, c in (((15, 31), (24, 38)), ((22, 29), (30, 38)), ((11, 40), (20, 46))):
+            p.line('l', a, c, within=body)
+        for x, y in ((17, 35), (26, 34), (31, 39)):
+            p.stamp(x, y, '.y.\nyyy\n.y.', within=body)
+        p.fill(p.blob((32, 48), (32, 36), (39, 33), (45, 39), (43, 48), (37, 50)), 'kdm', shade=1, shine=1)
+        compass(p, 46, 37, 2, 15, f, 1.9)
+        p.fill(p.tube((39, 35, 1.8), (42, 29, 1.3), (46, 27, 0.6)), 'gG', shade=1)
+        head(p, 47, 43, f, 1.16)
+    for x, dx in ((15, -8), (26, -3), (39, 4)):
+        limb(p, 'dm', (x, 51, 2), (x + dx, 52.4, 1.7), (x + dx + 1, 59, 1.2))
+        p.px('G', (x + dx + 2, 59))
+
+
+def stage3(p, f):
+    s = wave(f)
+    # vuelo: élitros en alto, alas de gasa y el compás por delante
+    with p.at(-3, 0):
+        for tip, w in (((33, 3 - s), 3.4), ((26, 6 - s), 3)):
+            quill(p, 'kv', (33, 34), tip, w, shade=1)
+        with p.at(0, round(s * 0.7)):
+            far = p.fill(p.hard(curve((36, 33), (37, 18), (46, 9)), curve((51, 14), (47, 26), (41, 34))), 'kd', shade=2)
+            p.line('m', (47, 12), (40, 30), within=far)
+            for x, dx, dy in ((26, -6, 12), (33, -3, 14), (40, 2, 12)):
+                limb(p, 'k', (x, 44, 1.6), (x + dx * 0.4, 49, 1.3), (x + dx + wave(f, 0.25) * 1.2, 44 + dy, 0.9))
+            abdomen = p.fill(p.hard(curve((8, 50), (15, 40), (27, 34), (37, 35)), curve((40, 42), (32, 48), (18, 53), (10, 53))), 'dm', shade=2, shine=1)
+            for x in (15, 20, 25, 30):
+                p.line('k', (x - 2, 38), (x + 2, 52), within=abdomen)
+            for tip, w in (((6, 35 + s), 3.2), ((6, 26 + s), 3.6), ((9, 18 + s), 3.6)):
+                quill(p, 'vlw', (32, 37), tip, w, shade=1, shine=1)
+            near = p.fill(p.hard(curve((36, 37), (24, 31), (15, 18), (17, 7)), curve((25, 6), (35, 15), (40, 27), (40, 35))), 'dml', shade=3, shine=2)
+            p.line('d', (20, 10), (27, 22), (37, 34), within=near)
+            for x, y in ((21, 15), (28, 14), (26, 23), (33, 22), (33, 29)):
+                p.stamp(x, y, '.y.\nyyy\n.y.', within=near)
+            p.fill(p.blob((33, 42), (34, 33), (41, 30), (47, 35), (45, 43), (38, 46)), 'kdm', shade=1, shine=1)
+            compass(p, 49, 32, 2, 16, f, 2.1)
+            p.fill(p.tube((40, 32, 2), (44, 24, 1.5), (49, 22, 0.6)), 'gG', shade=1)
+            head(p, 49, 39, f, 1.2)
+            for x, dx, dy in ((21, -7, 9), (30, -5, 12), (39, -1, 13)):
+                limb(p, 'dm', (x, 47, 1.8), (x + dx * 0.4, 52, 1.5), (x + dx + wave(f, 0.25) * 1.2, 47 + dy * 0.8, 1))
+        spark(p, 57, 50 + s, 'y', 'w')

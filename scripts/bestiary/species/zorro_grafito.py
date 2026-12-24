@@ -1,102 +1,112 @@
-"""Zorro de Grafito: gris azulado con la punta de la cola clara; al crecer, sus colas arden en luz."""
+"""Zorro de Grafito: perfil fino en gris azulado; cada etapa suma colas y las puntas se vuelven cristal."""
 
-from ..engine import spline, wave
+from ..brush import curve, eye, leg, lerp, shag, shard, wave
 
 NAME, RARITY, FLIES = 'Zorro de Grafito', 'common', False
 PALETTE = {
-    'k': '#34436b', 'd': '#566a90', 'm': '#8297b8', 'l': '#b9c8dc', 'h': '#f2f7fb',
-    'a': '#ffb347', 'c': '#5cc8f2', 'e': '#c4f3ff',
+    'k': '#36446b', 'd': '#5b7198', 'm': '#8ea8c6', 'l': '#c4d8e6', 'w': '#f4fbff',
+    'n': '#1d2140', 'c': '#4fc3ee', 'C': '#b4f0ff', 'a': '#ffb347',
 }
+RAMPS = ('kdmlw', 'dcC')
 
 
-def tail(c, points, tip, ramp='kdml', glow='keh'):
-    """Cola ancha que termina en punta clara. tip: fracción donde empieza la punta."""
-    path = spline(points, 10)
-    cut = int(len(path) * tip)
-    c.tube(ramp, points)
-    c.tube(glow, [tuple(p) for p in path[cut::4]] + [tuple(path[-1])], seam=None)
+def head(p, x, y, f, k=1.0, ear=9, cub=False):
+    """Perfil a la derecha: hocico afilado, mejilla blanca en punta y orejas altas."""
+    p.fill(p.hard((x - 1, y - 3 * k), (x + 1.5 * k, y - 4 * k - ear), (x + 4.4 * k, y - 3 * k)), 'kd', shade=0)
+    skull = p.fill(p.blob((x - 6 * k, y + 1), (x - 4 * k, y - 4.6 * k), (x + 1, y - 5.6 * k), (x + 5 * k, y - 3 * k), (x + 10.5 * k, y + 1.4 * k), (x + 10 * k, y + 3.4 * k), (x + 4 * k, y + 4.6 * k), (x - 3 * k, y + 5 * k)), 'dml', shade=1, shine=2)
+    p.patch(skull, p.hard((x - 7 * k, y + 2), (x - 1, y + 0.6), (x + 4 * k, y + 2.2 * k), (x + 11 * k, y + 2.4 * k), (x + 9 * k, y + 6), (x - 5 * k, y + 7)), 'w')
+    # oreja cercana, por delante
+    near = p.fill(p.hard((x - 5 * k, y - 2.4 * k), (x - 4.4 * k, y - 4 * k - ear), (x + 0.6 * k, y - 4.4 * k)), 'dml', shade=0, shine=1)
+    p.patch(near, p.hard((x - 3.4 * k, y - 4 * k), (x - 3.6 * k, y - 1.6 * k - ear), (x - 0.6, y - 4.6 * k)), 'k')
+    p.px('n', (x + 10 * k, y + 1 * k), (x + 11 * k, y + 1 * k), (x + 10.4 * k, y + 2 * k))
+    if cub:
+        eye(p, x + 2, y - 2, f, 'nn\nwn\nnn', '..\n..\nnn')
+    else:
+        eye(p, x + 1.4, y - 2, f, 'nn.\n.an', '...\nnnn')
+    p.px('c', (x - 1, y - 4 * k), (x, y - 4 * k), (x - 1, y - 3 * k))
 
 
-def stage1(c, f):
+def tail(p, points, tones, tip_tones, w, f, phase=0.0, crystal=False):
+    """Cola tupida: huso con el borde en mechones y la punta clara o de cristal."""
+    s = wave(f, phase)
+    path = [(px + s * 0.2 * i, py + s * 0.4 * i, r * w) for i, (px, py, r) in enumerate(points)]
+    p.fill(p.tube(*path), tones, shade=2, shine=0 if len(tones) < 3 else 1)
+    (x1, y1, _), (x2, y2, r) = path[-2], path[-1]
+    dx, dy = x2 - x1, y2 - y1
+    size = max(1, (dx * dx + dy * dy) ** 0.5)
+    dx, dy = dx / size, dy / size
+    if crystal:
+        shard(p, (x2 - dx * 2, y2 - dy * 2), (x2 + dx * 10, y2 + dy * 10), r + 0.6, 'C', 'c', 'w')
+    else:
+        nx, ny = -dy * r * 1.15, dx * r * 1.15
+        spot = lambda a, c: (x2 + dx * a + nx * c, y2 + dy * a + ny * c)
+        p.fill(p.hard(spot(-1, 1), spot(3, 1.1), spot(5, 0.9), spot(5.4, 0.5), spot(9.5, 0.1), spot(6, -0.4), spot(4.6, -1), spot(1.6, -1.15), spot(-1, -1), spot(0.8, -0.4), spot(-1.4, 0), spot(0.8, 0.5)), tip_tones, shade=1, seam=False)
+
+
+def mane(p, points, tones='lw', depth=2.6):
+    """Pechera blanca de mechones: trazo de afuera y cierre recto."""
+    return p.fill(p.hard(points[0], shag(curve(*points[1:]), depth, 3, 0.3)), tones, shade=1)
+
+
+def stage1(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    tail(c, [(29, 41, 2.4), (36, 40.5, 3.4), (40.5, 35 + s, 3.6), (39.5, 28 + s, 0.8)], 0.6, glow='klh')
-    c.ellipse('kdml', 24.5, 38.5, 6.4, 5.2)
-    c.tube('kdm', [(20, 37, 2), (19.5, 42, 1.7)])
-    c.tube('kdm', [(25, 37, 2), (25, 42, 1.7)])
-    c.ellipse('klh', 22, 35.5 + b, 3.6, 3.4, seam=None)
-    with c.at(0, b):
-        c.poly('kdml', [(12, 27), (11, 18.5), (15, 19.5), (20, 24)])
-        c.poly('ka', [(13.5, 25), (13, 20.5), (17, 24)], seam=None, outline=False)
-        c.poly('kdml', [(24, 24), (30, 18.5), (33, 19.5), (32, 28)])
-        c.poly('ka', [(27, 24), (31, 20.5), (30.5, 26)], seam=None, outline=False)
-        head = c.poly('kdml', [(11, 27), (16, 23), (22, 22.5), (28, 23), (33, 28), (34, 32), (29, 34), (21, 37), (13, 34), (9, 32)], smooth=True)
-        c.poly('klh', [(8, 31), (13, 31), (18, 33), (19, 31), (21, 33), (27, 32), (35, 31), (30, 38), (12, 38)], within=head)
-        for x in (13, 26):
-            if f == 3:
-                c.line('k', (x, 30), (x + 2, 30))
-            else:
-                c.stamp(x, 28, 'kk.\nkhk\nkkk' if x < 20 else '.kk\nkhk\nkkk')
-        c.stamp(19, 32, 'kkk\n.k.')
-        c.px('a', (20, 25), (21, 25), (20, 26), (21, 26))
+    tail(p, ((22, 56, 0.7), (14, 55, 1), (9, 49, 1.05), (9, 44, 0.8)), 'dm', 'lw', 4.4, f)
+    # sentado, con el lomo en curva
+    leg(p, 'k', (37, 50, 2), (39, 58, 1.6), paw=(2.6, 1.8))
+    with p.at(0, b * 0.5):
+        p.fill(p.blob((21, 57), (21, 49), (27, 42), (35, 41), (39, 47), (37, 55), (32, 60), (24, 60)), 'dml', shade=2, shine=1)
+    p.fill(p.blob((20, 58), (21, 51), (27, 50), (30, 55), (29, 60), (22, 60)), 'dm', shade=2)
+    leg(p, 'dm', (34, 48, 2.4), (35, 59, 1.7), paw=(2.8, 1.8), toes='d')
+    p.fill(p.blob((25, 60), (26, 57.6), (31, 57.6), (32, 60)), 'dm', shade=0)
+    with p.at(0, b):
+        mane(p, [(30, 40), (40, 42), (40, 47), (36, 52), (32, 46)])
+        head(p, 35, 38, f, 1.2, 6, True)
 
 
-def stage2(c, f):
+def stage2(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    tail(c, [(33, 30, 2), (38.5, 30, 3.4), (42.5, 24 + s, 3.2), (42, 16 + s, 0.8)], 0.5)
-    tail(c, [(32, 28, 2.2), (36, 23, 3.6), (36, 15 - s, 3.4), (32, 9 - s, 0.8)], 0.5)
-    # patas del otro lado
-    c.tube('kdm', [(21, 32, 2.2), (22, 37, 1.6), (21.5, 42, 1.6)])
-    c.tube('kdm', [(32, 32, 2.8), (35, 37, 1.6), (34.5, 42, 1.6)])
-    c.tube('kdml', [(17, 28 + b, 5.6), (24, 29.5, 5), (31, 30, 5)])
-    # patas cercanas, con calcetín
-    for pts in ([(16.5, 32, 2.6), (16.5, 37, 1.8), (15.5, 42, 1.8)], [(29.5, 32, 3.4), (31.5, 37, 2), (29.5, 42, 1.8)]):
-        c.tube('kdml', pts, seam='d')
-        c.tube('kkd', [(pts[-1][0], 40, 1.8), pts[-1]], seam=None, outline=False)
-        c.ellipse('kkd', pts[-1][0] - 1, 42.4, 2.4, 1.2)
-    c.poly('klh', [(9, 25 + b), (20, 24 + b), (21, 30 + b), (18, 32), (17, 36), (14, 32), (11, 31 + b)])
-    with c.at(0, b):
-        c.poly('kdml', [(8, 18), (5.5, 8), (8, 8.5), (15, 14)])
-        c.poly('kdml', [(18, 14), (25, 8), (27, 8.5), (25.5, 20)])
-        c.poly('ka', [(21, 14), (25, 9.5), (24, 17)], seam=None, outline=False)
-        head = c.poly('kdml', [(8, 15), (13, 12), (19, 12), (25, 16), (27, 21), (23, 23), (17, 26), (10, 25), (3.5, 24), (3, 22), (6, 19)], smooth=True)
-        c.poly('klh', [(2, 21), (7, 22), (11, 22), (14, 23), (20, 21), (28, 20), (20, 28), (2, 28)], within=head)
-        c.px('k', (3, 22), (4, 22), (3, 23))
-        c.px('k', (6, 25), (7, 25), (8, 24))
-        if f == 3:
-            c.line('k', (7, 19), (8, 19))
-            c.line('k', (16, 19), (19, 19))
-        else:
-            c.stamp(7, 18, 'ak\nak')
-            c.stamp(16, 17, 'kkk\nkhk\nkak\n.k.')
-        c.px('e', (13, 13), (12, 14), (13, 14), (14, 14), (13, 15))
+    step = (0, 1, 1, 0)[f]
+    tail(p, ((18, 42, 0.6), (11, 39, 1), (6, 31, 1.1), (8, 25, 0.8)), 'kd', 'ml', 3.8, f, 0.2)
+    tail(p, ((18, 41, 0.6), (13, 34, 1), (14, 24, 1.1), (18, 19, 0.8)), 'dm', 'lw', 3.8, f)
+    # patas lejanas, en sombra
+    leg(p, 'k', (22, 44, 3.4), (26, 51, 1.8), (24, 59, 1.4), paw=(2.6, 1.8))
+    leg(p, 'k', (38, 44, 2.6), (36, 51, 1.7), (40 + step, 59, 1.4), paw=(2.6, 1.8))
+    with p.at(0, b):
+        # tronco: pecho hondo y cintura fina
+        body = p.fill(p.hard(curve((16, 41), (22, 36.4), (30, 37), (40, 34)), curve((45, 38), (44, 46), (39, 49)), curve((30, 45), (22, 47), (17, 46))), 'dml', shade=3, shine=1)
+        p.tufts('d', ((27, 40), (33, 41)), body)
+    p.fill(p.blob((15, 42), (19, 37), (25, 40), (25, 47), (20, 50), (16, 47)), 'dml', shade=2, shine=1)
+    leg(p, 'dm', (19, 46, 3), (17, 52, 1.8), (18 - step, 59, 1.5), paw=(2.9, 1.9), toes='d')
+    leg(p, 'dm', (40, 44, 3), (41, 51, 1.9), (43, 59, 1.5), paw=(2.9, 1.9), toes='d')
+    with p.at(0, b):
+        mane(p, [(38, 30), (49, 34), (48, 41), (42, 48), (38, 41), (36, 34)])
+        head(p, 43, 27, f, 1.0, 9)
 
 
-def stage3(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f)
-    # cuatro colas de luz en abanico
-    for x1, y1, x2, y2, phase in ((37, 40, 44.5, 34, 0), (41, 31, 44, 21, 0.2), (39, 21, 41, 8, 0.4), (33.5, 17, 33.5, 3, 0.6)):
-        w = wave(f, phase, 1.3)
-        tail(c, [(29, 38, 2), ((29 + x1) / 2 + 1, (38 + y1) / 2, 3), (x1, y1 + w * 0.4, 3.4), (x2 + w * 0.6, y2 + w * 0.6, 0.7)], 0.5, glow='kceh')
-    # ancas, lomo y pecho
-    c.ellipse('kdml', 28, 36, 7, 7)
-    c.tube('kdml', [(17, 22 + b, 5), (20, 28, 6.4), (25, 34, 6.4)], seam=None)
-    c.tube('kdml', [(27, 39, 3.4), (30, 42, 2)], seam='d')
-    c.ellipse('kkd', 27.5, 42.2, 3.8, 1.5)
-    for x in (20.5, 15.5):
-        c.tube('kdml', [(x + 0.5, 30, 2.6), (x, 36, 2), (x - 0.5, 42, 1.8)], seam='d')
-        c.tube('kkd', [(x - 0.5, 39, 1.8), (x - 0.5, 42, 1.8)], seam=None, outline=False)
-        c.ellipse('kkd', x - 1.5, 42.3, 2.6, 1.3)
-    c.poly('klh', [(9, 20 + b), (22, 19 + b), (23, 26 + b), (20, 30), (19, 34), (16, 31), (14, 36), (12, 30), (9, 28 + b)])
-    c.line('l', (15, 27), (16, 30))
-    with c.at(0, b):
-        c.poly('kdml', [(8, 13), (4, 1.5), (9, 3), (15, 9)])
-        c.poly('kdml', [(17, 9), (22, 1.5), (25, 3), (25, 15)])
-        c.poly('ke', [(20, 9), (23, 4.5), (23, 13)], seam=None, outline=False)
-        head = c.poly('kdml', [(7, 11), (12, 8), (18, 8), (24, 12), (27, 17), (23, 20), (16, 22), (9, 21.5), (3, 20), (2, 18), (5, 15)], smooth=True)
-        c.poly('klh', [(1, 17), (7, 18), (11, 18), (14, 19), (20, 17), (28, 16), (20, 24), (1, 24)], within=head)
-        c.px('k', (2, 18), (3, 18), (2, 19))
-        c.px('k', (5, 21), (6, 21), (7, 20), (8, 20))
-        c.stamp(6, 14, 'ak\nak')
-        c.stamp(15, 13, 'kkk.\n.khk\n.kak\n..k.')
-        # llama en la frente
-        c.stamp(10, 8, '..c.\n.cc.\nceec\nceec\n.cc.')
+def stage3(p, f):
+    with p.at(2, 0):
+        b, s = (0, 0, 1, 1)[f], wave(f)
+        # cinco colas en abanico: de sombra a luz, con aire entre las puntas
+        fan = (((17, 42), (9, 42), (6.6, 40.6)), ((17, 40), (9, 33), (5, 28)), ((18, 39), (13, 26), (9.6, 19)), ((20, 38), (20, 23), (19, 15)), ((22, 38), (28, 25), (30, 17)))
+        for i in (0, 4, 1, 3, 2):
+            a, m, t = fan[i]
+            tail(p, ((*a, 0.5), (*m, 1), (*lerp(m, t, 0.5), 0.8)), 'kd' if i in (0, 4) else 'dm', 'lw', 3, f, i * 0.12, True)
+        leg(p, 'k', (24, 44, 3.6), (28, 51, 1.8), (26, 59, 1.4), paw=(2.8, 1.9))
+        leg(p, 'k', (41, 43, 2.8), (40, 51, 1.7), (43, 59, 1.4), paw=(2.8, 1.9))
+        with p.at(0, b):
+            body = p.fill(p.hard(curve((16, 41), (22, 36), (32, 36.4), (43, 31)), curve((48, 36), (47, 45), (42, 49)), curve((32, 44), (24, 47), (17, 46))), 'dml', shade=3, shine=1)
+            p.tufts('d', ((29, 39), (35, 40), (32, 42)), body)
+        p.fill(p.blob((15, 42), (19, 36.6), (26, 39), (26, 47), (21, 50), (16, 48)), 'dml', shade=2, shine=1)
+        leg(p, 'dm', (20, 46, 3.2), (17, 52, 1.8), (19, 59, 1.5), paw=(3.1, 2), toes='c')
+        leg(p, 'dm', (43, 43, 3.2), (45, 51, 1.9), (46, 59, 1.5), paw=(3.1, 2), toes='c')
+        with p.at(0, b):
+            # cuello erguido y pechera larga
+            mane(p, [(39, 24), (51, 28), (52, 36), (46, 47), (41, 40), (37, 30)], depth=3)
+            p.tufts('l', ((44, 34), (47, 38), (43, 40)), p.grid == 'w')
+            head(p, 45, 20, f, 1.0, 11)
+            # cornamenta de grafito, fina
+            for x, y, tips in ((43, 13, ((38, 6), (42, 3))), (46, 13, ((50, 3), (53, 7)))):
+                mid = ((x + tips[0][0]) / 2, 8)
+                p.line('l', (x, y), mid)
+                for t in tips:
+                    p.line('c', mid, t)

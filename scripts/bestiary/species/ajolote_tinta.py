@@ -1,125 +1,110 @@
-"""Ajolote de Tinta: rosa coral con branquias de tinta violeta que crecen hasta ser una corona astral."""
+"""Ajolote de Tinta: rosa y sonriente, con branquias de pluma y pecas de tinta; adulto, nada en ese."""
 
-from ..engine import polar, wave
+from ..brush import curve, eye, leg, spark, wave
 
-NAME, RARITY, FLIES = 'Ajolote de Tinta', 'common', False
+NAME, RARITY = 'Ajolote de Tinta', 'common'
+FLIES = {3}
 PALETTE = {
-    'k': '#7a2456', 'd': '#d65a80', 'm': '#f78f9d', 'l': '#ffbcb5', 'h': '#ffe6d8',
-    'v': '#6d3fb0', 'u': '#a873ee', 'w': '#fffaf2',
+    'd': '#c95c93', 'm': '#f394bd', 'l': '#ffc7dc', 'w': '#fff1f4',
+    'v': '#6a4fc4', 'V': '#a58bf5', 'n': '#2c1c55', 'k': '#8d3f7c',
 }
-
-EYE = """
-kwk
-kkk
-kkk
-"""
+RAMPS = ('kdmlw', 'vV')
 
 
-def gill(c, x, y, angle, size, sway, tips='u'):
-    """Branquia: un tallo curvo con plumas a los dos lados."""
-    side = 1 if -90 < angle < 90 else -1
-    mid = polar(x, y, size * 0.55, angle)
-    tip = polar(x, y, size, angle + side * (12 + sway * 7))
-    c.tube('kvu', [(x, y, 2.1), (*mid, 1.9), (*tip, 1.0)])
-    if size > 6:
-        for t in range(1, int(size // 2.4)):
-            px, py = polar(x, y, 1.5 + t * 2.4, angle + side * t * (12 + sway * 7) / (size / 2.4))
-            for turn in (-90, 90):
-                c.px(tips, polar(px, py, 2.6, angle + turn * 0.75))
-    c.px('w' if size > 9 else 'l', tip)
+def gill(p, x, y, dx, dy, f, w=1.6, k=0.0):
+    """Branquia: tallo curvo con flecos violetas que ondulan."""
+    s = wave(f, k)
+    tx, ty = x + dx + s * 0.4, y + dy + s
+    mx, my = x + dx * 0.55, y + dy * 0.55 + (1 if dy < 0 else -1)
+    p.fill(p.tube((x, y, w * 1.25), (mx, my, w * 1.35), (tx, ty, w * 0.7)), 'vV', shade=1)
+    p.fill(p.tube((x, y, w * 0.7), (mx, my, w * 0.5)), 'm', shade=0, seam=False)
 
 
-def stage1(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f)
-    c.poly('kvu', [(29, 37), (35, 33 + s), (40, 28 + s), (41, 34 + s), (37, 41), (30, 42)], smooth=True)
-    c.tube('kdml', [(27, 39.5, 3), (34, 38.5, 2.3), (38.5, 32.5 + s, 1)])
-    c.ellipse('kdml', 23.5, 38.5, 6.5, 4.6)
-    c.ellipse('kdm', 19, 41.6, 2.2, 1.9)
-    c.ellipse('kdm', 28, 41.6, 2.2, 1.9)
-    with c.at(0, b):
-        for x, side in ((14, -1), (33, 1)):
-            for i, angle in enumerate((52, 12, -28)):
-                a = angle + s * 5
-                gill(c, x + side * (0.5 if i == 1 else 0), 24.5 + i * 3.4, a if side > 0 else 180 - a, 5.6, s)
-        c.ellipse('kdmlh', 23.5, 28, 10.6, 7.2)
-        c.px('v', (22, 22), (25, 22), (23, 23), (24, 24))
-        if f == 3:
-            c.line('k', (16, 29), (18, 29))
-            c.line('k', (29, 29), (31, 29))
-        else:
-            c.stamp(16, 27, EYE)
-            c.stamp(29, 27, EYE)
-        c.px('d', (15, 31), (16, 31), (31, 31), (32, 31))
-        c.px('k', (21, 30), (22, 31), (23, 31), (24, 31), (25, 31), (26, 30))
+def face(p, x, y, f, k=1.0):
+    """Cabeza ancha de tres cuartos: ojos separados y sonrisa."""
+    head = p.fill(p.blob((x - 9 * k, y + 1 * k), (x - 7 * k, y - 5 * k), (x, y - 7 * k), (x + 7.6 * k, y - 4.6 * k), (x + 9.6 * k, y + 1.6 * k), (x + 5 * k, y + 5.6 * k), (x - 4 * k, y + 5.6 * k)), 'dml', shade=1, shine=2)
+    p.patch(head, p.blob((x - 3 * k, y + 2.4 * k), (x + 3 * k, y + 1.4 * k), (x + 9 * k, y + 2 * k), (x + 5 * k, y + 5 * k), (x - 2 * k, y + 5 * k)), 'l')
+    a, c = round(x - 3.4 * k), round(x + 5.4 * k)
+    for ex, art in ((a, 'nnn\nwnn\nnnn'), (c, 'nn\nwn\nnn')):
+        eye(p, ex, y - 2, f, art, '...\n...\nnnn' if len(art) > 9 else '..\n..\nnn')
+    m = round((a + c) / 2) + 1
+    p.px('n', (m - 1, y + 2), (m, y + 3), (m + 1, y + 3), (m + 2, y + 2))
+    p.px('d', (a - 2, y + 2), (a - 1, y + 2), (c + 2, y + 2))
+    return head
 
 
-def stage2(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f)
-    # cola con aleta de tinta
-    c.poly('kvu', [(29, 33), (34, 31), (38, 24 + s), (42, 17 + s), (45, 24 + s), (45, 33), (40, 41), (31, 43)], smooth=True)
-    c.tube('kdml', [(27, 39, 4.6), (35, 38.5, 3.4), (40.5, 32, 2.2), (42, 23 + s, 0.9)])
-    c.tube('kdm', [(29, 38, 3), (31.5, 42, 2)])
-    c.ellipse('kdm', 30.5, 42, 3.4, 1.8)
-    c.tube('kdml', [(22, 27 + b, 5), (23.5, 33, 6.4), (24.5, 38, 6)])
-    c.ellipse('klh', 20.5, 35, 4.2, 6.2, seam=None, outline=False)
-    c.tube('kdm', [(20, 38, 2.8), (19.5, 42, 2)])
-    c.ellipse('kdm', 18, 42, 3.2, 1.8)
-    c.px('v', (28, 31), (29, 31), (28, 32), (30, 35), (27, 28), (30, 36), (29, 36))
-    with c.at(0, b):
-        c.tube('kdml', [(25.5, 29, 2), (24, 33 + s, 1.8), (20.5, 34 + s, 1.7)])
-        c.tube('kdm', [(16.5, 29, 1.8), (13, 32, 1.6), (11, 30 + s, 1.5)])
-        for x, y, a, n in ((27.5, 15.5, 60, 7.5), (29, 18.5, 30, 10.5), (28.5, 22, -4, 8.5)):
-            gill(c, x, y, a + s * 5, n, s)
-        for x, y, a, n in ((12.5, 15.5, 120, 6.5), (10.5, 19, 158, 7.5), (11, 23, 196, 5.6)):
-            gill(c, x, y, a - s * 5, n, s)
-        c.ellipse('kdmlh', 19.5, 19.5, 10.4, 7.6)
-        c.px('v', (19, 13), (22, 13), (20, 14), (21, 14), (20, 15), (18, 12), (23, 12))
-        if f == 3:
-            c.line('k', (12, 20), (14, 20))
-            c.line('k', (23, 20), (25, 20))
-        else:
-            c.stamp(12, 18, EYE)
-            c.stamp(23, 18, EYE)
-        c.px('d', (10, 22), (11, 22), (26, 22), (27, 22))
-        c.px('k', (15, 22), (16, 23), (17, 23), (18, 23), (19, 23), (20, 23), (21, 22))
+def freckles(p, inside, *spots):
+    for x, y in spots:
+        p.line('v', (x, y), (x + 1, y), within=inside)
 
 
-def stage3(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f)
-    # cola larga en espiral
-    c.poly('kvu', [(26, 38), (34, 34), (37, 28), (38, 20 + s), (44, 15 + s), (46, 24 + s), (45, 35), (40, 42), (30, 43)], smooth=True)
-    c.tube('kdml', [(24, 38, 5), (33, 39, 4.2), (40, 34, 3.2), (42, 26 + s, 2.2), (42, 19 + s, 0.8)])
-    c.line('v', (36, 38), (39, 41))
-    c.line('v', (41, 31), (45, 32))
-    # patas
-    for x in (15.5, 28):
-        c.tube('kdml', [(x + (1.5 if x < 20 else -1), 37, 3.4), (x, 41, 2.4)])
-        c.ellipse('kdml', x - 1, 42, 3.6, 1.8)
-    # corona de branquias
-    with c.at(0, b):
-        for x, side in ((14, -1), (30, 1)):
-            for y, a, n in ((14, 66, 12.5), (17, 32, 12.5), (21, -2, 10.5)):
-                a += s * 5
-                gill(c, x, y, a if side > 0 else 180 - a, n, s)
-    c.tube('kdml', [(22, 25 + b, 5.4), (22.5, 32, 7.4), (22, 37.5, 7)])
-    c.ellipse('klh', 21.5, 34, 4.6, 7, seam=None, outline=False)
-    c.line('d', (19, 36), (24, 36))
-    c.line('d', (19, 39), (24, 39))
-    with c.at(0, b):
-        # brazos con la gota de tinta
-        c.tube('kdml', [(15.5, 27, 2.2), (13, 31, 2), (17, 33, 1.8)])
-        c.tube('kdml', [(28.5, 27, 2.2), (31, 31, 2), (26.5, 33, 1.8)])
-        c.poly('kvu', [(22, 26.5), (25, 31), (25, 34), (22, 36), (19, 34), (19, 31)], smooth=True)
-        c.px('w', (21, 31), (21, 32))
-        c.ellipse('kdmlh', 22, 18.5, 10.4, 7.2)
-        # marca de tinta en la frente
-        c.px('v', (22, 12), (21, 13), (22, 13), (23, 13), (20, 14), (22, 14), (24, 14), (22, 15), (22, 16))
-        for x in (14, 27):
-            if f == 3:
-                c.line('k', (x, 19), (x + 3, 19))
-            else:
-                c.stamp(x, 17, 'kkkk\nkwkk\nkkkk\n.kk.')
-        c.px('d', (12, 21), (13, 21), (31, 21), (32, 21))
-        c.px('k', (17, 21), (18, 22), (19, 22), (20, 23), (21, 23), (22, 23), (23, 23), (24, 23), (25, 22), (26, 22), (27, 21))
-    c.spark('u', 22, 3 + (f % 2), 1, 'w')
-    c.px('w' if f % 2 else 'u', (6, 34), (38, 9))
+def tail(p, points, f, fin=2.4):
+    """Cola de renacuajo: carne al centro y aleta clara alrededor."""
+    s, n = wave(f), len(points) - 1
+    pts = [(x, y + s * 1.6 * i / n, r) for i, (x, y, r) in enumerate(points)]
+    p.fill(p.tube(*[(x, y, r + fin * min(1, i / 1.5)) for i, (x, y, r) in enumerate(pts)]), 'l', shade=0)
+    p.fill(p.tube(*pts), 'dm', shade=1)
+
+
+def stage1(p, f):
+    b = (0, 0, 1, 1)[f]
+    # cría tumbada con la cola enroscada al lado
+    tail(p, ((26, 53, 4), (18, 55, 3), (12, 52, 2), (11, 46, 1)), f, 2)
+    p.fill(p.blob((20, 55), (25, 48), (35, 48), (43, 53), (41, 59), (26, 59)), 'dml', shade=2, shine=1)
+    with p.at(0, b):
+        for i, (dx, dy) in enumerate(((-9, -7), (-11, -1), (-9, 5))):
+            gill(p, 32, 45 + i * 2, dx, dy, f, 1.6, i * 0.12)
+        gill(p, 45, 43, 6, -7, f, 1.5, 0.1)
+        gill(p, 47, 46, 8, -2, f, 1.4, 0.2)
+        face(p, 39, 47, f, 1.02)
+    for x in (33, 44):
+        p.fill(p.blob((x - 2.4, 58), (x, 55.6), (x + 3, 56), (x + 4, 59.4), (x - 2, 59.6)), 'dm', shade=1)
+
+
+def stage2(p, f):
+    b = (0, 0, 1, 1)[f]
+    # camina con la cola en alto
+    tail(p, ((22, 47, 4.4), (14, 47, 3.6), (8, 42, 2.8), (7, 34, 2), (11, 28, 1)), f, 2.8)
+    leg(p, 'k', (24, 50, 2.6), (28, 59, 1.7), paw=(3, 1.9))
+    leg(p, 'k', (39, 50, 2.4), (45, 59, 1.7), paw=(3, 1.9))
+    with p.at(0, b):
+        body = p.fill(p.blob((15, 47), (21, 41), (32, 41), (42, 44), (43, 52), (34, 55), (20, 54)), 'dml', shade=2, shine=1)
+        p.patch(body, p.blob((24, 52), (34, 51), (42, 50), (40, 56), (26, 56)), 'l')
+        # aleta del lomo
+        p.fill(p.hard(curve((15, 45), (21, 36 + wave(f) * 0.5), (31, 41))), 'V', shade=0)
+        freckles(p, body, (20, 46), (25, 44), (28, 48))
+    leg(p, 'dm', (20, 51, 3), (15, 59, 1.9), paw=(3.4, 2), toes='v')
+    leg(p, 'dm', (35, 51, 2.8), (35, 59, 1.9), paw=(3.4, 2), toes='v')
+    with p.at(0, b):
+        for i, (dx, dy) in enumerate(((-9, -11), (-13, -5), (-12, 2))):
+            gill(p, 38, 33 + i * 2.4, dx, dy, f, 1.9, i * 0.12)
+        for i, (dx, dy) in enumerate(((5, -11), (9, -6))):
+            gill(p, 49, 32 + i * 2, dx, dy, f, 1.7, i * 0.12 + 0.1)
+        face(p, 45, 37, f, 1.1)
+
+
+def stage3(p, f):
+    s = wave(f)
+    # nada en ese, con velos y burbujas
+    tail(p, ((23, 40, 5), (15, 45, 4.2), (9, 42, 3.4), (7, 34, 2.8), (11, 27, 2), (17, 25, 1)), f, 3.4)
+    with p.at(0, round(s * 0.8)):
+        # velo del lomo y aletas lejanas
+        p.fill(p.hard(curve((17, 39), (21, 26 - s), (30, 23 - s), (28, 30)), curve((33, 27), (38, 30), (34, 38))), 'vV', shade=2)
+        p.fill(p.hard(curve((38, 41), (47, 46 + s), (52, 54 + s)), curve((44, 52 + s), (37, 48))), 'vV', shade=2)
+        body = p.fill(p.blob((15, 42), (21, 34), (32, 32), (43, 30), (45, 38), (37, 46), (24, 48)), 'dml', shade=3, shine=1)
+        p.patch(body, p.blob((24, 45), (34, 42), (44, 36), (44, 42), (34, 49), (24, 50)), 'l')
+        freckles(p, body, (21, 40), (26, 36), (29, 40), (33, 36))
+        # aletas cercanas, largas como cintas de tinta
+        p.fill(p.hard(curve((33, 41), (35, 50 - s), (31, 58 - s)), curve((27, 52 - s), (28, 42))), 'vV', shade=2)
+        p.fill(p.hard(curve((22, 45), (21, 53 + s), (15, 57 + s)), curve((15, 51), (18, 43))), 'vV', shade=2)
+        for i, (dx, dy) in enumerate(((-6, -16), (-13, -12), (-16, -4))):
+            gill(p, 42, 22 + i * 2.6, dx, dy, f, 2.3, i * 0.12)
+        for i, (dx, dy) in enumerate(((3, -14), (8, -9), (8, -2))):
+            gill(p, 52, 20 + i * 2, dx, dy, f, 2, i * 0.12 + 0.1)
+        face(p, 47, 26, f, 1.16)
+        # corona de tinta
+        p.fill(p.oval(45, 18, 1.4, 2), 'n', shade=0)
+        p.px('V', (45, 17))
+    for x, y in ((57, 42), (53, 47)):
+        p.stamp(x, y - (f % 4), '.V.\nV.V\n.V.')
+    spark(p, 24, 15 + s, 'V', 'w')
