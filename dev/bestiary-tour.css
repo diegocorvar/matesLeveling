@@ -1,11 +1,13 @@
 /*
  * Solo lo que audio-tour.css no tiene: las láminas de sprites. --u es el tamaño de un píxel del dibujo;
- * todo se mide en --u para que caiga en la rejilla. La animación es CSS puro (steps).
+ * todo se mide en --u para que caiga en la rejilla. --cell es el lado de un cuadro: 64 las criaturas y 48 los
+ * cofres. La animación es CSS puro (steps).
  */
 
 .tour {
     --u: 2px;
     --frames: 4;
+    --cell: 64;
     accent-color: var(--color-points);
 }
 
@@ -62,7 +64,7 @@
 
 .specimens {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17rem, var(--u) * 144 + 2rem)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17rem, var(--u) * var(--cell) * 3 + 2rem)), 1fr));
     gap: var(--space-5) var(--space-4);
     margin-top: var(--space-4);
 }
@@ -125,8 +127,8 @@
 .sprite {
     position: relative;
     isolation: isolate;
-    width: calc(var(--u) * 48);
-    height: calc(var(--u) * 48);
+    width: calc(var(--u) * var(--cell));
+    height: calc(var(--u) * var(--cell));
 }
 
 .sprite::before {
@@ -134,8 +136,8 @@
     position: absolute;
     z-index: -1;
     bottom: 0;
-    left: 50%;
-    width: calc(var(--u) * var(--shadow, 26));
+    left: calc(var(--u) * var(--shadow-x));
+    width: calc(var(--u) * var(--shadow));
     height: calc(var(--u) * 5);
     border-radius: 50%;
     background: rgb(0 0 0 / 0.55);
@@ -144,7 +146,7 @@
 
 /* las que vuelan proyectan una sombra más chica y tenue */
 .sprite.is-flying::before {
-    width: calc(var(--u) * var(--shadow, 26) * 0.6);
+    width: calc(var(--u) * var(--shadow) * 0.6);
     height: calc(var(--u) * 3);
     background: rgb(0 0 0 / 0.4);
 }
@@ -154,8 +156,8 @@
     height: 100%;
     background-image: var(--sheet);
     background-repeat: no-repeat;
-    background-size: calc(var(--u) * 48 * var(--frames)) 100%;
-    background-position: calc(var(--u) * -48 * var(--at, 0)) 0;
+    background-size: calc(var(--u) * var(--cell) * var(--frames)) 100%;
+    background-position: calc(var(--u) * var(--cell) * -1 * var(--at, 0)) 0;
     image-rendering: pixelated;
 }
 
@@ -165,7 +167,7 @@
 
 @keyframes idle {
     from { background-position-x: 0; }
-    to { background-position-x: calc(var(--u) * -192); }
+    to { background-position-x: calc(var(--u) * var(--cell) * -4); }
 }
 
 [data-frame='paused'] .is-pet .pixels {
@@ -188,6 +190,10 @@
 
 /* ---------- Cofres ---------- */
 
+.specimens.is-chests {
+    --cell: 48;
+}
+
 @media (min-width: 60rem) {
     .specimens.is-chests {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -196,6 +202,7 @@
 
 .is-chests .sprite {
     --frames: 3;
+    --shadow-x: 24;
     --shadow: 36;
 }
 

@@ -6,30 +6,30 @@
 import { RARITIES } from '../assets/js/achievement-emblems.js';
 import { EXT_ACHIEVEMENTS, extBadgeSvg } from '../assets/js/achievement-emblems-ext.js';
 
-/* shadow: ancho de la sombra de cada etapa, en píxeles del dibujo; flies: etapas que no pisan el suelo */
+/* shadow: centro y ancho de la sombra de cada etapa, en píxeles del dibujo; flies: etapas que no pisan el suelo */
 const GROUPS = [
     { title: 'Comunes', species: [
-        { key: 'ajolote_tinta', name: 'Ajolote de Tinta', shadow: [26, 32, 38] },
-        { key: 'buho_papiro', name: 'Búho de Papiro', shadow: [22, 26, 26] },
-        { key: 'zorro_grafito', name: 'Zorro de Grafito', shadow: [30, 32, 34] },
-        { key: 'tortuga_abaco', name: 'Tortuga Ábaco', shadow: [32, 36, 38] },
-        { key: 'escarabajo_compas', name: 'Escarabajo Compás', shadow: [28, 28, 32] },
+        { key: 'ajolote_tinta', name: 'Ajolote de Tinta', shadow: [[30, 43], [32, 42], [32, 61]], flies: [3] },
+        { key: 'buho_papiro', name: 'Búho de Papiro', shadow: [[29, 28], [30, 31], [32, 59]], flies: [3] },
+        { key: 'zorro_grafito', name: 'Zorro de Grafito', shadow: [[26, 41], [32, 36], [36, 40]] },
+        { key: 'tortuga_abaco', name: 'Tortuga Ábaco', shadow: [[30, 43], [32, 45], [32, 48]] },
+        { key: 'escarabajo_compas', name: 'Escarabajo Compás', shadow: [[30, 37], [28, 49], [33, 58]], flies: [3] },
     ] },
     { title: 'Raras', species: [
-        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [28, 32, 40] },
-        { key: 'murcielago_astral', name: 'Murciélago Astral', shadow: [26, 32, 38], flies: [1, 2, 3] },
-        { key: 'tigre_cuarzo', name: 'Tigre de Cuarzo', shadow: [30, 34, 36] },
-        { key: 'serpiente_fractal', name: 'Serpiente Fractal', shadow: [32, 38, 38] },
+        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [[30, 35], [30, 38], [28, 41]] },
+        { key: 'murcielago_astral', name: 'Murciélago Astral', shadow: [[34, 53], [32, 61], [32, 59]], flies: [1, 2, 3] },
+        { key: 'tigre_cuarzo', name: 'Tigre de Cuarzo', shadow: [[32, 37], [31, 38], [27, 46]] },
+        { key: 'serpiente_fractal', name: 'Serpiente Fractal', shadow: [[30, 31], [31, 48], [32, 56]] },
     ] },
     { title: 'Épicas', species: [
-        { key: 'hipogrifo_runico', name: 'Hipogrifo Rúnico', shadow: [30, 34, 30] },
-        { key: 'fenix_margen', name: 'Fénix del Margen', shadow: [24, 24, 34], flies: [3] },
-        { key: 'golem_angulos', name: 'Gólem de Ángulos', shadow: [28, 32, 38] },
-        { key: 'manticora_algebra', name: 'Mantícora de Álgebra', shadow: [28, 34, 38] },
+        { key: 'hipogrifo_runico', name: 'Hipogrifo Rúnico', shadow: [[30, 31], [30, 37], [20, 27]] },
+        { key: 'fenix_margen', name: 'Fénix del Margen', shadow: [[26, 30], [26, 37], [32, 59]], flies: [3] },
+        { key: 'golem_angulos', name: 'Gólem de Ángulos', shadow: [[31, 26], [34, 37], [34, 45]] },
+        { key: 'manticora_algebra', name: 'Mantícora de Álgebra', shadow: [[34, 37], [34, 47], [34, 47]] },
     ] },
     { title: 'Míticas', species: [
-        { key: 'dragon_infinito', name: 'Dragón del Infinito', shadow: [32, 36, 42] },
-        { key: 'quimera_grimorio', name: 'Quimera del Grimorio', shadow: [42, 42, 36] },
+        { key: 'dragon_infinito', name: 'Dragón del Infinito', shadow: [[28, 41], [32, 49], [30, 53]] },
+        { key: 'quimera_grimorio', name: 'Quimera del Grimorio', shadow: [[32, 57], [32, 42], [34, 47]] },
     ] },
 ];
 
@@ -69,7 +69,7 @@ $('#species').innerHTML = GROUPS.map(({ title, species }) => `<section aria-labe
         <h3>${name} <small>${key}</small></h3>
         <ul class="plate">${stageNames(title).map((stage, i) => `<li class="stage">
             ${sprite(`../assets/pets/${key}_s${i + 1}.webp`, `${name}, etapa ${i + 1}: ${stage.toLowerCase()}`, {
-        classes: `is-pet${flies.includes(i + 1) ? ' is-flying' : ''}`, style: `--shadow: ${shadow[i]}`,
+        classes: `is-pet${flies.includes(i + 1) ? ' is-flying' : ''}`, style: `--shadow-x: ${shadow[i][0]}; --shadow: ${shadow[i][1]}`,
     })}
             <span class="stage-name" aria-hidden="true">${stage}</span>
         </li>`).join('')}</ul>
@@ -90,12 +90,19 @@ $('#emblems').innerHTML = EXT_ACHIEVEMENTS.map((item) => `<li class="rarity-${it
 const { dataset } = document.body;
 const say = (text) => { $('#status').textContent = text; };
 
+function showScale(scale) {
+    dataset.scale = scale;
+    for (const button of document.querySelectorAll('[data-control="scale"] button')) {
+        button.setAttribute('aria-pressed', button.dataset.value === scale);
+    }
+}
+
 $('[data-control="scale"]').addEventListener('click', ({ target }) => {
     const button = target.closest('button');
-    if (!button) return;
-    dataset.scale = button.dataset.value;
-    for (const other of button.parentElement.querySelectorAll('button')) other.setAttribute('aria-pressed', other === button);
+    if (button) showScale(button.dataset.value);
 });
+// en el teléfono, a 1× caben las tres etapas en una fila
+if (matchMedia('(max-width: 30rem)').matches) showScale('1');
 
 /** 'play', 'paused' (se queda donde iba) o el número de cuadro. */
 function showFrame(frame) {
