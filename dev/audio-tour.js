@@ -24,6 +24,7 @@ const WHEN = {
     'session/retry': 'Segundo fallo seguido de una tarjeta, o salir a medias',
     'milestone/star': 'Estrella semanal ganada',
     'milestone/rank_up': 'Subida de rango',
+    'milestone/achievement': 'Uno o más logros nuevos, al final',
 };
 const clips = Object.keys(POOLS).flatMap(clipsOf);
 
@@ -132,6 +133,17 @@ const SEQUENCES = [
         name: 'Sesión diaria perfecta y subida de rango',
         groups: [[RIGHT, () => sound.sessionEnd(perfect, { rankUp: true })]],
         expect: ['card/correct', 'session/perfect', 'milestone/rank_up'],
+    },
+    {
+        name: 'Acierto y logro nuevo',
+        groups: [[RIGHT, () => sound.sessionEnd({ ...good, achievements: ['margin'] })]],
+        expect: ['card/correct', 'session/good', 'milestone/achievement'],
+    },
+    {
+        name: 'Perfecta, subida de rango, estrella y dos logros',
+        note: 'Los logros suenan una sola vez, al final.',
+        groups: [[RIGHT, () => sound.sessionEnd({ ...perfect, stars: 1, achievements: ['sunrise', 'clean_page'] }, { rankUp: true })]],
+        expect: ['card/correct', 'session/perfect', 'milestone/rank_up', 'milestone/star', 'milestone/achievement'],
     },
     {
         name: 'Sesión extendida perfecta',
