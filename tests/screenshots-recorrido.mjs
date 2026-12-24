@@ -5,6 +5,7 @@
  *
  *     node tests/screenshots-recorrido.mjs              todo
  *     node tests/screenshots-recorrido.mjs estudio      solo los grupos o nombres que lo contengan
+ *     node tests/screenshots-recorrido.mjs logros       solo los logros, en .impeccable/capturas/logros/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -23,14 +24,15 @@ const { createTemplate, examples, toPayload } = await import('../assets/js/templ
 const { mexicoDay } = await import('../assets/js/srs.js');
 const { weekDays } = await import('../assets/js/gamification.js');
 
-const OUT = fileURLToPath(new URL('../.impeccable/capturas/recorrido/', import.meta.url));
+const only = process.argv[2];
+const FOLDER = only === 'logros' ? 'logros' : 'recorrido';
+const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
     360: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
     390: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
     1280: { viewport: { width: 1280, height: 800 } },
 };
 const PASSWORD = 'secreta1';
-const only = process.argv[2];
 const DAY = 86400000;
 const today = mexicoDay();
 const daysFrom = (n) => mexicoDay(new Date(Date.now() + n * DAY));
@@ -572,8 +574,8 @@ const tour = async (size) => {
     await page.waitForSelector('html[data-ready]');
     return page;
 };
-scene('audios', 'vista-general', [1280, 390], 'Herramienta local de audios: secuencias y los 30 audios con su duración.', tour);
-scene('audios', 'secuencias-correctas', 1280, 'Las ocho secuencias reproducidas: cada una dice qué sonó y si coincide.', async (size) => {
+scene('audios', 'vista-general', [1280, 390], 'Herramienta local de audios: secuencias y los 31 audios con su duración.', tour);
+scene('audios', 'secuencias-correctas', 1280, 'Las diez secuencias reproducidas: cada una dice qué sonó y si coincide.', async (size) => {
     const page = await tour(size);
     const items = await page.locator('#sequences li').all();
     for (const item of items) {
@@ -581,6 +583,194 @@ scene('audios', 'secuencias-correctas', 1280, 'Las ocho secuencias reproducidas:
         await item.locator('.is-ok, .is-bad').waitFor({ timeout: 20000 });
     }
     if (await page.locator('.is-bad').count()) throw new Error('una secuencia no coincide');
+    return page;
+});
+
+// ---------- Logros ----------
+const unlock = async (who, keys) => {
+    for (const [index, key] of keys.entries()) {
+        await sql('insert into student_achievements (student_id, achievement_key, unlocked_at) values ($1, $2, $3) on conflict do nothing',
+            who, key, new Date(Date.now() - (keys.length - index) * 2 * DAY));
+    }
+};
+const SOME = ['mente_del_alba', 'mas_alla_del_margen', 'pluma_del_maestro', 'cosecha_de_estrellas', 'fenix_del_abaco', 'nudo_desatado', 'llama_perenne', 'pentasello'];
+const coleccion = await student('coleccion', 'Olivia', { gender: 'female' });
+await assignDeck(coleccion, ALGEBRA);
+await unlock(coleccion, SOME);
+const todos = await student('todos.sellos', 'Pablo', { gender: 'male' });
+await unlock(todos, (await sql('select key from achievements order by sort_order desc')).map((row) => row.key));
+const secreto = await student('con.secreto', 'Quique');
+await unlock(secreto, ['pentasello', 'alquimista_mixto']);
+await student('sin.sellos', 'Rita');
+
+const album = async (username, size) => {
+    const page = await home(username, size);
+    await page.click('.site-nav a[href$="achievements.html"]');
+    await page.waitForSelector('#album[aria-busy=false]');
+    return page;
+};
+const expectText = async (page, selector, expected) => {
+    const found = (await page.locator(selector).first().innerText()).replace(/\s+/g, ' ').trim();
+    if (found !== expected) throw new Error(`${selector} dice «${found}», no «${expected}»`);
+};
+scene('logros', 'album', [360, 390, 1280], 'Álbum con 8 de 17: obtenidos con su color y fecha, pendientes apagados y el secreto como «??? · Logro secreto».', async (size) => {
+    const page = await album('coleccion', size);
+    await expectText(page, '.album-count', '8 de 17 desbloqueados');
+    const text = await page.locator('#album').innerText();
+    if (!text.includes('??? · Logro secreto') || text.includes('Alquimista')) throw new Error('el secreto no está enmascarado');
+    const nav = await page.locator('.site-nav a').evaluateAll((links) => links.map((link) => link.getClientRects()[0].height));
+    if (new Set(nav).size !== 1 || nav[0] > 52) throw new Error(`las pestañas se envuelven: ${nav}`);
+    return page;
+});
+scene('logros', 'album-completo', [360, 1280], 'Los 17 obtenidos, secreto incluido: se ven todos los emblemas y las cuatro formas de sello.', async (size) => {
+    const page = await album('todos.sellos', size);
+    await expectText(page, '.album-count', '17 de 17 desbloqueados');
+    return page;
+});
+scene('logros', 'album-pendientes', 360, 'Filtro «Pendientes».', async (size) => {
+    const page = await album('coleccion', size);
+    await page.click('[data-filter=locked]');
+    if (await page.locator('.badge').count() !== 9) throw new Error('no hay 9 pendientes');
+    await expectText(page, '#album-status', '9 logros');
+    return page;
+});
+scene('logros', 'album-secreto', 360, 'Con el secreto ya descubierto, filtro «Obtenidos»: aparece con su nombre y su condición.', async (size) => {
+    const page = await album('con.secreto', size);
+    await page.click('[data-filter=unlocked]');
+    if (!(await page.locator('#album').innerText()).includes('Alquimista mixto')) throw new Error('no se reveló el secreto');
+    return page;
+});
+scene('logros', 'album-vacio', [360, 1280], 'Sin ningún logro todavía: invitación a estudiar y los 17 como pendientes.', (size) => album('sin.sellos', size));
+scene('logros', 'album-vacio-obtenidos', 360, 'Sin logros, filtro «Obtenidos».', async (size) => {
+    const page = await album('sin.sellos', size);
+    await page.click('[data-filter=unlocked]');
+    await expectText(page, '#album-none', 'Aún no hay ninguno obtenido.');
+    return page;
+});
+scene('logros', 'inicio', [360, 390, 1280], 'Inicio con la franja «Últimos logros»: los tres más recientes y el enlace al álbum.', async (size) => {
+    const page = await home('coleccion', size);
+    await expectText(page, '#latest-all', 'Ver todos (8 / 17)');
+    await expectText(page, '#latest-list li', 'Pentasello');
+    return page;
+});
+scene('logros', 'inicio-sin-logros', 360, 'La franja cuando todavía no hay ninguno.', (size) => home('sin.sellos', size));
+
+/** Anota qué voces suenan en la página, con la hora de inicio y fin de cada una. */
+const listen = (page) => page.evaluate(async () => {
+    const { voiceEvents } = await import('./assets/js/audio.js');
+    window.heard = [];
+    for (const type of ['start', 'end']) {
+        voiceEvents.addEventListener(type, ({ detail }) => window.heard.push([type, detail, performance.now()]));
+    }
+});
+/** Las voces del cierre, en orden, terminando en el logro y sin que ninguna pise a otra. */
+async function chain(page) {
+    await page.waitForFunction(() => window.heard.some(([type, clip]) => type === 'end' && clip === 'milestone/achievement/logro'), null, { timeout: 30000 });
+    const heard = await page.evaluate(() => window.heard);
+    const from = heard.findLastIndex(([type, clip]) => type === 'start' && clip.startsWith('session/'));
+    const tail = heard.slice(from);
+    tail.forEach(([type], i) => {
+        if (type !== (i % 2 ? 'end' : 'start')) throw new Error(`voces solapadas: ${JSON.stringify(tail)}`);
+    });
+    const played = tail.filter(([type]) => type === 'start').map(([, clip]) => clip.slice(0, clip.lastIndexOf('/')));
+    if (played.at(-1) !== 'milestone/achievement') throw new Error(`el logro no suena al final: ${played}`);
+    console.log(`    voces: ${played.join(' → ')}`);
+}
+
+const FIVE = [cards.sum, cards.minus, cards.power, cards.root, cards.twice];
+/** Termina la diaria de cinco tarjetas sin fallos: Pentasello, Folio intacto y subida de rango. */
+async function celebrate(username, size, { muted = false, reducedMotion } = {}) {
+    const page = await open(size, { reducedMotion });
+    await signIn(page, username);
+    await page.waitForURL(/index\.html/);
+    await homeReady(page);
+    await page.goto(`${BASE}/study.html`);
+    await screen(page);
+    await listen(page);
+    if (muted) await page.click('#mute');
+    await finish(page);
+    await page.waitForSelector('#unlocked:not([hidden])');
+    const text = await page.locator('#unlocked').innerText();
+    for (const title of ['Pentasello', 'Folio intacto']) if (!text.includes(title)) throw new Error(`falta ${title}: ${text}`);
+    return page;
+}
+const fresh = async (username) => {
+    const id = await learner(username, 'Sara', FIVE, { gender: 'female', limit: 5 });
+    await reward(id, 'points', 95);
+    await activeDays(id, week.slice(0, 5).filter((day) => day !== today).slice(0, 2));
+};
+for (const size of [360, 390, 1280]) await fresh(`celebra.${size}`);
+scene('logros', 'estudio-celebracion', [360, 390, 1280], 'Resumen con logros nuevos, subida de rango y estrella; «logro» suena al final, después de las demás voces y sin solaparse.', async (size) => {
+    const page = await celebrate(`celebra.${size}`, size);
+    await chain(page);
+    await page.evaluate(() => { document.querySelector('#announcer').textContent.includes('logros nuevos') || (() => { throw new Error('no se anunció'); })(); });
+    return page;
+});
+await fresh('celebra.movimiento');
+scene('logros', 'estudio-celebracion-animada', 390, 'La misma celebración con movimiento permitido, ya asentada: los sellos quedan en su sitio.', async (size) => {
+    const page = await celebrate('celebra.movimiento', size, { reducedMotion: 'no-preference' });
+    const names = await page.locator('#unlocked .emblem').first().evaluate((node) => getComputedStyle(node).animationName);
+    if (names !== 'stamp') throw new Error(`animación: ${names}`);
+    await page.waitForTimeout(1500);
+    return page;
+});
+await fresh('celebra.silencio');
+scene('logros', 'estudio-silencio', 360, 'Con el silencio puesto (aria-pressed): la celebración se ve y no suena nada.', async (size) => {
+    const page = await celebrate('celebra.silencio', size, { muted: true });
+    await page.waitForTimeout(1500);
+    const heard = await page.evaluate(() => window.heard.filter(([type]) => type === 'start').map(([, clip]) => clip));
+    if (heard.length) throw new Error(`sonó estando en silencio: ${heard}`);
+    if (await page.locator('#mute').getAttribute('aria-pressed') !== 'true') throw new Error('el botón no quedó marcado');
+    return page;
+});
+await learner('sello.extra', 'Toño', [cards.minus, cards.power], { gender: 'male', limit: 1 });
+scene('logros', 'estudio-extendida', 360, 'La sesión extra también celebra: «Más allá del margen».', async (size) => {
+    const page = await study('sello.extra', size);
+    await finish(page);
+    await page.goto(`${BASE}/study.html?mode=extended`);
+    await screen(page);
+    await listen(page);
+    await finish(page);
+    await page.waitForSelector('#unlocked:not([hidden])');
+    if (!(await page.locator('#unlocked').innerText()).includes('Más allá del margen')) throw new Error('falta el logro de la extra');
+    await chain(page);
+    return page;
+});
+scene('logros', 'recorrido-audios', 1280, 'Las dos secuencias de logros del recorrido de audios, reproducidas y correctas.', async (size) => {
+    const page = await tour(size);
+    for (const name of ['Acierto y logro nuevo', 'dos logros']) {
+        const item = page.locator('#sequences li', { hasText: name });
+        await item.locator('button').click();
+        await item.locator('.is-ok, .is-bad').waitFor({ timeout: 30000 });
+        if (!await item.locator('.is-ok').count()) throw new Error(`no coincide: ${name}`);
+    }
+    return page;
+});
+
+const openBadges = async (username, size, height) => {
+    const page = await admin(size, 'alumnos', height);
+    await openStudent(page, username);
+    const toggle = page.locator('[aria-controls=student-achievements]');
+    if (await toggle.getAttribute('aria-expanded') !== 'false') throw new Error('la sección no empieza cerrada');
+    await onlySection(page, 'achievements');
+    return page;
+};
+scene('logros', 'panel', [1280, 390, 360], 'Panel: sección «Logros (8 / 17)» del alumno, del más reciente al más antiguo.', async (size) => {
+    const page = await openBadges('coleccion', size, size === 1280 ? 1000 : 1400);
+    await expectText(page, '[aria-controls=student-achievements]', 'Logros (8 / 17)');
+    await expectText(page, '#student-achievements .badge-name strong', 'Pentasello');
+    return page;
+});
+const uriel = await student('premiado', 'Uriel', { gender: 'male' });
+await assignDeck(uriel, ALGEBRA);
+scene('logros', 'panel-al-instante', 1280, 'El profesor otorga un Perfect de clase y el logro «Pluma del maestro» aparece sin recargar.', async (size) => {
+    const page = await openBadges('premiado', size, 1000);
+    await expectText(page, '[aria-controls=student-achievements]', 'Logros (0 / 17)');
+    await onlySection(page, 'rewards');
+    await page.locator('#student-rewards form select').first().selectOption('perfects');
+    await page.locator('#student-rewards button[type=submit]', { hasText: 'Otorgar' }).click();
+    await page.waitForFunction(() => document.querySelector('[aria-controls=student-achievements]').textContent === 'Logros (1 / 17)');
+    await onlySection(page, 'achievements');
     return page;
 });
 
@@ -615,7 +805,8 @@ async function audit(page) {
 
 const wanted = scenes.filter(({ group, name }) => !only || `${group}/${name}`.includes(only));
 mkdirSync(OUT, { recursive: true });
-if (!only) for (const file of readdirSync(OUT)) if (/\.png$|^INDICE\.md$/.test(file)) rmSync(`${OUT}${file}`);
+const complete = !only || only === 'logros';
+if (complete) for (const file of readdirSync(OUT)) if (/\.png$|^INDICE\.md$/.test(file)) rmSync(`${OUT}${file}`);
 
 const pad = (n) => String(n).padStart(2, '0');
 for (const item of scenes) item.file = `${pad(scenes.indexOf(item) + 1)}-${item.group}-${item.name}-${item.size}.png`;
@@ -645,14 +836,16 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 }));
 const TITLES = {
     login: 'login.html', inicio: 'index.html', estudio: 'study.html', 'mis-tarjetas': 'cards.html', panel: 'admin.html', audios: 'dev/audio-tour.html',
+    logros: 'Logros',
 };
 const bad = wanted.filter((item) => item.problems.length);
-if (!only) {
+if (complete) {
     writeFileSync(`${OUT}INDICE.md`, [
         '# Recorrido de capturas', '',
         `${wanted.length} capturas del ${today}, con datos de ejemplo en una base local. El número final es el ancho en píxeles.`,
         `Cada una pasó por axe (WCAG 2.2 AA), desborde y consola: ${bad.length ? `${bad.length} con problemas` : 'sin problemas'}.`,
-        ...Object.entries(TITLES).flatMap(([group, title]) => ['', `## ${title}`, '', '| Captura | Qué muestra |', '|---|---|',
+        ...Object.entries(TITLES).filter(([group]) => wanted.some((item) => item.group === group))
+            .flatMap(([group, title]) => ['', `## ${title}`, '', '| Captura | Qué muestra |', '|---|---|',
             ...wanted.filter((item) => item.group === group)
                 .map((item) => `| [${item.file}](${item.file}) | ${item.about}${item.problems.length ? ` **${item.problems.join('; ')}**` : ''} |`)]),
         '',
