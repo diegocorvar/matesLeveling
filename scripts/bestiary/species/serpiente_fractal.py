@@ -72,22 +72,31 @@ def hood(p, x, y, w, h, low, tones='kdm'):
 
 def stage1(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # bebé enrollada: carita redonda y la punta de la cola en alto
-    p.fill(p.tube((42, 57, 3.4), (51, 56, 3), (55, 49, 2.3), (51, 43 + s, 1.3)), 'dml', shade=1, shine=1)
-    p.stamp(49, 40 + round(s), '.y.\nyyy\n.g.')
-    low, high = coils(p, ((29, 55.4, 19, 5), (28, 50.4, 12.4, 4.4)))
-    rhombs(p, low, ((15, 56, 1.6), (22, 57.4, 1.8), (30, 58, 1.8), (38, 57.4, 1.8)), 'l')
+    # cobrita: el cuerpo hace una ese en el suelo y el cuello se alza, con la capucha apenas insinuada
     with p.at(0, b):
-        skull = p.fill(p.oval(28, 38, 12, 11), 'dml', shade=3, shine=2)
-        p.patch(skull, p.blob((19, 43), (24, 40), (32, 40), (37, 43), (34, 48), (28, 49.4), (22, 48)), 'w')
-        p.patch(skull, p.oval(23, 31.4, 4, 2.4, -24), 'w')
-        for x in (20, 32):
-            p.stamp(x, 36, '....\n....\nn..n\n.nn.' if f == 3 else '.nn.\nnwnn\nnnnn\n.nn.')
-        p.px('R', (19, 41), (20, 41), (36, 41), (37, 41))
-        p.line('k', (25, 43), (27, 45), (29, 45), (31, 43))
-        # gema de la frente
-        p.fill(p.hard((28, 28), (30.6, 31.4), (28, 35), (25.4, 31.4)), 'gy', shade=1, seam=False)
-        p.px('w', (27, 31))
+        hood(p, 34, 38, 11.4 + s * 0.3, 8, 49, 'kd')
+    upper = p.fill(p.tube((13, 52, 3.4), (17, 49, 3.8), (27, 49.6, 4), (36, 49.4, 4), (40, 47.6, 3)), 'dml', shade=2, shine=1)
+    with p.at(0, b * 0.5):
+        p.fill(p.tube((35, 49, 4.4), (34.4, 43, 4), (33, 36, 4), curved=False), 'dm', shade=1, seam=False)
+        belly(p, 35, 38, 50, 2.6)
+    lower = p.fill(p.tube((12.6, 51.6, 3), (12, 55, 3.6), (20, 57, 3.8), (34, 57, 3.8), (46, 57, 3), (53, 54.4, 2), (57, 49 + s, 0.8)), 'dml', shade=2, shine=1)
+    for x in (18, 27, 36):
+        p.stamp(x - 2, 54, '..y..\n.yyy.\nyyyyy\n.yyg.\n..g..', within=lower)
+    p.stamp(44, 56, '.y.\nyyy\n.g.', within=lower)
+    for x in (20, 27):
+        p.stamp(x - 1, 47, '.yy.\nyyyy\n.gg.', within=upper)
+    with p.at(0, b):
+        # cabeza de tres cuartos: nuca redonda, mejillas y hocico corto hacia la derecha
+        skull = p.fill(p.blob((25, 31), (28, 26), (34, 24.4), (40, 26.4), (43, 31), (42, 36), (37, 38.6), (30, 37.6), (26, 35)), 'dml', shade=2, shine=1)
+        p.patch(skull, p.blob((30, 35.6), (34, 33.4), (40, 33.4), (43, 35), (40, 38), (36, 39.4), (31, 38)), 'w')
+        for x, art in ((29, '.nn.\nnwnn\nnnnn\n.nn.'), (39, '.nn\nnwn\nnnn\n.nn')):
+            p.stamp(x, 30, '....\n....\nn..n\n.nn.' if f == 3 else art)
+        p.px('k', (36, 34), (38, 34))
+        p.line('k', (34, 36), (35, 37), (38, 37), (40, 36))
+        p.stamp(34, 26, '..y..\n.ywy.\nyyyyg\n.yyg.\n..g..')
+        if f == 1:
+            p.line('R', (37, 38), (37, 41))
+            p.px('R', (36, 42), (38, 42))
 
 
 def stage2(p, f):
