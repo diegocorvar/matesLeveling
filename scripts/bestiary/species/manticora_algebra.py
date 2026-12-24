@@ -1,149 +1,111 @@
-"""Mantícora de Álgebra: índigo y oro, melena oscura, alas de cuero y un aguijón que brilla."""
+"""Mantícora de Álgebra: bronce y vino, siempre agazapada; alas de cuero en arco y aguijón turquesa."""
 
-from ..engine import polar, wave
+from ..brush import curve, eye, leg, shag, wave, web
 
 NAME, RARITY, FLIES = 'Mantícora de Álgebra', 'epic', False
 PALETTE = {
-    'k': '#3f3a94', 'd': '#5a55c8', 'm': '#8585f0', 'l': '#bcc1ff', 'n': '#6a2f78',
-    'N': '#9a4a94', 'g': '#d98f2b', 'G': '#ffd564', 't': '#7dfbe0',
+    'k': '#6b3150', 'd': '#8a4639', 'm': '#c47e45', 'l': '#edbd74', 'w': '#fdebc2',
+    'r': '#8e2c4c', 'R': '#c84c55', 'n': '#26132c', 't': '#6ff0d0',
 }
+RAMPS = ('kdmlw', 'krR')
 
 
-def sting(c, points, tip, f, r=1.6):
-    """Cola de escorpión: segmentos y un aguijón encendido."""
-    c.tube('kdml', points)
-    for x, y, rr in points[1:]:
-        c.line('k', (x - rr * 0.6, y - rr * 0.6), (x + rr * 0.6, y + rr * 0.6)) if rr > 1.5 else None
-    x, y, _ = points[-1]
-    c.ellipse('kgG', x, y, r + 0.8, r + 0.6)
-    c.tube('kt', [(x, y, r * 0.6), (*tip, 0.4)], curve=False)
-    c.px('t', tip)
-    if f in (1, 2):
-        c.px('t', (tip[0] - 1, tip[1] + 2), (tip[0] + 2, tip[1] - 1))
-
-
-def wing(c, wrist, root, tips, hip):
-    """Ala de cuero: membrana entre dedos dorados."""
-    shape = [root, wrist, tips[0]]
-    for a, b in zip(tips, tips[1:] + [hip]):
-        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-        shape += [(mx + (wrist[0] - mx) * 0.3, my + (wrist[1] - my) * 0.3), b]
-    skin = c.poly('kdm', shape, bevel=3)
-    for tip in tips[1:]:
-        c.line('k', wrist, tip, within=skin)
-    c.tube('kgG', [(*root, 1.1), (*wrist, 1), (*tips[0], 0.4)], curve=False)
-
-
-def mane(c, x, y, radius, spikes, f, start=0, stop=360):
-    """Melena de mechones; los de arriba se mueven con el cuadro."""
-    pts = []
-    for i in range(spikes):
-        a = start + (stop - start) * i / spikes
-        step = (stop - start) / spikes
-        pts += [polar(x, y, radius + 0.7 * wave(f, i * 0.31), a), polar(x, y, radius * 0.76, a + step / 2)]
-    c.poly('knN', pts, bevel=3)
-
-
-def lion(c, x, y, f, size=1.0, roar=False):
-    """Cara de león de tres cuartos hacia la izquierda."""
-    def at(dx, dy):
-        return x + dx * size, y + dy * size
-    face = c.poly('kdml', [at(-6, -2), at(-3, -6), at(3, -6), at(6.5, -2), at(6, 3), at(2, 6.5), at(-4, 6.5), at(-7, 3)], smooth=True)
-    c.poly('kml', [at(-8, 1.5), at(-1, 0), at(3, 3), at(2, 7), at(-6, 7)], smooth=True, within=face)
-    ex, ey = round(at(1, 0)[0]), round(at(0, -2.2)[1])
-    lx = round(at(-6, 0)[0])
-    if f == 3:
-        c.line('k', (lx, ey + 1), (lx + 1, ey + 1))
-        c.line('k', (ex, ey + 1), (ex + 3, ey + 1))
-    else:
-        c.stamp(lx, ey, 'k.\nGk\nkk' if size > 1 else 'kk\nGk\nkk')
-        c.stamp(ex, ey, '...k\nkkGk\n.kkk' if size > 1 else 'kkk\nkGk\nkkk')
-    nx, ny = round(at(-4, 0)[0]), round(at(0, 1.4)[1])
-    c.px('n', (nx, ny), (nx + 1, ny), (nx + 2, ny), (nx + 1, ny + 1))
+def head(p, x, y, f, k=1.0, roar=0, cub=False, mane=1.0):
+    """León de perfil dentro de su melena; frente con una equis de luz."""
+    if not cub:
+        ring = curve((x - 1 * k, y + 11 * k * mane), (x - 9 * k * mane, y + 7 * k * mane), (x - 11 * k * mane, y - 2 * k), (x - 6 * k * mane, y - 10 * k * mane), (x + 3 * k, y - 9 * k * mane))
+        p.fill(p.hard(shag(ring, 2.4 * k, 3.4 * k, -0.2), (x + 5 * k, y - 3 * k), (x + 3 * k, y + 6 * k)), 'krR', shade=3, shine=1)
+        inner = curve((x + 1 * k, y + 8 * k), (x - 5 * k, y + 5 * k), (x - 6.4 * k, y - 2 * k), (x - 2 * k, y - 7 * k))
+        p.fill(p.hard(shag(inner, 1.6 * k, 3 * k, -0.2), (x + 4 * k, y - 4 * k), (x + 3 * k, y + 5 * k)), 'rR', shade=2)
+    p.fill(p.hard((x + 1, y + 3 * k), (x + 8 * k, y + (3.6 + roar) * k), (x + 7.4 * k, y + (6 + roar) * k), (x + 2 * k, y + 7 * k)), 'dm', shade=1)
     if roar:
-        c.stamp(nx - 2, ny + 2, 'knnnnnk\nkGnnnGk\n.knnnk.\n.kGnGk.\n..kkk..')
+        p.fill(p.hard((x + 2 * k, y + 2.6 * k), (x + 8 * k, y + 2.6 * k), (x + 7.4 * k, y + (4 + roar) * k), (x + 3 * k, y + 5 * k)), 'n', shade=0)
+    skull = p.fill(p.blob((x - 4.4 * k, y + 1), (x - 3 * k, y - 4.4 * k), (x + 2 * k, y - 5.4 * k), (x + 6 * k, y - 2.4 * k), (x + 9 * k, y - 0.4 * k), (x + 9 * k, y + 2.8 * k), (x + 3 * k, y + 3.8 * k), (x - 2 * k, y + 4.4 * k)), 'dml', shade=1, shine=2)
+    p.patch(skull, p.blob((x + 4 * k, y + 0.8 * k), (x + 10 * k, y), (x + 10 * k, y + 4 * k), (x + 3 * k, y + 4 * k)), 'w')
+    p.stamp(x + 8 * k, y - 1 * k, 'nn\n.n')
+    if roar:
+        p.px('w', (x + 7 * k, y + 4 * k), (x + 7 * k, y + 5 * k), (x + 4 * k, y + 4 * k))
+    ear = p.fill(p.oval(x - 3 * k, y - 4.6 * k, 2.2 * k, 2.4 * k), 'dm', shade=0)
+    p.patch(ear, p.oval(x - 2.6 * k, y - 4 * k, 1 * k, 1.2 * k), 'r')
+    p.stamp(x + 0.4 * k, y - 5 * k, 'w.w\n.w.\nw.w', within=skull)
+    if cub:
+        eye(p, x + 2, y - 2, f, 'nn\nwn\nnn', '..\n..\nnn')
     else:
-        c.px('k', (nx + 1, ny + 2), (nx, ny + 3), (nx - 1, ny + 3), (nx + 2, ny + 3), (nx + 3, ny + 3))
+        eye(p, x + 3 * k, y - 2 * k, f, 'nn.\n.tn', '...\nnnn')
 
 
-def stage1(c, f):
+def sting(p, points, f, reach=(4, 3)):
+    """Cola de escorpión: cuentas que se achican y un garfio brillante."""
+    s = wave(f)
+    n = len(points)
+    for i, (x, y, r) in enumerate(points):
+        t = i / (n - 1)
+        x, y = x + s * 0.8 * t, y + s * 1.2 * t
+        p.fill(p.oval(x, y, r, r), 'rR' if i % 2 else 'kr', shade=1)
+    dx, dy = reach
+    p.fill(p.oval(x, y, r * 0.95, r * 0.95), 't', shade=0)
+    p.fill(p.hard((x - 1.4, y - r * 0.6), (x + dx, y + dy), (x + 0.6, y + r * 0.8)), 't', shade=0)
+    p.px('w', (x - 1, y - 1))
+
+
+def stage1(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    sting(c, [(30, 40, 2), (37, 40, 1.9), (40, 35, 1.7), (38, 30 + s, 1.4)], (35, 27.5 + s), f, 1.2)
-    c.ellipse('kdml', 25.5, 38, 7, 5.4)
-    # muñones de ala
-    c.poly('kdm', [(28, 33 + b), (31, 27 + b - s), (35, 28 + b - s), (34, 32 + b), (31, 35)], bevel=2)
-    c.line('G', (28, 32 + b), (31, 27 + b - s))
-    for x in (20, 27):
-        c.ellipse('kdml', x, 41.8, 2.8, 2)
-        c.px('G', (x - 1, 43), (x + 1, 43))
-    with c.at(0, b):
-        mane(c, 20.5, 28, 10.6, 11, f)
-        for x in (14, 27):
-            c.ellipse('kdml', x, 21.5, 2.4, 2.2)
-            c.px('N', (x, 22))
-        c.ellipse('kdml', 20, 28.5, 7.6, 6.4)
-        c.ellipse('kml', 19, 32, 4, 2.6, seam=None, outline=False)
-        for x in (15, 22):
-            if f == 3:
-                c.line('k', (x, 28), (x + 2, 28))
-            else:
-                c.stamp(x, 26, 'kkk\nkGk\nkkk\nkkk')
-        c.px('n', (18, 30), (19, 30), (20, 30), (19, 31))
-        c.px('k', (18, 32), (17, 32), (20, 32), (21, 32))
-        c.px('G', (19, 23), (19, 24), (18, 24), (20, 24))
+    # cachorro juguetón: cola arriba, codos en el suelo
+    sting(p, ((18, 45, 2.6), (14, 41, 2.5), (12, 36, 2.4), (14, 31.4, 2.3), (18, 29, 2.4)), f, (5, 2))
+    leg(p, 'k', (24, 49, 3), (28, 59, 1.9), paw=(2.8, 2))
+    leg(p, 'k', (38, 53, 2.4), (45, 59, 1.8), paw=(2.8, 2))
+    with p.at(0, b * 0.5):
+        web(p, (29, 47), (25, 37 + s), ((18, 38 + s), (19, 44 + s)), (26, 49), 'kr', 'dm')
+        p.fill(p.hard(curve((16, 50), (19, 43), (27, 44), (38, 49)), curve((41, 54), (33, 58)), curve((25, 55), (18, 55))), 'dml', shade=3, shine=1)
+    leg(p, 'dm', (20, 50, 3.6), (20, 59, 2.1), paw=(3.2, 2.2), toes='k')
+    leg(p, 'dm', (35, 54, 2.8), (40, 59, 2), paw=(3.2, 2.2), toes='k')
+    with p.at(0, b):
+        p.fill(p.hard(shag(curve((40, 55), (32, 53), (31, 44), (36, 38)), 1.6, 3, -0.2), (43, 42)), 'rR', shade=2)
+        head(p, 40, 46, f, 1.12, 0, True)
 
 
-def stage2(c, f):
+def crouch(p, f, b, near=False):
+    """Agazapada: ancas altas y brazos doblados por delante."""
+    if near:
+        p.fill(p.blob((12, 46), (16, 39), (24, 41), (26, 49), (21, 55), (14, 53)), 'dml', shade=2, shine=1)
+        leg(p, 'dm', (19, 51, 4), (15, 55, 2.6), (18, 59, 2.3), paw=(4.2, 2.6), toes='k')
+        p.fill(p.blob((33, 42), (40, 40), (43, 47), (39, 53), (34, 50)), 'dml', shade=2, shine=1)
+        leg(p, 'dm', (38, 49, 3.6), (36, 54, 2.8), (41, 59, 2.5), paw=(4.4, 2.6), toes='k')
+    else:
+        leg(p, 'k', (25, 48, 3.8), (30, 54, 2.4), (28, 59, 2.1), paw=(3.6, 2.4))
+        leg(p, 'k', (43, 47, 3.2), (45, 53, 2.6), (50, 59, 2.2), paw=(3.8, 2.4))
+
+
+def stage2(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    sting(c, [(35, 32, 2.6), (41.5, 31, 2.2), (44, 24, 2), (42.5, 17 + s, 1.7)], (39.5, 11.5 + s), f, 1.4)
-    c.tube('kdm', [(23, 32, 2.6), (24, 37, 1.9), (23.5, 42, 1.9)])
-    c.tube('kdm', [(33, 32, 3), (37, 37, 1.9), (36.5, 42, 1.9)])
-    c.tube('kdml', [(19, 29 + b * 0.5, 5.4), (26, 30, 5.2), (33, 31, 5.4)])
-    c.tube('kdml', [(18, 32, 3.4), (17, 37, 2.2), (16, 42, 2.2)], seam='d')
-    c.tube('kdml', [(33, 34, 3.6), (32, 38, 2.1), (31, 42, 2.1)], seam='d')
-    for x in (15, 30):
-        c.ellipse('kdml', x, 42.4, 3.2, 1.6)
-        c.px('G', (x - 2, 43), (x, 43), (x + 2, 43))
-    for x in (22.5, 35.5):
-        c.px('G', (x - 1, 43), (x + 1, 43))
-    # ala cercana
-    wing(c, (28, 12 + b - s), (23, 27 + b), [(36, 10 - s), (38, 18 - s), (36, 26)], (30, 31))
-    with c.at(0, b):
-        mane(c, 15, 20, 11.6, 13, f)
-        for x in (9, 21):
-            c.ellipse('kdml', x, 13, 2.6, 2.4)
-            c.px('N', (x, 13))
-        lion(c, 14, 20.5, f)
-        for x, tx in ((11.5, 9.5), (17.5, 19)):
-            c.tube('kgG', [(x, 13.5, 1.2), (tx, 9, 0.4)], curve=False)
+    with p.at(0, b):
+        web(p, (34, 38), (35, 22 + s), ((27, 14 + s), (20, 20 + s), (19, 29 + s)), (25, 40), 'kr', 'kd', claw='l')
+    crouch(p, f, b)
+    with p.at(0, b):
+        p.fill(p.hard(curve((12, 46), (17, 39), (26, 40), (36, 37)), curve((44, 42), (44, 50), (38, 53)), curve((28, 51), (17, 52))), 'dml', shade=3, shine=1)
+        web(p, (32, 42), (28, 25 + s), ((18, 18 + s), (11, 26 + s), (13, 36 + s)), (22, 44), 'rR', 'dm', claw='l')
+    # la cola pasa por delante del ala
+    sting(p, ((13, 43, 3), (8, 40, 2.9), (5.4, 35, 2.8), (5.4, 29.6, 2.7), (8.4, 25, 2.6), (13, 23, 2.7)), f, (5.4, 3))
+    crouch(p, f, b, True)
+    with p.at(0, b):
+        head(p, 44, 38, f, 1.0, 0, mane=0.86)
 
 
-def stage3(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f, amount=1.2)
-    # cola en arco detrás de las ancas
-    sting(c, [(37, 34, 3), (43, 32, 2.4), (45, 24, 2.2), (44, 15 + s, 1.9)], (41, 7 + s), f, 1.6)
-    c.tube('kdm', [(23, 33, 3.4), (25, 38, 2.4), (25, 42, 2.4)])
-    c.tube('kdm', [(35, 33, 3.6), (39.5, 38, 2.4), (39.5, 42, 2.4)])
-    c.tube('kdml', [(18, 28 + b * 0.5, 7), (26, 30, 6.6), (34, 31, 6.6)])
-    c.tube('kdml', [(17, 32, 4.6), (16, 37, 3), (15, 42, 3)], seam='d')
-    c.tube('kdml', [(35, 34, 4.8), (33.5, 38, 2.7), (32.5, 42, 2.7)], seam='d')
-    for x in (13.5, 31):
-        c.ellipse('kdml', x, 42.4, 4.2, 1.8)
-        c.px('G', (x - 3, 43), (x - 1, 43), (x + 1, 43))
-    for x in (24, 39):
-        c.px('G', (x - 1, 43), (x + 1, 43))
-    # brazaletes
-    for x, y in ((15.5, 38), (33.5, 38)):
-        c.tube('kgG', [(x - 2.6, y, 0.9), (x + 2.6, y, 0.9)], seam='k')
-    # ala cercana, enorme
-    wing(c, (28.5, 4 + b - s), (23, 26 + b), [(37, 2.5 - s), (40.5, 10 - s), (40, 19 - s), (37, 27)], (30, 32))
-    with c.at(0, b):
-        mane(c, 14, 19, 13.4, 15, f)
-        for x in (7, 21.5):
-            c.ellipse('kdml', x, 10, 2.6, 2.6)
-            c.px('N', (x, 10), (x, 11))
-        lion(c, 13, 18, f, 1.15, True)
-        # cuernos de oro
-        c.tube('kgG', [(9, 9, 1.8), (6, 5, 1.4), (7.5, 1.5, 0.5)])
-        c.tube('kgG', [(17.5, 9, 1.8), (20.5, 5, 1.4), (18.5, 1.5, 0.5)])
-        c.px('t', (13, 10), (12, 11), (13, 11), (14, 11), (13, 12))
+def stage3(p, f):
+    b, s = (0, 0, 1, 1)[f], wave(f)
+    with p.at(0, b):
+        # ala lejana en alto, como vela
+        web(p, (36, 34), (43, 12 + s), ((36, 3 + s), (27, 5 + s), (22, 13 + s), (23, 23 + s)), (28, 36), 'kr', 'kd', 0.2, 'l')
+    crouch(p, f, b)
+    with p.at(0, b):
+        body = p.fill(p.hard(curve((11, 46), (16, 37), (26, 38), (37, 33)), curve((46, 38), (46, 49), (39, 54)), curve((28, 51), (16, 53))), 'dml', shade=3, shine=1)
+        p.tufts('d', ((27, 42), (31, 44)), body)
+        web(p, (32, 40), (30, 19 + s), ((22, 7 + s), (12, 12 + s), (8, 21 + s), (12, 31 + s)), (21, 43), 'rR', 'dm', 0.2, 'l')
+    # la cola pasa por delante del ala
+    sting(p, ((11, 44, 3.4), (6, 41, 3.2), (4, 35.6, 3.1), (4.4, 30, 3), (7.4, 25, 2.9), (12, 22, 2.9), (17, 22.4, 3)), f, (5.6, 4.4))
+    crouch(p, f, b, True)
+    with p.at(0, b):
+        # cuernos y cabeza baja que ruge
+        for x, y in ((49, 21), (44, 22)):
+            p.fill(p.tube((x, y + 4, 1.7), (x - 2.6, y - 2, 1.4), (x - 7, y - 4.4, 0.7)), 'dl' if x < 46 else 'kd', shade=1)
+        head(p, 47, 33, f, 1.2, 2, mane=0.95)
