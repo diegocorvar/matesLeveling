@@ -33,6 +33,8 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `cards.html` + `assets/js/cards.js` + `assets/css/cards.css` | «Mis tarjetas»: estrellas, canjes y paquetes de 8 clases |
 | `achievements.html` + `assets/js/achievements.js` + `assets/css/achievements.css` | «Logros»: el álbum por categoría, con filtro |
 | `assets/js/achievement-emblems.js` | Emblema SVG de cada logro, nombres de rareza y fechas (sin DOM) |
+| `assets/js/achievement-emblems-ext.js` | Emblemas de los 15 logros del bestiario. Aún sin catálogo: solo los usa la galería de `dev/` |
+| `assets/pets/`, `assets/chests/` | Sprites del bestiario y los cofres. Los escribe `generate_bestiary.py`: no se editan a mano |
 | `assets/js/celebrations.js` + `assets/css/celebrations.css` | Diálogo de celebraciones, paso a paso, y el aviso del inicio. Lo que arma las tarjetas son funciones puras |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
 | `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Panel del profesor: acceso y pestañas |
@@ -65,6 +67,8 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `tests/screenshots-recorrido.mjs` + `tests/arnes/` | Capturas de todas las pantallas contra una base local (ver «Capturas») |
 | `dev/audio-tour.html` | Recorrido local de las voces, con marcas y reporte. No se publica ni se enlaza |
 | `dev/celebrations-tour.html` | Recorrido local de las celebraciones, con datos de ejemplo. Tampoco se publica ni se enlaza |
+| `dev/bestiary-tour.html` | Galería del bestiario, los cofres y sus emblemas. Tampoco se publica ni se enlaza |
+| `scripts/generate_bestiary.py` + `scripts/bestiary/` | Dibuja el bestiario y los cofres (necesita Python con Pillow y numpy) |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Árbol de mazos y rutas `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
@@ -341,6 +345,21 @@ en los extremos). Los originales quedan en `.audio-originals/`, fuera de git: no
 **Escucharlas**: con Live Server, `http://127.0.0.1:5501/dev/audio-tour.html`. Reproduce cada archivo y
 las secuencias de una sesión con el mismo `audio.js` (`sound.play()` y `voiceEvents` existen para eso),
 y «Copiar reporte» lista los marcados.
+
+## Bestiario y cofres
+
+Solo existe el arte: 15 especies con 3 etapas y 4 cofres. Ninguna pantalla los usa todavía, y faltan su base de
+datos, la evolución y `pets.html`.
+
+- **Criaturas**: `assets/pets/<especie>_s<1|2|3>.webp`, 192×48 (4 cuadros de 48×48). Se animan con CSS y
+  `steps(4)`. **Cofres**: `assets/chests/<cofre>.webp`, 144×48 (cerrado, grieta, abierto).
+- Se muestran a escala entera (1×, 2×, 3×) con `image-rendering: pixelated`. La sombra va en CSS, nunca en el dibujo.
+- **Redibujar**: editar `scripts/bestiary/species/<especie>.py` (o `chests.py`) y ejecutar
+  `python scripts/generate_bestiary.py <especie>` (`<especie>:2` para una etapa, `--check` para no escribir). Revisa
+  alto, suelo (`y = 44`), de 5 a 9 colores, contraste del contorno y que los cuadros sean distintos.
+- El contorno es el tono más oscuro de cada paleta, nunca negro: tiene que verse sobre `#191919`.
+- Las hojas de contacto quedan en `.impeccable/capturas/bestiario/`. `node tests/screenshots-bestiario.mjs` revisa la
+  galería con axe y deja ahí sus capturas; no necesita base de datos.
 
 ## Capturas
 
