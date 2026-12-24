@@ -88,10 +88,39 @@ async function unlockedBy(sessionId) {
     return (await getAchievements()).filter((row) => keys.has(row.key));
 }
 
+/* ---------- Celebraciones ---------- */
+
+/** Lo que el alumno todavía no ha visto celebrado, en orden. Sin poder leerlo, null: se verá después. */
+export async function getCelebrations() {
+    try {
+        return await rpc('get_pending_celebrations');
+    } catch (error) {
+        console.warn(`Sin celebraciones: ${error.message}`);
+        return null;
+    }
+}
+
+/**
+ * Da por vistos esos «refs», y solo esos. Repetirla no cambia nada, así que sin internet se intenta
+ * otra vez. Devuelve false si no se pudo: volverán a salir en el inicio, que es mejor que perderlos.
+ */
+export async function acknowledgeCelebrations(refs, { retries = 2, delay = 1500 } = {}) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            await rpc('acknowledge_celebrations', { p_refs: refs });
+            return true;
+        } catch (error) {
+            console.warn(`Celebraciones sin anotar: ${error.message}`);
+            if (error.kind !== 'network' || attempt === retries) return false;
+            await new Promise((resolve) => { setTimeout(resolve, delay); });
+        }
+    }
+}
+
 /* ---------- Inicio ---------- */
 
 export async function getHome(gender) {
-    const [ranked, totals, starCard, week, queue, open, anyCard, achievements] = await Promise.all([
+    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, news] = await Promise.all([
         getRank(gender),
         run(db().from('student_totals').select('points, stars, perfects, app_perfects, manual_perfects').single()),
         getStarCard(),
@@ -105,6 +134,7 @@ export async function getHome(gender) {
             console.warn(`Sin logros: ${error.message}`);
             return null;
         }),
+        getCelebrations(),
     ]);
     const daily = queue.filter((row) => row.session_kind === 'daily').length;
     const extended = queue.filter((row) => row.session_kind === 'extended');
@@ -114,6 +144,7 @@ export async function getHome(gender) {
         starCard,
         week,
         achievements,
+        news: news ?? [],
         study: {
             daily,
             extended: extended.length,

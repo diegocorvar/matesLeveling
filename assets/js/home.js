@@ -1,7 +1,7 @@
 /* Inicio del alumno: pinta lo que dice Supabase. El diseño está en index.html. */
 
 import { requireStudentSession, signOut } from './auth.js';
-import { getHome, getPhotoUrl, saveProfile } from './student-api.js';
+import { acknowledgeCelebrations, getHome, getPhotoUrl, saveProfile } from './student-api.js';
 import { loadPage } from './load-state.js';
 import { mexicoDay } from './srs.js';
 import { RANKS, weekDays, weekHint, weekView } from './gamification.js';
@@ -9,14 +9,15 @@ import { applyTheme, decorateBar, frameSvg, setPalettes } from './ranks-theme.js
 import { sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
 import { badgeSvg, recentFirst } from './achievement-emblems.js';
+import { VOICE_FOLDERS, celebrate, digest } from './celebrations.js';
 
 const $ = (selector) => document.querySelector(selector);
 
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 const INITIALS = ['L', 'M', 'X', 'J', 'V'];
 
-/** Alumno en pantalla: su fila de students, el enlace de su foto y el dibujo de su rango. */
-const shown = { student: null, photoUrl: null, themeKey: RANKS[0].themeKey };
+/** Alumno en pantalla: su fila de students, el enlace de su foto, el dibujo de su rango y lo que falta celebrar. */
+const shown = { student: null, photoUrl: null, themeKey: RANKS[0].themeKey, news: [] };
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -100,6 +101,15 @@ function renderLatest(album) {
     $('#latest-all').textContent = unlocked.length ? `Ver todos (${unlocked.length} / ${album.length})` : `Ver los ${album.length} logros`;
 }
 
+/** El aviso de novedades. El diálogo espera a que lo abra: sin un toque, el móvil no deja sonar nada. */
+function renderNews(events) {
+    shown.news = events;
+    $('#news').hidden = !events.length;
+    if (!events.length) return;
+    $('#news-digest').textContent = `${digest(events)}.`;
+    sound.init(VOICE_FOLDERS);
+}
+
 /** Qué decir y a dónde lleva el botón según lo que quede hoy. */
 function studyState({ daily, extended, extendedNew, unclosed, hasCards }) {
     if (daily) {
@@ -157,6 +167,7 @@ function render(home) {
     renderTotals(home.totals, home.starCard);
     renderWeek(home.week);
     renderLatest(home.achievements);
+    renderNews(home.news);
 }
 
 /* ---------- Vista previa de rangos ---------- */
@@ -183,6 +194,7 @@ function previewHome() {
         totals: { points: next ? next.min - missing : current.min, stars: 14, perfects: 9, app_perfects: 6, manual_perfects: 3 },
         starCard: { on_card: 6, pending_delivery: 1 },
         week: { active: days.slice(0, 3), perfect: days.slice(1, 2), stars: 1 },
+        news: [],
     };
 }
 
@@ -197,6 +209,20 @@ async function load() {
     shown.photoUrl = photoUrl;
     render(home);
 }
+
+$('#news-open').addEventListener('click', async () => {
+    const refs = await celebrate(shown.news);
+    renderNews([]);
+    $('#greeting').focus();
+    // sin anotarlo, volver a pedir los datos repetiría el aviso de lo que acaba de ver
+    if (!await acknowledgeCelebrations(refs)) return;
+    try {
+        // las cifras al día, y otro aviso si el profe dio algo mientras tanto
+        await load();
+    } catch (error) {
+        console.warn(`Sin actualizar: ${error.message}`);
+    }
+});
 
 const preview = previewHome();
 

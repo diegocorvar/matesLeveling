@@ -418,6 +418,11 @@ button.avatar {
     overflow-wrap: anywhere;
 }
 
+/* recibe el foco al cerrar las novedades: no es un control */
+.welcome-message-container h1:focus {
+    outline: none;
+}
+
 /* Pendientes y botón principal */
 .study-session-container {
     display: flex;

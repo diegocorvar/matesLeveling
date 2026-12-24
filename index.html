@@ -9,6 +9,7 @@
     <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
     <link rel="stylesheet" href="./assets/css/styles.css">
     <link rel="stylesheet" href="./assets/css/ranks.css">
+    <link rel="stylesheet" href="./assets/css/celebrations.css">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
         integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
     <script type="module" src="./assets/js/home.js"></script>
@@ -22,6 +23,17 @@
 
     <main class="student-home" id="home" aria-busy="true">
         <p class="preview-note" id="preview-note" hidden>Vista previa de rango: tus puntos no cambian</p>
+        <section class="news" id="news" aria-labelledby="news-title" hidden>
+            <svg class="news-book" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                <path d="M24 20c-4-3.5-10-4.5-18-4v23c8-.5 14 .5 18 4 4-3.5 10-4.5 18-4V16c-8-.5-14 .5-18 4ZM24 20v23M12 23.5c3 0 5 .5 7 1.5M12 30c3 0 5 .5 7 1.5M36 23.5c-3 0-5 .5-7 1.5M36 30c-3 0-5 .5-7 1.5"/>
+                <path class="news-spark" d="M24 1Q24 8 31 8Q24 8 24 15Q24 8 17 8Q24 8 24 1Z"/>
+            </svg>
+            <div>
+                <p class="news-title" id="news-title">Tienes novedades en tu Grimorio</p>
+                <p class="news-digest" id="news-digest"></p>
+            </div>
+            <button type="button" class="big-button" id="news-open" aria-describedby="news-title" aria-haspopup="dialog">Abrir</button>
+        </section>
         <button type="button" class="avatar" id="avatar" aria-label="Editar perfil" aria-haspopup="dialog">
             <span class="avatar-disc">
                 <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="" width="512" height="512">
@@ -31,7 +43,7 @@
             </span>
         </button>
         <div class="welcome-message-container">
-            <h1 id="greeting" data-load>¡Hola!</h1>
+            <h1 id="greeting" tabindex="-1" data-load>¡Hola!</h1>
         </div>
         <div class="study-session-container">
             <p class="pending-cards" id="pending-cards" data-load></p>
