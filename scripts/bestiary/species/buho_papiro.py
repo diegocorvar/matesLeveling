@@ -56,23 +56,23 @@ def stage1(p, f):
 
 def stage2(p, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # rama donde se posa, y cola que cuelga por detrás
-    for tip in ((15, 55), (18, 59)):
-        quill(p, 'kd', (28, 46), tip, 2.8)
-    with p.at(0, b):
-        wing(p, (27, 33), (17, 24 + s), ((8, 20 + s), (5, 26 + s), (5, 32 + s), (8, 38 + s)), ((14, 43 + s * 0.5), (23, 48)), 'kd', 'd', 'm', w=2)
-        body = p.fill(p.hard(curve((25, 46), (24, 35), (30, 28)), curve((40, 28), (45, 37), (42, 48), (35, 55)), curve((29, 53), (25, 47))), 'dml', shade=3, shine=1)
-        p.patch(body, p.blob((32, 32), (42, 32), (43, 42), (37, 52), (31, 46)), 'l')
-        flecks(p, body, ((34, 37), (38, 37), (36, 41), (40, 41), (34, 45), (38, 45)))
-        for x in (31, 38):
-            p.fill(p.tube((x, 50, 2.8), (x + 1, 56, 1.8), curved=False), 'dm', shade=1)
-        # ala cercana doblada, con renglones de tinta
-        near = p.fill(p.hard((28, 32), (33, 36), curve((34, 42), (30, 49), (20, 55 - s)), shag([(20, 55 - s), (22, 42), (25, 34)], 1.6, 3, 0.2)), 'kdm', shade=2, shine=1)
-        for y in (38, 42, 46):
-            p.line('i', (27, y), (31, y - 1), within=near)
-        face(p, 35, 23, f, 1.06, 6)
-    toes(p, 31)
-    toes(p, 39)
+    # de pie y de frente, ensaya el vuelo: las dos alas a medio abrir, en uve
+    with p.at(-2, 0):
+        for tip in ((30, 59), (40, 59), (35, 60)):
+            quill(p, 'kd', (35, 46), tip, 2.6)
+        with p.at(0, b):
+            wing(p, (28, 34), (19, 28 + s), ((11, 19 + s), (7.4, 24 + s), (6.6, 30 + s), (8, 36 + s), (12, 42 + s)), ((19, 46 + s * 0.5), (26, 47)), 'kd', 'd', 'm', w=2)
+            near = wing(p, (42, 34), (51, 28 + s), ((59, 19 + s), (62.6, 24 + s), (63, 30 + s), (62, 36 + s), (58, 42 + s)), ((51, 46 + s * 0.5), (44, 47)), 'dm', 'm', 'l', w=2)
+            for a, z in (((48, 33), (53, 29)), ((48, 37), (54, 34)), ((48, 41), (52, 39))):
+                p.line('i', (a[0], a[1] + s * 0.4), (z[0], z[1] + s * 0.7), within=near)
+            body = p.fill(p.hard(curve((26, 46), (26, 36), (30, 29)), curve((41, 29), (45, 37), (44, 47), (36, 55)), curve((30, 53), (26, 47))), 'dml', shade=3, shine=1)
+            p.patch(body, p.blob((30, 33), (41, 33), (42, 43), (36, 52), (30, 45)), 'l')
+            flecks(p, body, ((32, 38), (36, 38), (34, 42), (38, 42), (32, 46), (36, 46)))
+            for x in (31, 39):
+                p.fill(p.tube((x, 50, 2.8), (x, 56, 1.8), curved=False), 'dm', shade=1)
+            face(p, 35, 24, f, 1.06, 6)
+        toes(p, 30)
+        toes(p, 39)
 
 
 def stage3(p, f):
