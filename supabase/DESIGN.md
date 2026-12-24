@@ -10,7 +10,8 @@ esquema va en una migración nueva, no editando la primera.
 |---|---|
 | `migrations/20261222120000_esquema_inicial.sql` | Tablas, reglas, funciones, RLS, permisos y bucket |
 | `migrations/20261223180000_srs_anki.sql` | Repetición espaciada como la de Anki y sus ajustes. **Sin aplicar todavía en el proyecto real** |
-| `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano |
+| `migrations/20261223213000_logros_grimorio.sql` | Logros: catálogo, desbloqueos, evaluación y su historial previo. **Sin aplicar todavía en el proyecto real** |
+| `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. El catálogo de logros va en su migración |
 | `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
 | `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
 | `tests/` | Pruebas en un PostgreSQL 17 temporal (`npm install && npm test` dentro de esa carpeta) |
@@ -61,6 +62,11 @@ erDiagram
     students ||--o{ study_sessions : "estudia"
     study_sessions ||--o{ study_answers : "registra"
     cards ||--o{ study_answers : ""
+
+    achievement_categories ||--o{ achievements : "agrupa"
+    students ||--o{ student_achievements : "desbloquea"
+    achievements ||--o{ student_achievements : ""
+    study_sessions |o--o{ student_achievements : "disparó"
 
     students ||--o{ study_days : "día activo"
     study_sessions ||--o| perfect_awards : "gana"
@@ -151,6 +157,29 @@ erDiagram
         srs_rating rating "again, hard, good, easy"
         boolean is_step "ya acertada ese día"
         smallint points_awarded
+        srs_status prior_status "antes de responder; null = nueva"
+    }
+    achievement_categories {
+        text key PK
+        text title UK
+        smallint sort_order UK
+    }
+    achievements {
+        text key PK
+        text category_key FK
+        text title UK
+        text description
+        achievement_rarity rarity
+        text icon_key
+        boolean is_secret
+        smallint sort_order
+        boolean is_active
+    }
+    student_achievements {
+        uuid student_id PK, FK
+        text achievement_key PK, FK
+        timestamptz unlocked_at
+        uuid source_session_id FK "null si no salió de una sesión"
     }
     perfect_awards {
         uuid student_id PK, FK
@@ -254,6 +283,9 @@ erDiagram
 | `pack_extensions` | `id` | Un recorrido por fila | Llave simple | Días y motivo son de la operación, no de cada paquete; no se guarda a cuántos alcanzó |
 | `pack_extension_packs` | recorrido + paquete | Un paquete por fila | Es solo llave | Sin más columnas |
 | `point_rules` | logro | Un puntaje por fila, no cuatro columnas | Llave simple | Una sola columna aparte de la llave |
+| `achievement_categories` | `key` (`title` y `sort_order` también) | Sí | Llave simple | Nombre y orden de la categoría, una sola vez |
+| `achievements` | `key` (`title` también) | Sí | Llave simple | Solo la llave de la categoría; sin cuántos lo tienen |
+| `student_achievements` | alumno + logro | Un desbloqueo por fila | Fecha y sesión son de *ese* logro de *ese* alumno | Ver excepción 10; sin contador «X de 17» |
 | `app_settings` | `id` (una sola fila) | Los pasos son una lista: ver excepción 8 | Llave simple | Cada ajuste es independiente |
 
 ### Excepciones, y cómo sería la versión pura
@@ -288,6 +320,12 @@ erDiagram
    *Pura*: una tabla tipo de paso + posición + segundos, con hasta 10 filas por ajuste.
 9. **`is_step`**. Se deduce de si hay un acierto anterior de esa tarjeta el mismo día. Se guarda para
    que el índice único que impide puntuar dos veces pueda usarla. *Pura*: buscarlo en cada consulta.
+10. **`student_id` en `student_achievements` con `source_session_id`**. La sesión ya dice de quién
+    es, pero el alumno es parte de la llave que impide desbloquear dos veces y muchos logros no
+    tienen sesión. Una llave foránea compuesta obliga a que coincidan.
+
+`study_answers.prior_status` no es una excepción: es un hecho de ese momento (cómo estaba la tarjeta
+al responderla), y `card_progress` lo pisa enseguida.
 
 **No hay `JSONB` guardado** ni totales en caché. `save_card()` recibe un JSON, pero solo como
 transporte: lo reparte en tablas.
@@ -520,6 +558,51 @@ están en `ranks-theme.js`, y `theme_key` dice cuál usar. Debe existir siempre 
 Con género «no especificado» se usa el nombre masculino (el de hoy), salvo que se agregue un
 tercer nombre, por ejemplo «Aprendiz del Cero», como fila `unspecified`.
 
+### Logros
+
+17 insignias. **Son prestigio y nada más**: no dan puntos ni estrellas y no cambian la repetición
+espaciada. Los desbloquea el servidor, una sola vez, y **no se retiran**: borrar un canje o un sello
+mal capturado devuelve la estrella o la casilla, pero la insignia se queda.
+
+«Primer intento» significa sin fallo ni «casi» anterior de esa tarjeta ese día. Todos los días y
+semanas (de lunes a domingo) son de Ciudad de México.
+
+| Logro | Categoría · rareza | Regla exacta |
+|---|---|---|
+| `pentasello` | Racha · raro | 5 aciertos al primer intento en una misma sesión, con teclado u opción múltiple. Cualquier fallo o «casi» reinicia la cuenta, también un «Otra vez». Un segundo paso, una corrección o una autoevaluación acertada ni suman ni reinician |
+| `folio_intacto` | Racha · raro | Diaria terminada sin fallos con al menos 10 tarjetas distintas acertadas; si el tope del alumno es de 5 a 9, con las de su tope. Con un tope menor a 5 no se puede. Vale el tope de hoy. Como en el Perfect, un fallo en una diaria anterior del mismo día también cuenta |
+| `tinta_dorada` | Racha · épico | 5 filas en `perfect_awards`. Los Perfects de clase no están ahí |
+| `ciclo_inquebrantable` | Constancia · épico | 5 `study_days` de lunes a viernes en una semana y las 2 estrellas de esa semana |
+| `llama_perenne` | Constancia · legendario | 3 semanas seguidas con al menos una estrella de la app |
+| `mas_alla_del_margen` | Constancia · común | Una sesión extendida terminada (se vació la cola extra) |
+| `mente_del_alba` | Constancia · común | Una diaria con `completed_at` antes de las 11:00, hora de México (de 00:00 a 10:59) |
+| `fenix_del_abaco` | Superación · raro | Sesión terminada con al menos un fallo, y cada tarjeta fallada acertada después en esa misma sesión |
+| `nudo_desatado` | Superación · épico | Un acierto de una tarjeta con 2 o más fallos en días anteriores. Se cuentan en `study_answers`, no en `lapses` (que solo cuenta los olvidos en repaso) |
+| `retorno_al_grimorio` | Superación · común | Sesión terminada tras 7 días completos sin `study_days` (el día activo anterior está 8 o más días antes). Quien nunca había tenido un día activo no «vuelve» |
+| `runa_grabada` | Maestría · raro | Una tarjeta con `interval_days` de 21 o más |
+| `memoria_ancestral` | Maestría · legendario | Acierto de una tarjeta que estaba en repaso, vista por última vez hace 30 días o más y sin fallos ese día. «En repaso» es `prior_status = 'review'`; en respuestas anteriores a esa columna, que lo último calificado fuera un acierto |
+| `pluma_del_maestro` | Taller · común | Un `manual_rewards` con `kind = 'perfects'` y `origin = 'class'`. Un ajuste no cuenta |
+| `cosecha_de_estrellas` | Taller · común | Una fila en `prize_redemptions` |
+| `octavo_sello` | Taller · raro | Un paquete en estado `agotada` (8 sellos) |
+| `trono_del_cero_al_infinito` | Rango · legendario | Puntos acumulados en el umbral más alto de `ranks`, y que hoy se sigan alcanzando: un premio mal capturado y corregido no lo regala después |
+| `alquimista_mixto` | Secreto · raro | Aciertos de tarjetas de 3 mazos distintos en una misma semana. Cuenta el mazo que tiene la tarjeta (`cards.deck_id`), sea raíz o sub-mazo |
+
+- **Cómo se evalúa**: `private.evaluate_achievements(alumno)` bloquea su fila, lee todo el historial y
+  añade lo que ya se cumpla (`on conflict do nothing`). `unlocked_at` es cuándo se cumplió, no cuándo
+  se evaluó. Se llama desde `complete_session()`, que devuelve los nuevos en `new_achievements`, y con
+  disparadores al otorgar un premio, registrar un canje o sellar una casilla.
+- **Una diaria que `submit_answer()` cierra sola** (al empezar la extendida) se evalúa en el
+  siguiente `complete_session()`.
+- **Retroactivo**: la migración evalúa a todos los alumnos al terminar, sin celebración en pantalla.
+  Sobre lo anterior, `runa_grabada` solo ve el intervalo actual y `folio_intacto` usa el tope de hoy.
+  Los sellos no guardan cuándo se pusieron: la fecha de `octavo_sello` es la de la última clase.
+- **Secretos**: el álbum (`achievement_album`) devuelve un secreto sin desbloquear sin llave, nombre,
+  condición, rareza ni icono, y la tabla `achievements` ni siquiera muestra la fila. El código de la
+  página sí es público: el dibujo de su emblema está en `achievement-emblems.js`, sin su nombre ni su
+  condición.
+- **Cambiar el catálogo**: título, descripción, rareza, orden y `is_active` son datos. Un logro nuevo
+  sí necesita código: su regla en `private.achievement_evidence()` y su emblema.
+
 ### Fechas
 
 El servidor trabaja en UTC, donde a las 18:00 de México ya es el día siguiente. Todo día pasa
@@ -567,6 +650,7 @@ nombres de los rangos.
 | Operación | Dónde | Por qué |
 |---|---|---|
 | Ver lo propio | Consulta directa | RLS filtra |
+| Ver el álbum de logros | Vista `achievement_album` | Oculta los secretos sin desbloquear |
 | `get_study_queue`, `submit_answer`, `complete_session`, `update_my_profile` | RPC `SECURITY DEFINER` | El alumno no puede escribir tablas. Ninguna acepta un id de alumno: lo toman de la sesión |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
 | `extend_active_packs` | RPC `SECURITY DEFINER` | Comprueba que llama el profesor y bloquea los paquetes |
@@ -651,6 +735,9 @@ la llave **pública** y la cuenta del profesor; crea un alumno de prueba y lo bo
 | Paquetes de clases y sellos | — | Lee los suyos | Todo |
 | Historial de recorridos | — | — | Lee |
 | Notas de premios | — | — | Lee |
+| Categorías de logros | — | Lee | Lee |
+| Catálogo de logros | — | Lee los activos; un secreto, solo si ya es suyo | Lee todo |
+| Logros desbloqueados | — | Lee los suyos | Lee |
 
 Sin política, está prohibido. Los permisos se conceden uno por uno, porque los proyectos nuevos
 de Supabase ya no exponen las tablas por sí solos y los antiguos conceden de más.
@@ -704,6 +791,29 @@ ahora.
 - **Al publicar**: volver a desplegar `admin-students` si cambió y sumar el dominio del sitio a
   `ALLOWED_ORIGINS`. Sin eso el navegador bloquea la función, aunque lo demás cargue.
 
+**Logros**: `achievements.html`, la franja del inicio, el resumen del estudio y la sección del panel.
+
+- **La página nueva necesita la migración aplicada antes**: sin ella, «Logros» y la sección del panel
+  dicen que no pudieron cargar (el inicio y el estudio funcionan, sin logros). Al revés no hay
+  problema: una página abierta con el código anterior ignora el campo nuevo de `complete_session()`.
+- Si se pierde la respuesta de `complete_session()`, la app recupera los logros de esa sesión por
+  `source_session_id`.
+
+Aplicar las migraciones pendientes, desde la raíz del repositorio. Sin `--remote` la CLI trabaja
+sobre la base **local**:
+
+```bash
+npx supabase@3.8.0 login
+npx supabase@3.8.0 link --project-ref <ref>
+npx supabase@3.8.0 migration list --remote   # qué tiene ya el proyecto
+npx supabase@3.8.0 db push --remote --dry-run
+npx supabase@3.8.0 db push --remote
+```
+
+Si la migración inicial se aplicó a mano desde el panel, no aparecerá en el historial y `--dry-run` la
+querrá repetir. Antes se anota como aplicada, sin ejecutarla:
+`npx supabase@3.8.0 migration repair --status applied 20261222120000 --remote`.
+
 ## 7. Más adelante, sin tablas todavía
 
 - **Ranking semanal**: los datos ya están. Haría falta un apodo y una casilla para participar en
@@ -729,10 +839,11 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `upgrade` | La migración `srs_anki` sobre datos de la versión anterior: nada se pierde | 11 |
 | `classroom` | Excluir a quien faltó sin perder su repaso; Perfects de clase | 14 |
 | `docs` | Las consultas de este documento | 5 |
+| `achievements` | Los 17 logros con sus casos negativos, disparadores del profesor, 12 conexiones a la vez, secreto, RLS y retroactividad sobre historial previo | 111 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
 | `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
 | `parity` | Alumnos simulados 4 semanas en `srs.js` y `gamification.js`, y en el SQL: intervalos, facilidad, cola, premios y rangos. 0 diferencias | miles |
-| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s | — |
+| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s, tampoco evaluar los logros de un alumno | — |
 
 `npm test -- anki limits` corre solo esas dos.
 
@@ -769,3 +880,4 @@ Confirmadas por el profesor: de la 1 a la 9 el 22 de diciembre de 2026; el resto
 12. El alumno puede leer la nota de los sellos.
 13. Un paquete dura 6 semanas (42 días) si no se indica otra cosa, y el vencimiento de cada uno se
     puede editar. Al cancelar una clase se recorre el de todos los activos.
+14. Los logros son insignias: no dan puntos ni estrellas.

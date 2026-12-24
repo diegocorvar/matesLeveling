@@ -5,8 +5,8 @@
 Estudio entre semana, tipo Anki pero dinámico, para un taller de matemáticas. Alumnos de
 12 a 14 años, **mobile-first**. El profesor administra todo en `admin.html` (mazos, tarjetas, alumnos,
 asignaciones, premios, paquetes y ajustes); el alumno entra en
-`login.html`, ve su inicio en `index.html`, repasa en `study.html` y mira sus estrellas y
-paquetes de clases en `cards.html`.
+`login.html`, ve su inicio en `index.html`, repasa en `study.html`, colecciona logros en
+`achievements.html` y mira sus estrellas y paquetes de clases en `cards.html`.
 
 ## Stack
 
@@ -31,11 +31,14 @@ paquetes de clases en `cards.html`.
 | `login.html` + `assets/js/login.js` + `assets/css/login.css` | Entrada del alumno con usuario y contraseña |
 | `index.html` + `assets/js/home.js` | Inicio del alumno: pendientes, rango, semana y totales |
 | `cards.html` + `assets/js/cards.js` + `assets/css/cards.css` | «Mis tarjetas»: estrellas, canjes y paquetes de 8 clases |
+| `achievements.html` + `assets/js/achievements.js` + `assets/css/achievements.css` | «Logros»: el álbum por categoría, con filtro |
+| `assets/js/achievement-emblems.js` | Emblema SVG de cada logro, nombres de rareza y fechas (sin DOM) |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
 | `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Panel del profesor: acceso y pestañas |
 | `assets/js/admin-content.js` | Mazos, Agregar y Explorar |
 | `assets/js/admin-students.js` | Alumnos: lista, alta, detalle y su cuenta |
-| `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Las otras tres secciones del detalle |
+| `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Otras tres secciones del detalle |
+| `assets/js/admin-achievements.js` | La sección «Logros» del detalle del alumno, de solo lectura |
 | `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes, repetición espaciada y clase cancelada |
 | `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas y formularios |
 | `assets/js/admin-auth.js`, `admin-client.js` | Sesión del profesor; errores en español, listas largas y envíos sin repetir |
@@ -65,8 +68,8 @@ paquetes de clases en `cards.html`.
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
-`srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js` y `assignments.js` no
-tocan DOM ni almacenamiento.
+`srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js` y
+`achievement-emblems.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -264,6 +267,22 @@ nombres femeninos. No pide sesión, no consulta Supabase y no guarda nada.
 **Subida de rango**: el resumen de la sesión la celebra una sola vez; `complete_session()` la
 indica y anota `celebrated_rank_id`.
 
+### Logros del Grimorio
+
+17 insignias con rareza (común, raro, épico, legendario) y un secreto. **No dan puntos ni estrellas**
+ni cambian el repaso. La regla exacta de cada una está en «Logros» de `supabase/DESIGN.md`.
+
+- Las desbloquea el servidor (`private.evaluate_achievements()`): al cerrar la sesión
+  (`complete_session()` devuelve `new_achievements`) y cuando el profesor premia, canjea o sella. No se
+  retiran.
+- El catálogo es de la base (`achievements`); la página solo pone el emblema según `icon_key`. **La
+  rareza cambia la forma del sello**, no solo el color. Un logro nuevo necesita su regla en SQL y su
+  emblema (`tests/achievements.test.mjs` lo comprueba).
+- Un secreto sin desbloquear llega sin nombre, condición ni icono: se ve `??? · Logro secreto`.
+- Se muestran en `achievements.html`, en «Últimos logros» del inicio (hasta 3), en el resumen de la
+  sesión y en el panel (`Logros (X / 17)`, cerrada de entrada). El total sale del catálogo activo.
+- Las páginas del alumno tienen tres pestañas: `Inicio`, `Logros` y `Mis tarjetas`.
+
 ## Voces (`assets/audio/`, `audio.js`)
 
 | Carpeta | Cuándo suena |
@@ -278,6 +297,7 @@ indica y anota `celebrated_rank_id`.
 | `session/good/` | Fin: mayoría bien al primer intento |
 | `session/ok/` | Fin: el resto |
 | `milestone/rank_up/`, `milestone/star/` | Subida de rango y estrella, después del resultado |
+| `milestone/achievement/` | Uno o más logros nuevos: una sola vez, al final de todo |
 
 - Los resultados (`perfect`, `comeback`, `good`, `ok`) se evalúan en ese orden
   (`sessionPool`). Una sesión terminada tiene todo corregido: **nunca** suena `retry`.
@@ -304,7 +324,8 @@ y «Copiar reporte» lista los marcados.
 ## Capturas
 
 `npm install` una vez en `tests/arnes` y en `supabase/tests`; después `node tests/screenshots-recorrido.mjs [filtro]` desde
-la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ruta).
+la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ruta). Con `logros` como
+filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`.
 
 - Levanta PostgreSQL, PostgREST y un Auth imitado en 127.0.0.1, con datos de ejemplo. Nunca toca el
   proyecto real.
@@ -320,8 +341,8 @@ la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ru
 - Al tocar interfaz usar las skills `frontend-design`, `impeccable` (modo herramienta) y
   `design:accessibility-review`.
 - Verificar en **360 px, 390 px y 1280 px** y auditar con axe: **0 infracciones WCAG 2.2 AA**
-  en `login.html`, `index.html`, `study.html`, `cards.html` y `admin.html`, sin errores propios en
-  consola.
+  en `login.html`, `index.html`, `study.html`, `cards.html`, `achievements.html` y `admin.html`, sin
+  errores propios en consola.
 - **No añadir enlaces visibles a `admin.html` desde las páginas del alumno.**
 - No dejar usuarios ni filas de prueba en el proyecto real de Supabase.
 
@@ -337,6 +358,8 @@ la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ru
   el panel no puede crear, dar de baja ni borrar alumnos.
 - **Falta aplicar `20261223180000_srs_anki.sql` en el proyecto real**, antes de usar o publicar esta
   versión de la página.
+- **Falta aplicar `20261223213000_logros_grimorio.sql` en el proyecto real**, antes de publicar. Los
+  comandos están en «Al conectar la app» de `supabase/DESIGN.md`.
 - `node --test` cubre el repaso, la elección de voz, la regla de usuario, los errores, los datos del alumno, la
   cola de envíos y lo que el panel calcula (mazos, reglas, tarjetas). De la interfaz contra
   Supabase solo quedan en el repositorio las capturas.

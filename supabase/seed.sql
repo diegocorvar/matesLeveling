@@ -2,7 +2,8 @@
 -- Datos iniciales: ajustes generales, puntajes de la app y los 8 rangos del Grimorio Arcano.
 --
 -- Umbrales de RANKS (assets/js/gamification.js) y colores de THEMES
--- (assets/js/ranks-theme.js). Sin usuarios ni contraseñas.
+-- (assets/js/ranks-theme.js). Sin usuarios ni contraseñas. El catálogo de logros no va aquí: lo
+-- crea su migración, para que llegue también a una base que ya tiene datos.
 --
 -- Solo llena lo que esté vacío, para no deshacer los cambios que el profesor haya hecho.
 -- =============================================================================
