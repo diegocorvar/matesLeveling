@@ -1,0 +1,595 @@
+/*
+ * Celebraciones: el diálogo de celebrations.js y el aviso del inicio. Cada premio entra como se
+ * anotaría en el Grimorio: los puntos se cuentan, el Perfect se sella, la estrella se posa, el rango
+ * se revela y el logro se dibuja. La subida de rango es la única con halo.
+ *
+ * El movimiento exige dos cosas: que el sistema lo permita y data-motion='full', que pone el código.
+ */
+
+/* ---------- Aviso del inicio ---------- */
+
+.news {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4);
+    border: 2px solid var(--color-star);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    text-align: left;
+}
+
+.news-book {
+    width: 3rem;
+    height: 3rem;
+    fill: none;
+    stroke: var(--color-star);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.news-book .news-spark {
+    fill: var(--color-star);
+    stroke: none;
+}
+
+.news-title {
+    font-size: 1.125rem;
+    font-weight: 800;
+    line-height: 1.25;
+    text-wrap: balance;
+}
+
+.news-digest {
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+}
+
+.news .big-button {
+    grid-column: 1 / -1;
+    min-height: 3rem;
+    padding-block: var(--space-2);
+    font-size: 1.0625rem;
+    letter-spacing: 0;
+}
+
+/* ---------- Diálogo ---------- */
+
+.celebration {
+    width: min(24rem, calc(100% - 2rem));
+    /* la misma altura en todos los pasos: el botón no se mueve bajo el pulgar */
+    height: min(35.5rem, calc(100dvh - 2rem));
+    /* el reinicio global quita el margen que centra el diálogo */
+    margin: auto;
+    padding: var(--space-3) var(--space-5) calc(var(--space-5) + 5px);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-align: center;
+}
+
+.celebration[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: var(--space-3);
+}
+
+.celebration::backdrop {
+    background: rgb(0 0 0 / 0.8);
+}
+
+.celebration [hidden] {
+    display: none;
+}
+
+.celebration :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.celebration-head {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 2.75rem;
+    /* los iconos se alinean con el contenido, no su área táctil */
+    margin-right: calc(var(--space-3) * -1);
+}
+
+.celebration-count {
+    margin-right: auto;
+    color: var(--color-text-muted);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.celebration-skip,
+.celebration-mute {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding-inline: var(--space-3);
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.celebration-skip:hover,
+.celebration-mute:hover {
+    color: var(--color-text);
+}
+
+.celebration-mute {
+    display: grid;
+    place-items: center;
+}
+
+.celebration-mute svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.celebration-mute[aria-pressed='false'] .mute-off,
+.celebration-mute[aria-pressed='true'] .mute-on {
+    display: none;
+}
+
+/* ---------- Tarjeta ---------- */
+
+.celebration-step {
+    --glow: var(--rarity, var(--color-star));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    overflow: hidden auto;
+}
+
+/* centrada mientras quepa; si no, empieza arriba y se desplaza */
+.celebration-step > :first-child {
+    margin-top: auto;
+}
+
+.celebration-step > :last-child {
+    margin-bottom: auto;
+}
+
+.celebration-art {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 100%;
+    height: 13rem;
+}
+
+.celebration-art > * {
+    grid-area: 1 / 1;
+}
+
+.celebration-copy {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--space-1);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.celebration h2 {
+    color: var(--color-text);
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.2;
+    text-wrap: balance;
+}
+
+.celebration-name {
+    font-size: 1.625rem;
+    font-weight: 800;
+    line-height: 1.2;
+    text-wrap: balance;
+}
+
+/* con nombre propio, lo que importa es el nombre */
+.celebration .celebration-copy:has(.celebration-name) h2 {
+    font-size: 1.0625rem;
+    font-weight: 700;
+}
+
+.celebration-tag {
+    color: var(--glow);
+    font-weight: 800;
+}
+
+.celebration-text {
+    color: var(--color-text-muted);
+    text-wrap: balance;
+}
+
+/* onda que sale del golpe; en reposo no se ve */
+.wave {
+    width: 7.5rem;
+    aspect-ratio: 1;
+    border: 3px solid var(--glow);
+    border-radius: 50%;
+    opacity: 0;
+}
+
+/* ---------- 1 · Puntos: compacta, el número es el dibujo ---------- */
+
+.celebration-total b {
+    display: block;
+    color: var(--color-points);
+    font-family: var(--font-display);
+    font-size: clamp(4rem, 24vw, 5.5rem);
+    font-weight: 400;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.is-points-class .celebration-text {
+    margin-top: var(--space-2);
+}
+
+.is-points-class .celebration-text + .celebration-text {
+    margin-top: 0;
+}
+
+/* ---------- 2 · Perfect: lacre de clase, tinta de la app ---------- */
+
+.is-perfect {
+    --glow: var(--color-perfect);
+}
+
+.seal-art {
+    width: 10rem;
+    height: 10rem;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transform: rotate(-9deg);
+}
+
+.seal-wax {
+    fill: #1f9d72;
+}
+
+.seal-press {
+    fill: #17805c;
+    stroke: var(--color-perfect);
+    stroke-width: 2.5;
+}
+
+.seal-mark {
+    stroke: #d5ffef;
+    stroke-width: 8;
+}
+
+.seal-ink {
+    stroke: var(--color-perfect);
+    stroke-width: 5;
+}
+
+.seal-ink.is-thin {
+    stroke-width: 1.5;
+}
+
+.seal-ink.is-mark {
+    stroke-width: 9;
+}
+
+/* ---------- 3 · Estrella ---------- */
+
+.star-art {
+    width: 11rem;
+    height: 11rem;
+    overflow: visible;
+}
+
+.star-body {
+    transform-origin: 60px 63px;
+}
+
+.star-face {
+    fill: var(--color-star);
+    stroke: var(--color-star);
+    stroke-width: 7;
+    stroke-linejoin: round;
+}
+
+.star-shade {
+    fill: #d99a00;
+}
+
+.glint {
+    fill: #fff1c2;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.warmth {
+    width: 13rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(255 198 41 / 0.32), transparent);
+}
+
+/* ---------- 4 · Subida de rango ---------- */
+
+.is-rank-up {
+    --glow: var(--rank-base);
+}
+
+.is-rank-up .celebration-art {
+    height: 16.5rem;
+}
+
+.is-rank-up .wave {
+    width: 10rem;
+}
+
+.halo {
+    width: 16.5rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background:
+        radial-gradient(closest-side, transparent 71%, color-mix(in srgb, var(--rank-light) 60%, transparent) 72% 73%, transparent 74%),
+        radial-gradient(closest-side, color-mix(in srgb, var(--rank-base) 62%, transparent), color-mix(in srgb, var(--rank-base) 22%, transparent) 60%, transparent);
+}
+
+.is-rank-up .rank-emblem {
+    width: 9.25rem;
+    height: 9.25rem;
+    overflow: visible;
+}
+
+.spark {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50% 0;
+    background: var(--rank-light);
+    opacity: 0;
+}
+
+.celebration .is-rank-up .celebration-name {
+    color: var(--rank-light);
+    font-size: 1.875rem;
+}
+
+/* ---------- 5 · Logros ---------- */
+
+.is-achievement .celebration-art {
+    height: 12rem;
+}
+
+.is-achievement .emblem {
+    width: 9.5rem;
+    height: 9.5rem;
+    overflow: visible;
+}
+
+.shine {
+    fill: rgb(255 255 255 / 0.5);
+}
+
+.celebration-list {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-self: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    list-style: none;
+}
+
+.celebration-list li {
+    --glow: var(--rarity);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: left;
+}
+
+.celebration-list .emblem {
+    width: 3rem;
+    height: 3rem;
+}
+
+.celebration-list p {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.celebration-list .celebration-tag {
+    font-size: 0.875rem;
+}
+
+/* ---------- Movimiento ---------- */
+
+.celebration[data-motion='reduced'] .celebration-step > * {
+    animation: celebration-fade 0.2s linear;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .celebration[data-motion='full'] {
+        animation: celebration-open 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .news-spark {
+        animation: glint 1.1s ease-out 0.4s 2 backwards;
+        transform-box: fill-box;
+        transform-origin: center;
+    }
+
+    [data-motion='full'] .celebration-total b {
+        animation: figure-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+
+    /* el golpe cae en 0.26 s; la onda sale de ahí */
+    [data-motion='full'] .seal-art {
+        animation: seal-press 0.5s backwards;
+    }
+
+    [data-motion='full'] .is-perfect .wave {
+        animation: wave-out 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.26s;
+    }
+
+    [data-motion='full'] .star-body {
+        animation: star-land 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+
+    [data-motion='full'] .warmth {
+        animation: warm-up 1.1s ease-out 0.2s backwards;
+    }
+
+    [data-motion='full'] .glint {
+        animation: glint 0.7s ease-out 0.55s backwards;
+    }
+
+    [data-motion='full'] .glint:nth-of-type(2) {
+        animation-delay: 0.7s;
+    }
+
+    [data-motion='full'] .glint:nth-of-type(3) {
+        animation-delay: 0.85s;
+    }
+
+    [data-motion='full'] .halo {
+        animation: halo-in 1.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+
+    [data-motion='full'] .is-rank-up .rank-emblem {
+        animation: crest-in 1s cubic-bezier(0.16, 1, 0.3, 1) 0.15s backwards;
+    }
+
+    [data-motion='full'] .is-rank-up .wave {
+        animation: wave-out 1.1s cubic-bezier(0.16, 1, 0.3, 1) calc(0.5s + var(--turn) * 0.22s);
+    }
+
+    [data-motion='full'] .spark {
+        animation: spark-out 1s cubic-bezier(0.16, 1, 0.3, 1) 0.55s;
+    }
+
+    [data-motion='full'] .is-rank-up .celebration-name {
+        animation: title-reveal 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.55s backwards;
+    }
+
+    [data-motion='full'] .is-achievement .emblem :is(.emblem-frame, .emblem-ring, .emblem-glyph) {
+        animation: ink-draw 0.9s cubic-bezier(0.45, 0, 0.2, 1) backwards;
+    }
+
+    [data-motion='full'] .is-achievement .emblem :is(.emblem-glyph, .emblem-dot) {
+        animation-delay: 0.25s;
+    }
+
+    [data-motion='full'] .is-achievement .emblem-dot {
+        animation: ink-dot 0.4s ease-out 0.7s backwards;
+    }
+
+    [data-motion='full'] .shine {
+        animation: shine-across 0.8s cubic-bezier(0.45, 0, 0.2, 1) 1.1s backwards;
+    }
+
+    [data-motion='full'] .celebration-list .emblem {
+        animation: badge-stamp 0.45s cubic-bezier(0.16, 1, 0.3, 1) calc(0.1s + var(--turn) * 0.08s) backwards;
+    }
+}
+
+@keyframes celebration-fade {
+    from { opacity: 0; }
+}
+
+@keyframes celebration-open {
+    from { opacity: 0; transform: translateY(1rem) scale(0.97); }
+}
+
+@keyframes figure-in {
+    from { opacity: 0; transform: scale(0.7); }
+}
+
+@keyframes seal-press {
+    0% { opacity: 0; transform: scale(1.9) rotate(-24deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+    52% { opacity: 1; transform: scale(0.94) rotate(-9deg); animation-timing-function: ease-out; }
+}
+
+@keyframes wave-out {
+    from { opacity: 0.8; transform: scale(0.75); }
+    to { opacity: 0; transform: scale(1.7); }
+}
+
+@keyframes star-land {
+    from { opacity: 0; transform: scale(0.25) rotate(-160deg); }
+}
+
+@keyframes warm-up {
+    from { opacity: 0; transform: scale(0.4); }
+    35% { opacity: 1; transform: scale(1.02); }
+}
+
+@keyframes glint {
+    from { opacity: 0; transform: scale(0); }
+    50% { opacity: 1; transform: scale(1.35); }
+}
+
+@keyframes halo-in {
+    from { opacity: 0; transform: scale(0.3); }
+}
+
+@keyframes crest-in {
+    from { opacity: 0; transform: translateY(1.5rem) scale(0.35); }
+}
+
+@keyframes spark-out {
+    from { opacity: 1; transform: rotate(var(--angle)) translateY(-4rem) scale(1.2); }
+    to { opacity: 0; transform: rotate(var(--angle)) translateY(calc(var(--far) * -8.75rem)) scale(0.2); }
+}
+
+@keyframes title-reveal {
+    from { clip-path: inset(0 50%); opacity: 0.4; }
+    to { clip-path: inset(0); }
+}
+
+/* los trazos llevan pathLength = 1; al terminar no queda ningún guion */
+@keyframes ink-draw {
+    from { fill-opacity: 0; stroke-dasharray: 1; stroke-dashoffset: 1; }
+    to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+
+@keyframes ink-dot {
+    from { opacity: 0; }
+}
+
+@keyframes shine-across {
+    from { transform: translateX(0); }
+    to { transform: translateX(78px); }
+}
+
+@keyframes badge-stamp {
+    from { opacity: 0; transform: scale(1.6) rotate(-14deg); }
+}
+
+@media (forced-colors: active) {
+    .news {
+        border-color: Highlight;
+    }
+
+    .seal-press {
+        stroke: CanvasText;
+    }
+}
