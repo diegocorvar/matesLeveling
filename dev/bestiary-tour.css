@@ -54,6 +54,10 @@
     font-variant-numeric: tabular-nums;
 }
 
+.choice button span {
+    white-space: nowrap;
+}
+
 .choice #pause {
     min-width: 6.5rem;
 }
@@ -62,7 +66,7 @@
 
 .specimens {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17rem, var(--u) * 144 + 2rem)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17rem, var(--u) * 192 + 2rem)), 1fr));
     gap: var(--space-5) var(--space-4);
     margin-top: var(--space-4);
 }
@@ -125,18 +129,18 @@
 .sprite {
     position: relative;
     isolation: isolate;
-    width: calc(var(--u) * 48);
-    height: calc(var(--u) * 48);
+    width: calc(var(--u) * 64);
+    height: calc(var(--u) * 64);
 }
 
 .sprite::before {
     content: '';
     position: absolute;
     z-index: -1;
-    bottom: 0;
+    bottom: calc(var(--u) * 1);
     left: 50%;
-    width: calc(var(--u) * var(--shadow, 26));
-    height: calc(var(--u) * 5);
+    width: calc(var(--u) * var(--shadow, 36));
+    height: calc(var(--u) * 6);
     border-radius: 50%;
     background: rgb(0 0 0 / 0.55);
     translate: -50% 0;
@@ -144,7 +148,7 @@
 
 /* las que vuelan proyectan una sombra más chica y tenue */
 .sprite.is-flying::before {
-    width: calc(var(--u) * var(--shadow, 26) * 0.6);
+    width: calc(var(--u) * var(--shadow, 36) * 0.6);
     height: calc(var(--u) * 3);
     background: rgb(0 0 0 / 0.4);
 }
@@ -154,8 +158,8 @@
     height: 100%;
     background-image: var(--sheet);
     background-repeat: no-repeat;
-    background-size: calc(var(--u) * 48 * var(--frames)) 100%;
-    background-position: calc(var(--u) * -48 * var(--at, 0)) 0;
+    background-size: calc(var(--u) * 64 * var(--frames)) 100%;
+    background-position: calc(var(--u) * -64 * var(--at, 0)) 0;
     image-rendering: pixelated;
 }
 
@@ -165,7 +169,7 @@
 
 @keyframes idle {
     from { background-position-x: 0; }
-    to { background-position-x: calc(var(--u) * -192); }
+    to { background-position-x: calc(var(--u) * -256); }
 }
 
 [data-frame='paused'] .is-pet .pixels {
@@ -196,7 +200,7 @@
 
 .is-chests .sprite {
     --frames: 3;
-    --shadow: 36;
+    --shadow: 50;
 }
 
 .chest-live {

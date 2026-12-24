@@ -9,27 +9,27 @@ import { EXT_ACHIEVEMENTS, extBadgeSvg } from '../assets/js/achievement-emblems-
 /* shadow: ancho de la sombra de cada etapa, en píxeles del dibujo; flies: etapas que no pisan el suelo */
 const GROUPS = [
     { title: 'Comunes', species: [
-        { key: 'ajolote_tinta', name: 'Ajolote de Tinta', shadow: [26, 32, 38] },
-        { key: 'buho_papiro', name: 'Búho de Papiro', shadow: [22, 26, 26] },
-        { key: 'zorro_grafito', name: 'Zorro de Grafito', shadow: [30, 32, 34] },
-        { key: 'tortuga_abaco', name: 'Tortuga Ábaco', shadow: [32, 36, 38] },
-        { key: 'escarabajo_compas', name: 'Escarabajo Compás', shadow: [28, 28, 32] },
+        { key: 'ajolote_tinta', name: 'Ajolote de Tinta', shadow: [46, 48, 50] },
+        { key: 'buho_papiro', name: 'Búho de Papiro', shadow: [32, 42, 24] },
+        { key: 'zorro_grafito', name: 'Zorro de Grafito', shadow: [50, 44, 44] },
+        { key: 'tortuga_abaco', name: 'Tortuga Ábaco', shadow: [44, 54, 58] },
+        { key: 'escarabajo_compas', name: 'Escarabajo Compás', shadow: [44, 46, 42] },
     ] },
     { title: 'Raras', species: [
-        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [28, 32, 40] },
-        { key: 'murcielago_astral', name: 'Murciélago Astral', shadow: [26, 32, 38], flies: [1, 2, 3] },
-        { key: 'tigre_cuarzo', name: 'Tigre de Cuarzo', shadow: [30, 34, 36] },
-        { key: 'serpiente_fractal', name: 'Serpiente Fractal', shadow: [32, 38, 38] },
+        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [46, 46, 52] },
+        { key: 'murcielago_astral', name: 'Murciélago Astral', shadow: [44, 36, 42], flies: [2, 3] },
+        { key: 'tigre_cuarzo', name: 'Tigre de Cuarzo', shadow: [48, 46, 56] },
+        { key: 'serpiente_fractal', name: 'Serpiente Fractal', shadow: [48, 56, 52] },
     ] },
     { title: 'Épicas', species: [
-        { key: 'hipogrifo_runico', name: 'Hipogrifo Rúnico', shadow: [30, 34, 30] },
-        { key: 'fenix_margen', name: 'Fénix del Margen', shadow: [24, 24, 34], flies: [3] },
-        { key: 'golem_angulos', name: 'Gólem de Ángulos', shadow: [28, 32, 38] },
-        { key: 'manticora_algebra', name: 'Mantícora de Álgebra', shadow: [28, 34, 38] },
+        { key: 'hipogrifo_runico', name: 'Hipogrifo Rúnico', shadow: [46, 50, 48] },
+        { key: 'fenix_margen', name: 'Fénix del Margen', shadow: [42, 56, 44], flies: [3] },
+        { key: 'golem_angulos', name: 'Gólem de Ángulos', shadow: [48, 56, 54] },
+        { key: 'manticora_algebra', name: 'Mantícora de Álgebra', shadow: [44, 46, 46] },
     ] },
     { title: 'Míticas', species: [
-        { key: 'dragon_infinito', name: 'Dragón del Infinito', shadow: [32, 36, 42] },
-        { key: 'quimera_grimorio', name: 'Quimera del Grimorio', shadow: [42, 42, 36] },
+        { key: 'dragon_infinito', name: 'Dragón del Infinito', shadow: [48, 50, 56] },
+        { key: 'quimera_grimorio', name: 'Quimera del Grimorio', shadow: [46, 48, 48] },
     ] },
 ];
 
@@ -90,12 +90,19 @@ $('#emblems').innerHTML = EXT_ACHIEVEMENTS.map((item) => `<li class="rarity-${it
 const { dataset } = document.body;
 const say = (text) => { $('#status').textContent = text; };
 
+function showScale(scale) {
+    dataset.scale = scale;
+    for (const button of document.querySelectorAll('[data-control="scale"] button')) {
+        button.setAttribute('aria-pressed', button.dataset.value === scale);
+    }
+}
+
 $('[data-control="scale"]').addEventListener('click', ({ target }) => {
     const button = target.closest('button');
-    if (!button) return;
-    dataset.scale = button.dataset.value;
-    for (const other of button.parentElement.querySelectorAll('button')) other.setAttribute('aria-pressed', other === button);
+    if (button) showScale(button.dataset.value);
 });
+// en el teléfono, a 1× caben las tres etapas en una fila
+if (matchMedia('(max-width: 30rem)').matches) showScale('1');
 
 /** 'play', 'paused' (se queda donde iba) o el número de cuadro. */
 function showFrame(frame) {
