@@ -64,45 +64,6 @@
     text-wrap: balance;
 }
 
-/* ---------- Filtro ---------- */
-
-.album-filter {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2);
-}
-
-.album-filter button {
-    min-height: 2.75rem;
-    padding-inline: var(--space-1);
-    border: 2px solid #6f6f6f;
-    border-radius: 0.75rem;
-    background: none;
-    color: var(--color-text-muted);
-    font: inherit;
-    font-size: 0.9375rem;
-    font-weight: 700;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.album-filter button[aria-pressed='true'] {
-    border-color: var(--color-points);
-    background: var(--color-surface);
-    color: var(--color-text);
-}
-
-.album-filter button:focus-visible {
-    outline: 3px solid var(--color-focus);
-    outline-offset: 2px;
-}
-
-@media (hover: hover) {
-    .album-filter button:hover {
-        color: var(--color-text);
-    }
-}
-
 .album-none {
     color: var(--color-text-muted);
     text-align: center;
@@ -191,6 +152,22 @@
     color: inherit;
 }
 
+/* discreto, al final: el Bestiario se abre desde el inicio */
+.album-pets {
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    min-height: 2.75rem;
+    color: var(--color-points);
+    font-weight: 700;
+    text-underline-offset: 0.2em;
+}
+
+.album-pets:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
 /* ---------- Escritorio: dos columnas de categorías ---------- */
 
 @media (min-width: 56rem) {
@@ -200,7 +177,7 @@
 
     .album-head,
     .album-start,
-    .album-filter {
+    .album .filter {
         width: 100%;
         max-width: 24rem;
     }

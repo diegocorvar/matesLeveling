@@ -1,0 +1,527 @@
+/*
+ * «Bestiario»: el familiar arriba, en su pedestal; debajo, la colección. El color de cada criatura es el de
+ * su rareza (styles.css y sprites.css). Todo va plano: solo los pedestales y el familiar llevan fondo.
+ */
+
+.pets {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: 26rem;
+    padding:
+        var(--space-5)
+        max(var(--space-5), env(safe-area-inset-right))
+        max(var(--space-6), env(safe-area-inset-bottom))
+        max(var(--space-5), env(safe-area-inset-left));
+}
+
+.pets-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.pets h1 {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+/* recibe el foco al cerrar una celebración: no es un control */
+.pets h1:focus {
+    outline: none;
+}
+
+.pets h2 {
+    color: var(--color-text);
+    font-size: 1.125rem;
+}
+
+.pets-count {
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.pets-count b {
+    color: var(--color-text);
+    font-size: 1.25rem;
+}
+
+.pet-pause {
+    margin-right: calc(var(--space-3) * -1);
+}
+
+.pets-top,
+.pets-side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+/* ---------- Familiar ---------- */
+
+.pedestal {
+    display: grid;
+    place-items: end center;
+    border-radius: 0.75rem;
+    background: #2a2a2a;
+}
+
+.companion {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.companion-art {
+    min-height: 11rem;
+    padding: var(--space-5) var(--space-4) var(--space-4);
+    /* el color de su rareza, apenas, desde el suelo */
+    background: radial-gradient(60% 45% at 50% 100%, color-mix(in srgb, var(--rarity, #6f6f6f) 26%, transparent), transparent) #2a2a2a;
+}
+
+.companion-copy {
+    text-wrap: balance;
+}
+
+.companion-name {
+    font-size: 1.375rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.companion-stage,
+.companion-hint {
+    color: var(--color-text-muted);
+}
+
+.companion-hint {
+    font-size: 0.9375rem;
+}
+
+.companion-hint.is-ready {
+    color: var(--color-perfect);
+    font-weight: 800;
+}
+
+.companion-actions,
+.invest {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.invest {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+}
+
+.invest-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.invest-options:empty {
+    display: none;
+}
+
+.invest-options [aria-pressed='true'] {
+    border-color: var(--color-essence);
+}
+
+.invest-confirm {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+}
+
+.invest-confirm button {
+    padding-inline: var(--space-2);
+}
+
+.invest-confirm p {
+    grid-column: 1 / -1;
+    font-weight: 700;
+}
+
+.pets [aria-disabled='true'],
+.pet-dialog [aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+/* ---------- Cofres y esencia ---------- */
+
+.chests {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4);
+    border: 2px solid var(--color-star);
+    border-radius: var(--radius);
+}
+
+.chests p {
+    color: var(--color-text-muted);
+}
+
+.chests .big-button {
+    grid-column: 1 / -1;
+    min-height: 3rem;
+    padding-block: var(--space-2);
+}
+
+.vault {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+    padding-block: var(--space-4);
+    border-block: 1px solid var(--color-border);
+}
+
+.vault-essence {
+    grid-row: 2;
+    color: var(--color-essence);
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.vault .button-secondary {
+    grid-row: 1 / 3;
+    grid-column: 2;
+}
+
+.vault-pity {
+    grid-column: 1 / -1;
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+}
+
+.pets[aria-busy='true'] p[data-load] {
+    margin-inline: 0;
+}
+
+/* ---------- Colección ---------- */
+
+.pets-filters {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+}
+
+/* cinco rarezas en 312 px: cada botón toma el ancho de su palabra */
+.pets-filters .filter {
+    grid-auto-columns: auto;
+}
+
+.pets-filters button {
+    padding-inline: var(--space-1);
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+.collection-none {
+    margin-top: var(--space-5);
+    color: var(--color-text-muted);
+    text-align: center;
+}
+
+.pet-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: var(--space-5) var(--space-3);
+    margin-top: var(--space-4);
+    list-style: none;
+}
+
+.pet {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    text-align: center;
+}
+
+.pet-face {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button.pet-face {
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.pet .pedestal {
+    padding: var(--space-3) 0 var(--space-2);
+}
+
+/* la equipada se distingue por su marco, además de la palabra */
+.pet.is-equipped .pedestal {
+    box-shadow: inset 0 0 0 2px var(--rarity);
+}
+
+.pet-name {
+    font-weight: 800;
+    line-height: 1.25;
+    text-wrap: balance;
+}
+
+.pet:not(.is-owned) .pet-name {
+    color: var(--color-text-muted);
+    letter-spacing: 0.1em;
+}
+
+.pet-rarity,
+.pet-dialog-rarity {
+    color: var(--rarity);
+    font-size: 0.875rem;
+    font-weight: 800;
+}
+
+.stage-marks {
+    display: flex;
+    gap: var(--space-1);
+    margin-block: var(--space-1) var(--space-2);
+}
+
+.stage-marks [aria-hidden] {
+    display: grid;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    border: 1.5px solid #6f6f6f;
+    border-radius: 50%;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    font-weight: 800;
+}
+
+.stage-marks .is-reached {
+    border-color: var(--rarity);
+    background: var(--rarity);
+    color: var(--color-bg);
+}
+
+.pet-equip,
+.pet-equipped {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 2.75rem;
+    /* todas las acciones a la misma altura, aunque un nombre ocupe dos líneas */
+    margin-top: auto;
+}
+
+.pet-equipped {
+    color: var(--rarity);
+    font-weight: 800;
+}
+
+@media (hover: hover) {
+    button.pet-face:hover .pedestal {
+        background: #333;
+    }
+}
+
+.pets :focus-visible,
+.pet-dialog :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+/* ---------- Aviso breve ---------- */
+
+.toast {
+    position: fixed;
+    z-index: 1;
+    right: var(--space-4);
+    bottom: max(var(--space-4), env(safe-area-inset-bottom));
+    left: var(--space-4);
+    width: fit-content;
+    max-width: 24rem;
+    margin-inline: auto;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid #6f6f6f;
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+    font-weight: 700;
+    text-align: center;
+}
+
+.toast:empty {
+    visibility: hidden;
+}
+
+.toast.is-error {
+    border-color: #ff8a8a;
+    color: #ff8a8a;
+}
+
+/* ---------- Ficha ---------- */
+
+.pet-dialog[open],
+.odds-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.pet-dialog {
+    width: min(24rem, calc(100% - 2rem));
+}
+
+.pet-dialog h2,
+.odds-dialog h2 {
+    font-size: 1.375rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.pet-dialog-rarity {
+    margin-top: calc(var(--space-2) * -1);
+}
+
+.pet-dialog-lore {
+    text-wrap: balance;
+}
+
+.pet-dialog-stages {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-1);
+    border-radius: 0.75rem;
+    background: #2a2a2a;
+    list-style: none;
+}
+
+.pet-dialog-stages li {
+    --u: 1px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.pet-dialog-stages .is-reached {
+    color: var(--color-text);
+}
+
+.pet-dialog-facts {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+/* ---------- Probabilidades ---------- */
+
+.odds {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.odds :is(th, td) {
+    padding: var(--space-2) var(--space-1);
+    border-bottom: 1px solid var(--color-border);
+    font-size: 0.875rem;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.odds thead th {
+    color: var(--rarity, var(--color-text-muted));
+    font-size: 0.8125rem;
+}
+
+.odds :is(th:first-child, thead th:first-child) {
+    padding-left: 0;
+    text-align: left;
+}
+
+.odds small {
+    display: block;
+    white-space: normal;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    font-weight: 400;
+}
+
+.odds-rules {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+    text-align: left;
+}
+
+.odds-rules h3 {
+    color: var(--color-text);
+    font-size: 0.9375rem;
+}
+
+.odds-rules p + h3 {
+    margin-top: var(--space-2);
+}
+
+/* ---------- Escritorio ---------- */
+
+@media (min-width: 56rem) {
+    .pets {
+        max-width: 54rem;
+    }
+
+    .pets-top {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        align-items: start;
+        gap: var(--space-6);
+    }
+
+    .companion {
+        display: grid;
+        grid-template-columns: 11rem minmax(0, 1fr);
+        gap: var(--space-4) var(--space-5);
+    }
+
+    .companion-art {
+        grid-row: span 3;
+        align-self: start;
+        height: 11rem;
+        align-items: center;
+    }
+
+    .companion > :not(.companion-art) {
+        grid-column: 2;
+    }
+
+    .pets-filters {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+        gap: var(--space-4);
+    }
+}

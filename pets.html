@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#191919">
+    <title>Bestiario</title>
+    <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/sprites.css">
+    <link rel="stylesheet" href="./assets/css/celebrations.css">
+    <link rel="stylesheet" href="./assets/css/pets.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+    <script type="module" src="./assets/js/pets.js"></script>
+</head>
+<body class="student-page">
+    <nav class="site-nav" aria-label="Principal">
+        <a href="./index.html">Inicio</a>
+        <a href="./achievements.html">Logros</a>
+        <a href="./cards.html">Mis tarjetas</a>
+    </nav>
+
+    <main class="pets" id="pets" aria-busy="true">
+        <header class="pets-head">
+            <div>
+                <h1 id="pets-title" tabindex="-1">Bestiario</h1>
+                <p class="pets-count"><b id="pets-owned" data-load></b> / <span id="pets-total" data-load></span> especies</p>
+            </div>
+            <button type="button" class="pet-pause" id="pet-pause" aria-label="Pausar animaciones" aria-pressed="false"></button>
+        </header>
+
+        <div class="pets-top">
+            <section class="companion" id="companion" aria-labelledby="companion-title">
+                <h2 class="sr-only" id="companion-title">Tu familiar</h2>
+                <div class="pedestal companion-art" id="companion-art"></div>
+                <div class="companion-copy">
+                    <p class="companion-name" id="companion-name" data-load></p>
+                    <p class="companion-stage" id="companion-stage"></p>
+                    <div class="pet-bar" id="companion-bar" role="progressbar" aria-label="Experiencia para la siguiente etapa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span></span></div>
+                    <p class="companion-hint" id="companion-hint"></p>
+                </div>
+                <div class="companion-actions" id="companion-actions" hidden>
+                    <button type="button" class="big-button" id="evolve" hidden>Evolucionar</button>
+                    <button type="button" class="button-secondary" id="invest-toggle" aria-expanded="false" aria-controls="invest" hidden>Invertir esencia</button>
+                </div>
+                <a class="big-button" id="go-study" href="./study.html" hidden>IR A ESTUDIAR</a>
+                <div class="invest" id="invest" hidden>
+                    <p id="invest-text"></p>
+                    <div class="invest-options" id="invest-options"></div>
+                    <div class="invest-confirm" id="invest-confirm" hidden>
+                        <p id="invest-question"></p>
+                        <button type="button" class="button-secondary" id="invest-cancel">Cancelar</button>
+                        <button type="button" class="button-save" id="invest-go">Invertir</button>
+                    </div>
+                </div>
+            </section>
+
+            <div class="pets-side">
+                <section class="chests" id="chests" aria-labelledby="chests-title" hidden>
+                    <div id="chests-art"></div>
+                    <div>
+                        <h2 id="chests-title"></h2>
+                        <p id="chests-next"></p>
+                    </div>
+                    <button type="button" class="big-button" id="chests-open" aria-haspopup="dialog" aria-describedby="chests-title">Abrir</button>
+                </section>
+
+                <section class="vault" aria-labelledby="vault-title">
+                    <h2 id="vault-title">Esencia</h2>
+                    <p class="vault-essence"><svg class="essence-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="essence-body" d="M12 1.500 20 9l-8 13.500L4 9Z"/><path class="essence-cut" d="M4 9h16M12 1.500 8.500 9 12 22.500 15.500 9Z"/></svg> <span id="essence" data-load></span></p>
+                    <p class="vault-pity" id="pity" data-load></p>
+                    <button type="button" class="button-secondary" id="odds-open" aria-haspopup="dialog">Probabilidades</button>
+                </section>
+            </div>
+        </div>
+
+        <section class="collection" aria-labelledby="collection-title">
+            <h2 id="collection-title">Colección</h2>
+            <div class="pets-filters">
+                <div class="filter" id="filter-rarity" role="group" aria-label="Rareza">
+                    <button type="button" data-rarity="all" aria-pressed="true">Todas</button>
+                    <button type="button" data-rarity="common" aria-pressed="false">Común</button>
+                    <button type="button" data-rarity="rare" aria-pressed="false">Rara</button>
+                    <button type="button" data-rarity="epic" aria-pressed="false">Épica</button>
+                    <button type="button" data-rarity="mythic" aria-pressed="false">Mítica</button>
+                </div>
+                <div class="filter" id="filter-state" role="group" aria-label="Estado">
+                    <button type="button" data-state="all" aria-pressed="true">Todas</button>
+                    <button type="button" data-state="owned" aria-pressed="false">Obtenidas</button>
+                    <button type="button" data-state="unknown" aria-pressed="false">Por descubrir</button>
+                </div>
+            </div>
+            <p class="sr-only" id="collection-status" role="status"></p>
+            <p class="collection-none" id="collection-none" hidden></p>
+            <ul class="pet-grid" id="pet-grid"></ul>
+        </section>
+    </main>
+
+    <p class="toast" id="toast" role="status"></p>
+
+    <main class="load-error" id="load-error" hidden>
+        <h1>No se pudo cargar</h1>
+        <p id="load-error-text" role="alert"></p>
+        <button type="button" class="big-button" id="load-retry">Reintentar</button>
+    </main>
+
+    <dialog class="profile-dialog pet-dialog" id="pet-dialog" aria-labelledby="pet-dialog-title">
+        <h2 id="pet-dialog-title"></h2>
+        <p class="pet-dialog-rarity" id="pet-dialog-rarity"></p>
+        <p class="pet-dialog-lore" id="pet-dialog-lore"></p>
+        <ol class="pet-dialog-stages" id="pet-dialog-stages"></ol>
+        <p class="pet-dialog-facts" id="pet-dialog-facts"></p>
+        <div class="dialog-actions">
+            <button type="button" class="button-secondary" data-close>Cerrar</button>
+            <button type="button" class="button-save" id="pet-dialog-equip">Equipar</button>
+        </div>
+    </dialog>
+
+    <dialog class="profile-dialog odds-dialog" id="odds-dialog" aria-labelledby="odds-title">
+        <h2 id="odds-title">Probabilidades</h2>
+        <table class="odds">
+            <caption class="sr-only">Qué tan probable es cada rareza según el cofre</caption>
+            <thead><tr id="odds-head"></tr></thead>
+            <tbody id="odds-body"></tbody>
+        </table>
+        <div class="odds-rules" id="odds-rules"></div>
+        <button type="button" class="button-secondary" data-close>Cerrar</button>
+    </dialog>
+</body>
+</html>

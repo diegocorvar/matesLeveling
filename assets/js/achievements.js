@@ -91,7 +91,7 @@ function render() {
     renderGroups();
 }
 
-$('.album-filter').addEventListener('click', (event) => {
+$('.filter').addEventListener('click', (event) => {
     const button = event.target.closest('[data-filter]');
     if (!button || button.dataset.filter === filter) return;
     filter = button.dataset.filter;

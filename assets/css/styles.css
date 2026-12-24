@@ -485,7 +485,7 @@ button.avatar {
 }
 
 @media (hover: hover) {
-    .big-button:hover:not(:disabled) {
+    .big-button:hover:not(:disabled, [aria-disabled]) {
         background: var(--color-primary-hover);
     }
 }
@@ -536,6 +536,103 @@ h2 {
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     background: var(--color-surface);
+}
+
+/* Familiar equipado: el dibujo está en sprites.css */
+.familiar {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    text-align: left;
+}
+
+.familiar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.75rem;
+    margin-right: calc(var(--space-3) * -1);
+}
+
+.familiar-body {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.familiar-art {
+    flex: none;
+}
+
+.familiar-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.familiar-name {
+    font-size: 1.125rem;
+    font-weight: 800;
+    line-height: 1.25;
+    text-wrap: balance;
+}
+
+.familiar-stage {
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    line-height: 1.3;
+    text-wrap: balance;
+}
+
+/* Experiencia hacia la siguiente etapa; también en pets.html */
+.pet-bar {
+    height: 0.5rem;
+    margin-block: var(--space-3) var(--space-1);
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--color-track);
+}
+
+.pet-bar span {
+    display: block;
+    width: calc(var(--done, 0) * 100%);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-perfect);
+}
+
+.familiar-alerts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    list-style: none;
+}
+
+.familiar-alerts li {
+    padding: var(--space-1) var(--space-3);
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    color: var(--color-star);
+    font-size: 0.875rem;
+    font-weight: 800;
+}
+
+.familiar-alerts .is-ready {
+    color: var(--color-perfect);
+}
+
+.familiar-link {
+    display: grid;
+    place-items: center;
+    margin-top: var(--space-4);
+    text-decoration: none;
+}
+
+.familiar-link:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
 }
 
 /* Rango: los colores y la barra están en ranks.css */
@@ -739,6 +836,46 @@ h2 {
 .latest-all:focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;
+}
+
+/* ---------- Filtros del álbum y del Bestiario ---------- */
+
+.filter {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: var(--space-2);
+}
+
+.filter button {
+    min-height: 2.75rem;
+    padding-inline: var(--space-1);
+    border: 2px solid #6f6f6f;
+    border-radius: 0.75rem;
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.filter button[aria-pressed='true'] {
+    border-color: var(--color-points);
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+
+.filter button:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .filter button:hover {
+        color: var(--color-text);
+    }
 }
 
 /* ---------- Logros: el sello (achievement-emblems.js) ---------- */

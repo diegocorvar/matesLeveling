@@ -1,10 +1,11 @@
 /*
- * Lo que se guarda en este navegador: solo preferencias de sonido. Las tarjetas, los alumnos y su
- * progreso están en Supabase (admin-api.js, admin-students-api.js y student-api.js).
+ * Lo que se guarda en este navegador: solo preferencias de sonido y de movimiento. Las tarjetas, los
+ * alumnos y su progreso están en Supabase (admin-api.js, admin-students-api.js y student-api.js).
  */
 
 const AUDIO_KEY = 'matesLeveling.audio';
 const VOICE_KEY = 'matesLeveling.voz';
+const PETS_KEY = 'matesLeveling.criaturas';
 
 /** Sonido: silencio elegido y última voz de cada contexto, para no repetirla. */
 export function loadAudioPrefs() {
@@ -36,4 +37,20 @@ export function takeHandedVoice() {
     } catch {
         return null;
     }
+}
+
+/** Si el alumno detuvo la animación de las criaturas. */
+export function loadPetsPaused() {
+    try {
+        return localStorage.getItem(PETS_KEY) === 'pausa';
+    } catch {
+        return false;
+    }
+}
+
+export function savePetsPaused(paused) {
+    try {
+        if (paused) localStorage.setItem(PETS_KEY, 'pausa');
+        else localStorage.removeItem(PETS_KEY);
+    } catch { /* sin espacio: solo no se recuerda */ }
 }
