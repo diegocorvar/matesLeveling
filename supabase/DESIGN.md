@@ -802,8 +802,9 @@ repaso ni logros.
 - **`acknowledge_celebrations(refs)`** marca exactamente lo que se mostró y es del alumno; lo demás lo
   ignora. Un premio dado con las tarjetas abiertas no está en la lista y sigue pendiente. Repetirla no
   cambia nada.
-- **Un cofre no se da por visto: se abre.** `acknowledge_celebrations()` ignora los suyos, y sigue saliendo
-  hasta que el alumno lo abra, aquí o en el Bestiario.
+- **Un cofre no se da por visto: se abre**, tocándolo. `acknowledge_celebrations()` ignora los suyos, y sigue
+  saliendo hasta que el alumno lo abra, aquí o en el Bestiario. Varios toques son una sola llamada a
+  `open_chest()`.
 - **Correcciones** (`adjustment`): no se celebran.
 - **La subida de rango se anota al verla.** Antes la anotaba `complete_session()`, y quien cerraba la
   pestaña se la perdía. Ahora solo la anuncia. `celebrated_rank_id` nunca baja: perder un rango por una

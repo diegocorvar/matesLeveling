@@ -63,16 +63,18 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `assets/js/srs.js` | Reglas de Anki: orden de la cola, intervalos de los botones, instancia nueva y día de México. `parity` lo compara con el SQL |
 | `assets/js/gamification.js` | Semana para pintar y rangos de la vista previa; modelo de premios para `parity` |
 | `assets/js/ranks-theme.js` + `assets/css/ranks.css` | Aspecto de los rangos: paleta, emblema, marco, barra y subida |
-| `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio |
+| `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio y efectos del Bestiario (`sfx/`, los escribe `generate_bestiary_sfx.py`) |
 | `assets/js/profile.js` | Diálogo de nombre y foto del inicio |
 | `tests/*.test.mjs` | Pruebas sin dependencias: `node --test` |
 | `tests/screenshots-recorrido.mjs` + `tests/arnes/` | Capturas de todas las pantallas contra una base local (ver «Capturas») |
 | `dev/audio-tour.html` | Recorrido local de las voces, con marcas y reporte. No se publica ni se enlaza |
 | `dev/celebrations-tour.html` | Recorrido local de las celebraciones, con datos de ejemplo. Tampoco se publica ni se enlaza |
 | `dev/chests-tour.html` | Recorrido local de cofres y evoluciones. Tampoco se publica ni se enlaza |
+| `dev/sfx-tour.html` | Recorrido local de los efectos: cada archivo, la cadena completa y los gritos por etapa. Tampoco se publica ni se enlaza |
 | `dev/bestiary-tour.html` | Galería del bestiario, los cofres y sus emblemas. Tampoco se publica ni se enlaza |
 | `scripts/generate_bestiary.py` + `scripts/bestiary/` | Dibuja el bestiario y los cofres (necesita Python con Pillow y numpy) |
-| `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces (necesita `ffmpeg`) |
+| `scripts/generate_bestiary_sfx.py` + `scripts/audio/` | Sintetiza los efectos del Bestiario (necesita Python con numpy, scipy y Pillow, y `ffmpeg`) |
+| `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces, sin tocar `sfx/` (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Árbol de mazos y rutas `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
@@ -308,8 +310,10 @@ paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en
   se celebra aquí no vuelve a salir allá, y si se cierra la pestaña antes de verlo, sí.
 - Premios del mismo tipo y origen van en una tarjeta. Más de 3 logros se juntan en una lista.
 - Nunca se muestra la nota del profesor: la respuesta no la trae.
-- **Cofre**: «Abrir cofre» llama a `open_chest()` y muestra lo que salió; los logros que dé se suman a los pasos
-  siguientes. Hasta 3 por diálogo. «Saltar» lo deja sin abrir y sigue avisando.
+- **Cofre**: se abre **tocando el cofre**, que es un `<button>` de 192 px; no hay botón debajo. Llama a
+  `open_chest()` una sola vez y muestra lo que salió: hasta entonces no aparece «Siguiente». Los logros que dé se
+  suman a los pasos siguientes. Hasta 3 por diálogo. «Saltar» lo deja sin abrir y sigue avisando. Sin internet
+  sigue cerrado y se puede volver a tocar. Invita con tres latidos (menos de 5 s, WCAG 2.2.2) y se queda quieto.
 - La evolución usa el mismo diálogo, pero la arma `pets.js`: no es algo pendiente del servidor.
 - Movimiento reducido: mismas tarjetas, sin animación.
 
@@ -328,7 +332,7 @@ paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en
 | `session/ok/` | Fin: el resto |
 | `milestone/rank_up/`, `milestone/star/` | Subida de rango y estrella, después del resultado |
 | `milestone/achievement/` | Uno o más logros nuevos: una sola vez, al final de todo |
-| `synth/chime`, `synth/chest`, `synth/evolve` | Puntos de clase, abrir un cofre y evolucionar: notas hechas con Web Audio, sin archivo. Respetan el silencio y no se solapan con las voces |
+| `synth/chime` | Puntos de clase: dos notas hechas con Web Audio, sin archivo |
 
 - Los resultados (`perfect`, `comeback`, `good`, `ok`) se evalúan en ese orden
   (`sessionPool`). Una sesión terminada tiene todo corregido: **nunca** suena `retry`.
@@ -345,6 +349,27 @@ paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en
 - Web Audio con caché en memoria (tarjetas primero) y `<audio>` de reserva. Si algo falla,
   no se muestra nada.
 - Botón de silencio (`aria-pressed`) en `study.html`, persistido.
+
+### Efectos del Bestiario (`assets/audio/sfx/`)
+
+Sintetizados en Python, estilo 16 bits, sin grabaciones: mono, 80 kbps, −17 LUFS. Están en `SFX`, no en `POOLS`:
+**ninguna página los descarga de entrada**; se piden con `sound.prepare()` al saber que van a sonar.
+
+| Momento | Cadena |
+|---|---|
+| Tocar un cofre | `chest/shake_<cofre>` → `chest/reveal_<rareza>` → grito de la cría, o `chest/essence_gain` si es repetida → al pasar a la tarjeta del logro, su voz |
+| Evolucionar | `evolution/evolve_s2` o `evolve_s3` → grito en la nueva etapa |
+| Tocar una criatura en `pets.html` (colección, ficha o familiar) | Su grito, con un saltito |
+
+- Un solo archivo por especie. La etapa cambia la velocidad y con ella el tono (`CRY_RATES`: 1.14, 1, 0.88); se
+  pide con `cryOf(especie, etapa)`, que da `sfx/pets/<especie>@<etapa>`.
+- Van en la misma cola que las voces: nunca se enciman. Tocar algo corta lo anterior.
+- El silencio también está arriba en `pets.html`.
+- **Cambiar uno**: editar su función en `scripts/audio/` (`chests.py`, `evolutions.py`, `cries.py`) y ejecutar
+  `python scripts/generate_bestiary_sfx.py <nombre>` (`--check` para medir sin escribir). Revisa duración, volumen,
+  pico y que se oiga en un teléfono; deja `medidas.md` y los espectrogramas en `.impeccable/capturas/sonidos-cofre/`.
+- El acorde de la evolución coincide con la aparición (`BURST_AT` en `celebrations.js`): si se mueve, cambiar ambos.
+- **Escucharlos**: `http://127.0.0.1:5501/dev/sfx-tour.html`.
 
 **Agregar o cambiar una voz**: copiar el MP3 en su carpeta, sumarlo a `POOLS` si es nuevo y
 ejecutar `node scripts/optimize-audio.mjs` (mono, 44,1 kHz, 64 kbps, −16 LUFS, sin silencios
@@ -390,7 +415,8 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
 `npm install` una vez en `tests/arnes` y en `supabase/tests`; después `node tests/screenshots-recorrido.mjs [filtro]` desde
 la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ruta). Con `logros` como
 filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con `celebraciones`, en
-`.impeccable/capturas/celebraciones/`; con `bestiario-sistema`, en `.impeccable/capturas/bestiario-sistema/`.
+`.impeccable/capturas/celebraciones/`; con `bestiario-sistema`, en `.impeccable/capturas/bestiario-sistema/`;
+con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
 
 - Levanta PostgreSQL, PostgREST y un Auth imitado en 127.0.0.1, con datos de ejemplo. Nunca toca el
