@@ -1,11 +1,10 @@
 """
-Motor de pixel art del bestiario: figuras de color plano sobre un lienzo de 64×64.
+Motor de pixel art del bestiario: figuras con volumen sobre un lienzo de 48×48.
 
 Cada figura (elipse, polígono o tubo) se pinta con una rampa: una cadena de letras de la paleta donde
-la primera es la línea y las demás van de sombra a luz ('kdml'). La luz es dura y viene de arriba a la
-izquierda: un bloque de luz, uno de base y uno de sombra, sin degradados. Toda figura lleva su línea
-oscura de 1 px por fuera y también sobre lo que ya había debajo, y así quedan separadas cabeza,
-hombros, garras o placas. Lo pequeño (ojos, runas, hocicos) se pone a mano con px(), line() y stamp().
+la primera es el contorno y las demás van de sombra a luz ('kdml'). El motor calcula hacia dónde mira
+cada píxel, elige el tono y dibuja alrededor el contorno de color (selout). Lo pequeño (ojos, runas,
+hocicos) se pone a mano con px(), line() y stamp().
 
 El centro del píxel (x, y) está en las coordenadas enteras (x, y). El origen es arriba a la izquierda.
 """
@@ -15,16 +14,16 @@ from math import cos, floor, pi, radians, sin
 
 import numpy as np
 
-SIZE = 64
+SIZE = 48
 FRAMES = 4
-GROUND = 60  # fila de la línea de los pies
+GROUND = 44  # fila del contorno de los pies
 
 YY, XX = np.mgrid[0:SIZE, 0:SIZE].astype(float)
-LIGHT = np.array([-0.40, -0.78, 0.48])
+LIGHT = np.array([-0.42, -0.74, 0.52])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
 
 # Umbrales de luz según cuántos tonos tenga la rampa (sin contar el contorno)
-STEPS = {1: [], 2: [0.14], 3: [0.12, 0.80], 4: [0.02, 0.50, 0.90]}
+STEPS = {1: [], 2: [0.16], 3: [0.10, 0.80], 4: [0.02, 0.50, 0.90], 5: [-0.10, 0.32, 0.70, 0.93]}
 
 
 def cell(value):
@@ -90,36 +89,14 @@ def _inside(points):
     return cover >= 7
 
 
-def _clusters(mask):
-    """Grupos de píxeles que se tocan por un lado."""
-    left = {tuple(p) for p in np.argwhere(mask)}
-    while left:
-        todo, group = [left.pop()], []
-        while todo:
-            y, x = todo.pop()
-            group.append((y, x))
-            for near in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                if near in left:
-                    left.remove(near)
-                    todo.append(near)
-        yield group
-
-
-def _tidy(levels, mask, least=5):
-    """Funde las manchas de luz o sombra de menos de `least` píxeles con el tono que las rodea."""
+def _tidy(levels, mask):
+    """Quita los píxeles de un tono que quedaron solos dentro de una figura."""
     out = levels.copy()
-    if mask.sum() < least * 3:
-        return out
-    for level in np.unique(levels[mask]):
-        for group in _clusters(mask & (levels == level)):
-            if len(group) >= least:
-                continue
-            inside = set(group)
-            near = [levels[j, i] for y, x in group for j, i in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1))
-                    if 0 <= j < SIZE and 0 <= i < SIZE and mask[j, i] and (j, i) not in inside]
-            if near:
-                for y, x in group:
-                    out[y, x] = max(sorted(set(near)), key=near.count)
+    for y, x in zip(*np.nonzero(mask)):
+        near = [levels[j, i] for j, i in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1))
+                if 0 <= j < SIZE and 0 <= i < SIZE and mask[j, i]]
+        if len(near) >= 2 and levels[y, x] not in near:
+            out[y, x] = max(set(near), key=near.count)
     return out
 
 
@@ -129,7 +106,6 @@ class Canvas:
     def __init__(self, palette):
         self.palette = palette
         self.grid = np.full((SIZE, SIZE), '', dtype='<U1')
-        self.hand = np.zeros((SIZE, SIZE), dtype=bool)  # lo puesto a mano no se limpia
         self.dx = self.dy = 0.0
 
     @contextmanager
@@ -209,7 +185,6 @@ class Canvas:
             if seam:
                 self.grid[ring & (self.grid != '') & (self.grid != line)] = line if seam == 'line' else seam
         self.grid[mask] = np.array(list(tones))[levels[mask]]
-        self.hand &= ~(mask | (ring if outline else mask))
         return mask
 
     # ---------- A mano ----------
@@ -219,7 +194,6 @@ class Canvas:
             i, j = cell(x + self.dx), cell(y + self.dy)
             if 0 <= i < SIZE and 0 <= j < SIZE:
                 self.grid[j, i] = color
-                self.hand[j, i] = True
 
     def line(self, color, *points, within=None):
         """Trazo de 1 px entre los puntos."""
@@ -231,7 +205,6 @@ class Canvas:
                 i, j = cell(x + self.dx), cell(y + self.dy)
                 if 0 <= i < SIZE and 0 <= j < SIZE and (within is None or within[j, i]):
                     self.grid[j, i] = color
-                    self.hand[j, i] = True
 
     def stamp(self, x, y, art, flip=False):
         """Dibujo de letras; el punto y el espacio dejan ver lo de abajo, '_' borra."""
@@ -248,36 +221,18 @@ class Canvas:
             self.px(color, (x - r, y), (x + r, y), (x, y - r), (x, y + r))
         self.px(core or color, (x, y))
 
-    def dither(self, color, x, y, pairs=2, within=None):
-        """Damero de unos pocos píxeles (de 2 a 6) para dar grano a piedra, metal o escamas."""
-        for i in range(pairs):
-            for dx, dy in ((i * 2, 0), (i * 2 + 1, 1)):
-                self.line(color, (x + dx, y + dy), (x + dx, y + dy), within=within)
-
     def frame(self, ground=True):
         """
-        Cierra el cuadro: quita píxeles huérfanos y, si pisa el suelo, corta las plantas en GROUND.
-        Devuelve cuántos píxeles de color se salen por arriba o por los lados.
+        Cierra el cuadro: deja 1 px libre alrededor y, si pisa el suelo, corta las plantas en GROUND. Lo
+        que se corta queda con su contorno. Devuelve cuántos píxeles de color se perdieron.
         """
-        if ground:
-            below = np.zeros((SIZE, SIZE), dtype=bool)
-            below[GROUND + 1:] = True
-            cut = below & (self.grid != '')
-            self.grid[below] = ''
-            self.grid[~below & grow(cut) & (self.grid != '')] = 'k'
-        for y in range(1, SIZE - 1):
-            for x in range(1, SIZE - 1):
-                color = self.grid[y, x]
-                if not color or self.hand[y, x]:
-                    continue
-                around = self.grid[y - 1:y + 2, x - 1:x + 2].flatten().tolist()
-                around.pop(4)
-                if color not in around:
-                    solid = [c for c in around if c]
-                    self.grid[y, x] = max(sorted(set(solid)), key=solid.count) if solid else ''
-        edge = np.ones((SIZE, SIZE), dtype=bool)
-        edge[1:-1, 1:-1] = False
-        return int((edge & (self.grid != '') & (self.grid != 'k')).sum())
+        keep = np.zeros((SIZE, SIZE), dtype=bool)
+        keep[1:GROUND + 1 if ground else SIZE - 1, 1:SIZE - 1] = True
+        cut = ~keep & (self.grid != '')
+        lost = int((cut & (self.grid != 'k')).sum())
+        self.grid[~keep] = ''
+        self.grid[keep & grow(cut) & (self.grid != '')] = 'k'
+        return lost
 
     def rgba(self):
         out = np.zeros((SIZE, SIZE, 4), dtype=np.uint8)

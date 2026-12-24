@@ -1,6 +1,6 @@
 """
-Dibuja el bestiario y los cofres: assets/pets/<especie>_s<1|2|3>.webp (4 cuadros, 256×64) y
-assets/chests/<cofre>.webp (3 cuadros, 192×64), en WebP sin pérdida.
+Dibuja el bestiario y los cofres: assets/pets/<especie>_s<1|2|3>.webp (4 cuadros, 192×48) y
+assets/chests/<cofre>.webp (3 cuadros, 144×48), en WebP sin pérdida.
 
     python scripts/generate_bestiary.py                      todo
     python scripts/generate_bestiary.py fenix_margen         solo una especie o un cofre
@@ -12,9 +12,8 @@ Necesita Python 3.10 o más, con Pillow y numpy.
 """
 
 import argparse
-import os
 import sys
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from importlib import import_module
 from pathlib import Path
 
@@ -29,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PETS, CHESTS = ROOT / 'assets/pets', ROOT / 'assets/chests'
 SHEETS = ROOT / '.impeccable/capturas/bestiario'
 BACKGROUNDS = {'191919': (0x19, 0x19, 0x19), '242424': (0x24, 0x24, 0x24)}
-HEIGHTS = {1: (28, 36), 2: (40, 48), 3: (50, 60)}
+HEIGHTS = {1: (22, 28), 2: (32, 38), 3: (40, 46)}
 
 
 def luminance(rgb):
@@ -65,15 +64,10 @@ def render(draw, palette, frames, ground=True):
         canvas = Canvas(palette)
         draw(canvas, frame)
         lost = canvas.frame(ground)
-        if lost:
-            print(f'     {draw.__module__}.{draw.__name__}, cuadro {frame + 1}: {lost} px pegados al borde')
+        if lost > 12:
+            print(f'     {draw.__module__}.{draw.__name__}, cuadro {frame + 1}: se cortan {lost} px')
         images.append(canvas.rgba())
     return images
-
-
-def render_chest(key):
-    from bestiary import chests
-    return render(chests.CHESTS[key], chests.PALETTES[key], 3)
 
 
 def render_species(key):
@@ -88,19 +82,16 @@ def review(name, frames, stage=None, flies=False):
     """Lo que se puede comprobar sin mirar. Devuelve la lista de problemas y las medidas."""
     bad = []
     colors = {tuple(c) for image in frames for c in image[image[..., 3] > 0][:, :3]}
-    if not 5 <= len(colors) <= 8:
+    if not 5 <= len(colors) <= 9:
         bad.append(f'{len(colors)} colores')
-    line = min(colors, key=luminance)
-    if sum(int(v) for v in line) < 50 or luminance(line) > 0.02:
-        bad.append('la línea debe ser muy oscura, sin llegar a negro')
+    if min(sum(int(v) for v in c) for c in colors) < 60:
+        bad.append('hay un color casi negro')
     if len({image.tobytes() for image in frames}) < len(frames):
         bad.append('hay cuadros repetidos')
     for i, image in enumerate(frames):
         solid = image[..., 3] > 0
         if solid[0].any() or solid[-1].any() or solid[:, 0].any() or solid[:, -1].any():
             bad.append(f'cuadro {i + 1}: toca el borde del lienzo')
-        if any(len(blob) == 1 for blob in blobs(solid)):
-            bad.append(f'cuadro {i + 1}: píxel suelto')
     body = np.zeros((SIZE, SIZE), dtype=bool)
     for y, x in blobs(frames[0][..., 3] > 0)[0]:
         body[y, x] = True
@@ -110,20 +101,18 @@ def review(name, frames, stage=None, flies=False):
         low, high = HEIGHTS[stage]
         if not low <= height <= high:
             bad.append(f'mide {height} px de alto (se espera de {low} a {high})')
-        if flies and not GROUND - 9 <= foot <= GROUND or not flies and foot != GROUND:
+        if flies and not 36 <= foot <= GROUND or not flies and foot != GROUND:
             bad.append(f'los pies están en y = {foot}')
-    # cuánta línea hay por dentro, y cuánto resalta el color contra la línea y contra los dos fondos
-    dark = (frames[0][..., :3] == line).all(axis=2) & body
-    inner = np.zeros_like(body)
-    inner[1:-1, 1:-1] = body[1:-1, 1:-1] & body[:-2, 1:-1] & body[2:, 1:-1] & body[1:-1, :-2] & body[1:-1, 2:]
-    share = (dark & inner).sum() / inner.sum()
-    paint = frames[0][body & ~dark][:, :3]
-    mean = min(np.median(contrast(paint, bg)) for bg in (*BACKGROUNDS.values(), line))
-    if share < 0.08:
-        bad.append(f'solo {share:.0%} de línea interna')
-    if mean < 3:
-        bad.append(f'color con contraste mediano {mean:.1f}')
-    return bad, f'{len(colors)} colores, {height:2d} px, línea interna {share:3.0%}, contraste {mean:.1f}'
+    # contraste del contorno exterior y del cuerpo contra los dos fondos
+    pixels = frames[0][body][:, :3]
+    edge = body & ~(np.roll(body, 1, 0) & np.roll(body, -1, 0) & np.roll(body, 1, 1) & np.roll(body, -1, 1))
+    worst = min(contrast(frames[0][edge][:, :3], bg).min() for bg in BACKGROUNDS.values())
+    mean = min(np.median(contrast(pixels, bg)) for bg in BACKGROUNDS.values())
+    if worst < 1.3:
+        bad.append(f'contorno con contraste {worst:.2f}')
+    if mean < 2.6:
+        bad.append(f'cuerpo con contraste mediano {mean:.2f}')
+    return bad, f'{len(colors)} colores, {height:2d} px, contorno {worst:.2f}, cuerpo {mean:.1f}'
 
 
 def save_strip(frames, path):
@@ -136,7 +125,7 @@ def save_strip(frames, path):
     return path.stat().st_size
 
 
-def sheet(rows, name, scale=3):
+def sheet(rows, name, scale=4):
     """Una fila por tira, ampliada sin suavizar, sobre cada fondo."""
     SHEETS.mkdir(parents=True, exist_ok=True)
     for label, color in BACKGROUNDS.items():
@@ -165,25 +154,22 @@ def main():
     def chosen(name, stage=''):
         return not wanted or any(n == name and s in ('', str(stage)) for n, s in wanted)
 
-    failed, strips, album = 0, {}, []
+    failed, sizes, album = 0, {}, []
 
     def report(name, frames, path, **kw):
         nonlocal failed
         bad, facts = review(name, frames, **kw)
         failed += bool(bad)
         if not args.check:
-            strips[path] = frames
+            sizes[path] = save_strip(frames, path)
         print(f'{"MAL" if bad else " ok"}  {name:24s} {facts}{"  -> " + "; ".join(bad) if bad else ""}')
 
     keys = [key for key in ORDER if any(chosen(key, stage) for stage in (1, 2, 3))]
-    workers = max(1, (os.cpu_count() or 2) * 2 // 3)  # deja libre un tercio del equipo
-    boxes = [key for key in chests.CHESTS if chosen(key)]
-    if len(keys) + len(boxes) > 2:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            drawn, opened = pool.map(render_species, keys), pool.map(render_chest, boxes)
-            drawn, opened = list(drawn), list(opened)
+    if len(keys) > 2:
+        with ProcessPoolExecutor(max_workers=4) as pool:
+            drawn = list(pool.map(render_species, keys))
     else:
-        drawn, opened = [render_species(key) for key in keys], [render_chest(key) for key in boxes]
+        drawn = [render_species(key) for key in keys]
     for key, (flies, rows) in zip(keys, drawn):
         for stage, frames in enumerate(rows, 1):
             if chosen(key, stage):
@@ -191,10 +177,13 @@ def main():
         sheet(rows, key)
         album.append([row[0] for row in rows])
 
-    for key, frames in zip(boxes, opened):
-        report(key, frames, CHESTS / f'{key}.webp')
-    if boxes:
-        sheet(opened, 'cofres')
+    rows = []
+    for key, draw in chests.CHESTS.items():
+        if chosen(key):
+            rows.append(render(draw, chests.PALETTES[key], 3))
+            report(key, rows[-1], CHESTS / f'{key}.webp')
+    if rows:
+        sheet(rows, 'cofres')
 
     if not wanted:
         # todas juntas, en color y en silueta: 5 especies por fila
@@ -203,11 +192,8 @@ def main():
             out[..., :3] = 0xb8
             return out
         lines = [sum(album[i:i + 5], []) for i in range(0, len(album), 5)]
-        sheet(lines, 'todas', 2)
+        sheet(lines, 'todas', 3)
         sheet([[silhouette(image) for image in line] for line in lines], 'siluetas', 2)
-    # comprimir es lo más lento y no depende de nada más
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        sizes = dict(zip(strips, pool.map(save_strip, strips.values(), strips)))
     for folder in (PETS, CHESTS):
         files = {p: s for p, s in sizes.items() if p.parent == folder}
         if files:

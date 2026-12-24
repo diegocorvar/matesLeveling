@@ -1,117 +1,123 @@
-"""Búho de Papiro: plumas de pergamino con tinta cobre; adulto, abre las alas como dos rollos."""
+"""Búho de Papiro: plumas de pergamino, ojos ámbar; al ascender lleva un manto de páginas con runas."""
 
-from ..parts import blade, wave
+from ..engine import wave
 
 NAME, RARITY, FLIES = 'Búho de Papiro', 'common', False
 PALETTE = {
-    'k': '#2a180f', 'd': '#a8713f', 'm': '#dcb478', 'l': '#f9e9c4',
-    'o': '#c25f22', 'a': '#ffb81f', 'w': '#fffaf0',
+    'k': '#6b3f22', 'd': '#b9854c', 'm': '#e2bf85', 'l': '#f6e3b8', 'h': '#fffaea',
+    'o': '#d0762a', 'a': '#ffbe1a', 'y': '#ffe680',
 }
-OPEN = '..kkkk..\n.kaaaak.\nkaakkaak\nkakkwkak\nkakkkkak\nkaakkaak\n.kaaaak.\n..kkkk..'
-SHUT = '........\n........\n........\nk......k\nkk....kk\n.kkkkkk.\n........\n........'
+
+EYE = """
+.kkkk.
+kahkak
+kakkak
+kakkak
+kyaayk
+.kkkk.
+"""
+BLINK = """
+......
+kllllk
+.kkkk.
+"""
 
 
-def feet(c, xs, y=60):
+def eyes(c, x1, x2, y, f):
+    for x in (x1, x2):
+        c.stamp(x, y + (2 if f == 3 else 0), BLINK if f == 3 else EYE)
+
+
+def feet(c, *xs):
     for x in xs:
-        c.tube('ka', [(x, y - 4, 1), (x, y - 1, 1)], curve=False)
-        c.poly('koa', [(x - 3.5, y), (x - 3, y - 2.5), (x + 3, y - 2.5), (x + 3.5, y)], bevel=1.5)
-        c.line('k', (x - 1, y - 1), (x - 1, y - 1))
-        c.line('k', (x + 1, y - 1), (x + 1, y - 1))
-
-
-def beak(c, x, y, size=1.0):
-    c.poly('koa', [(x - 2.6 * size, y), (x + 2.6 * size, y), (x + 0.6, y + 5 * size), (x - 0.6, y + 5 * size)], bevel=2)
-
-
-def bib(c, x, y, rows, within):
-    """Plumas del pecho: filas de uves."""
-    for i, n in enumerate(rows):
-        for j in range(n):
-            px = round(x + (j - (n - 1) / 2) * 5)
-            c.stamp(px - 1, y + i * 4, 'o.o\n.o.')
-
-
-def wing(c, side, root, wrist, tips, w):
-    """Remeras anchas y separadas; encima, un rollo de papiro con renglones de tinta."""
-    def at(x, y):
-        return 32 + side * x, y
-    last = len(tips) - 1
-    for i, tip in enumerate(tips):
-        t = 1 - i / last * 0.75
-        start = (root[0] + (wrist[0] - root[0]) * t, root[1] + (wrist[1] - root[1]) * t)
-        blade(c, 'kdm' if i % 2 else 'kdml', at(*start), at(*tip), w, belly=0.6)
-    (x, y), (wx, wy) = root, wrist
-    scroll = c.poly('kml', [at(x - 1, y - 5), at(wx - 3, wy - 4), at(wx + 4, wy), at(wx + 3, wy + 8), at(x + 5, y + 8), at(x, y + 5)], smooth=True, bevel=4)
-    for i in (0, 1, 2):
-        c.line('o', at(x + 3 + i * 1.6, y - 3 + i * 3.4), at(wx - 1 + i * 0.6, wy - 0.5 + i * 3.2), within=scroll)
-
-
-def head(c, x, y, k, f, art=(OPEN, SHUT), tuft=(8, 7)):
-    """Cabeza ancha, disco facial en dos lóbulos, orejas y pico."""
-    for side in (-1, 1):
-        c.poly('kdo', [(x + side * 4 * k, y - 6 * k), (x + side * (5 * k + tuft[0]), y - 7 * k - tuft[1]), (x + side * 11 * k, y - 1)], bevel=2)
-    c.ellipse('kdm', x, y, 12.5 * k, 9.5 * k)
-    for side in (-1, 1):
-        c.ellipse('kml', x + side * 5.4 * k, y + 0.5, 6.4 * k, 6.8 * k, seam='d')
-    c.poly('ko', [(x - 3.5 * k, y - 9 * k), (x + 3.5 * k, y - 9 * k), (x, y - 1)], outline=False)
-    size = len(art[0].split('\n')[0])
-    for side in (-1, 1):
-        left = round(x + side * 5.6 * k - size / 2)
-        c.stamp(left, round(y - size / 2 + 0.5), art[f == 3], flip=side > 0)
-    beak(c, x, y + 2 * k, k)
+        c.ellipse('koa', x, 42.6, 2.6, 1.3)
+        c.px('k', (x - 1, 43), (x + 1, 43))
 
 
 def stage1(c, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    feet(c, (27, 37))
+    feet(c, 19.5, 27.5)
+    c.ellipse('kdmlh', 23.5, 33.5 + b * 0.5, 9.8, 8.8)
+    c.poly('kdml', [(14, 31 + b), (11 - s, 37 + b), (13, 41), (17, 37)], smooth=True)
+    c.poly('kdm', [(33, 31 + b), (36 + s, 37 + b), (34, 41), (30, 37)], smooth=True)
+    for x, y in ((21, 38), (25, 38), (23, 40), (27, 40), (19, 40)):
+        c.px('d', (x, y), (x + 1, y + 1), (x + 2, y))
     with c.at(0, b):
-        c.poly('kdo', [(29, 55), (35, 55), (36, 59), (28, 59)], bevel=2)
-        c.ellipse('kdml', 32, 48, 11, 9.5)
-        front = c.ellipse('kl', 32, 49, 7, 8, seam='d')
-        bib(c, 32, 50, (2, 1), front)
-        for side in (-1, 1):
-            c.poly('kdm', [(32 + side * 8, 42), (32 + side * 14, 46), (32 + side * (15 + s), 54), (32 + side * 9, 55)], smooth=True, bevel=3)
-            c.line('k', (32 + side * 11, 50), (32 + side * 12, 54))
-        head(c, 32, 37, 1.05, f, tuft=(6, 3))
+        c.poly('kdm', [(14, 26), (13, 18), (21, 23)])
+        c.poly('kdm', [(33, 26), (34, 18), (26, 23)])
+        c.ellipse('kdmlh', 23.5, 27.5, 10.4, 6.6, seam=None)
+        c.ellipse('klh', 18.5, 28, 4.8, 4.8, seam='d')
+        c.ellipse('klh', 28.5, 28, 4.8, 4.8, seam='d')
+        eyes(c, 16, 26, 25, f)
+        c.stamp(22, 29, 'kook\nkook\n.kk.')
 
 
 def stage2(c, f):
     b, s = (0, 0, 1, 1)[f], wave(f)
-    # percha: un rollo de papiro
-    c.poly('kml', [(17, 54), (47, 54), (47, 60), (17, 60)], bevel=2.5)
-    for x in (15, 49):
-        c.ellipse('kdm', x, 57, 3, 3.6)
-        c.stamp(x - 1, 56, 'kk\n.k')
-    c.line('o', (22, 57), (28, 57))
-    c.line('o', (36, 57), (42, 57))
+    # cola y alas de papel doblado
+    c.poly('kdm', [(27, 36), (38, 40), (36, 43), (26, 42)])
+    c.poly('kdml', [(32, 21 + b), (39, 24 + s), (44, 31 + s), (40, 31 + s), (42, 36 + s), (37, 35 + s), (37, 40), (31, 37)])
+    c.line('d', (34, 25 + b), (39, 31 + s))
+    c.line('d', (33, 28 + b), (37, 35 + s))
+    feet(c, 19.5, 28)
+    c.ellipse('kdmlh', 24, 31 + b * 0.5, 9.4, 11)
+    # renglones escritos en el pecho
+    for y, x1, x2 in ((31, 18, 23), (33, 19, 26), (35, 18, 22), (37, 20, 26), (39, 21, 24)):
+        c.line('d', (x1, y), (x2, y))
+    c.px('m', (21, 33), (23, 37))
+    c.poly('kdml', [(15, 24 + b), (10, 28 - s), (7, 35 - s), (11, 34 - s), (11, 39 - s), (15, 36), (18, 30)])
+    c.line('d', (14, 28 + b), (12, 34 - s))
     with c.at(0, b):
-        for x, t in ((28, 0.0), (32, 0.1), (36, 0.2)):
-            blade(c, 'kdo', (x, 46), (x + (x - 32) * 0.6, 58), 2.4)
-        for side in (-1, 1):
-            wing(c, side, (9, 29), (17, 28 + s), ((26, 38 + s), (23, 45 + s), (17, 49 + s)), 3.4)
-        c.tube('kdml', [(32, 27, 9), (32, 38, 9.5), (32, 45, 6.5)])
-        front = c.poly('kl', [(26, 28), (38, 28), (39, 38), (32, 49), (25, 38)], smooth=True, seam='d')
-        bib(c, 32, 33, (3, 2, 1), front)
-        head(c, 32, 23, 0.98, f, tuft=(6, 3.4))
-    feet(c, (27, 37), 55)
+        c.poly('kdml', [(12, 18), (6, 8), (13, 9), (19, 13)])
+        c.line('d', (8, 9), (14, 14))
+        c.poly('kdml', [(33, 18), (39, 8), (32, 9), (26, 13)])
+        c.line('d', (37, 9), (31, 14))
+        c.ellipse('kdmlh', 22.5, 19, 11, 7.6)
+        c.ellipse('klh', 17, 20, 5.2, 5.2, seam='d')
+        c.ellipse('klh', 27, 20, 5.2, 5.2, seam='d')
+        eyes(c, 14, 24, 17, f)
+        c.poly('koa', [(20.5, 20), (23.5, 20), (22, 26)], bevel=2)
+
+
+def wing(c, side, lift):
+    """Ala abierta como una página con plumas en el borde. side: -1 izquierda, 1 derecha."""
+    def at(x, y):
+        return 23.5 + side * x, y
+    tip = 7 + lift
+    c.poly('kdml', [at(6, 20), at(12, 13 + lift * 0.5), at(21, tip), at(22, tip + 6), at(20, tip + 9), at(22, tip + 14),
+                    at(18.5, tip + 16), at(19.5, tip + 21), at(15.5, tip + 21), at(15, 34 + lift * 0.5),
+                    at(11, 32), at(8, 34)], bevel=3)
+    for (x1, y1), (x2, y2) in (((20, tip + 9), (17, tip + 11)), ((19, tip + 16), (16, tip + 17)), ((15, tip + 21), (13, tip + 19))):
+        c.line('d', at(x1, y1), at(x2, y2))
+    # una runa por pluma
+    for x, y, rune in ((18, tip + 4, 'o.o\nooo\n.o.'), (15.5, tip + 11, 'ooo\n.o.\nooo'), (13, tip + 18, '.o.\nooo\no.o')):
+        gx, gy = at(x, y)
+        c.stamp(round(gx) - 1, gy - 1, rune)
 
 
 def stage3(c, f):
-    b, s = (0, 0, 1, 1)[f], wave(f)
+    b, s = (0, 0, 1, 1)[f], wave(f, amount=1.4)
+    # cola en abanico
+    c.poly('kdm', [(17, 35), (13, 42), (17, 41), (19, 43), (23.5, 41), (28, 43), (30, 41), (34, 42), (30, 35)])
+    wing(c, -1, s)
+    wing(c, 1, s)
+    feet(c, 19, 28)
+    c.ellipse('kdmlh', 23.5, 30, 8, 11)
+    # manto escrito
+    for y, x in ((29, 3), (32, 4), (35, 4), (38, 2)):
+        c.line('d', (24 - x, y), (22, y))
+        c.line('d', (25, y), (23 + x, y))
+    c.px('o', (23, 30), (24, 30), (23, 33), (24, 33), (23, 36), (24, 36))
     with c.at(0, b):
-        for x in (-6, -2, 2, 6):
-            blade(c, 'kdo', (32 + x * 0.5, 44), (32 + x * 1.5, 58 - abs(x) * 0.3), 2.5)
-        for side in (-1, 1):
-            wing(c, side, (7, 33), (17, 19 + s), ((17, 3 + s), (25, 5 + s), (29.5, 14 + s), (29.5, 25 + s), (25, 35 + s), (17, 41 + s)), 4)
-        c.tube('kdml', [(32, 26, 9), (32, 38, 9.5), (32, 46, 6)])
-        front = c.poly('kl', [(26, 27), (38, 27), (39, 38), (32, 50), (25, 38)], smooth=True, seam='d')
-        bib(c, 32, 37, (3, 2, 1), front)
-        # collar con medallón
-        c.tube('koa', [(24, 32, 1), (32, 35, 1.2), (40, 32, 1)])
-        head(c, 32, 21, 0.96, f, tuft=(5, 7))
-        c.poly('koa', [(32, 32), (35, 35.5), (32, 39), (29, 35.5)], bevel=2)
-        c.stamp(31, 35, 'w')
-    for x in (27, 37):
-        leg_top = 48 + b
-        c.tube('kdm', [(x, leg_top, 3), (x, 53, 2)], curve=False)
-    feet(c, (27, 37))
+        # cresta de papel y cuernos de pluma
+        c.poly('kdml', [(13, 15), (7, 2.5), (14, 4), (20, 9)])
+        c.poly('kdml', [(34, 15), (40, 2.5), (33, 4), (27, 9)])
+        c.line('o', (9, 4), (15, 10))
+        c.line('o', (38, 4), (32, 10))
+        c.ellipse('kdmlh', 23.5, 15, 10.6, 7.6)
+        c.poly('koa', [(23.5, 3), (26.5, 8), (23.5, 12), (20.5, 8)], bevel=2)
+        c.px('y', (23, 6), (23, 7))
+        c.ellipse('klh', 18, 16.5, 5.2, 5, seam='d')
+        c.ellipse('klh', 29, 16.5, 5.2, 5, seam='d')
+        eyes(c, 15, 26, 14, f)
+        c.poly('koa', [(22, 17), (25, 17), (23.5, 23)], bevel=2)

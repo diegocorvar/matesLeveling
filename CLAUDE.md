@@ -351,15 +351,13 @@ y «Copiar reporte» lista los marcados.
 Solo existe el arte: 15 especies con 3 etapas y 4 cofres. Ninguna pantalla los usa todavía, y faltan su base de
 datos, la evolución y `pets.html`.
 
-- **Criaturas**: `assets/pets/<especie>_s<1|2|3>.webp`, 256×64 (4 cuadros de 64×64). Se animan con CSS y
-  `steps(4)`. **Cofres**: `assets/chests/<cofre>.webp`, 192×64 (cerrado, grieta, abierto).
+- **Criaturas**: `assets/pets/<especie>_s<1|2|3>.webp`, 192×48 (4 cuadros de 48×48). Se animan con CSS y
+  `steps(4)`. **Cofres**: `assets/chests/<cofre>.webp`, 144×48 (cerrado, grieta, abierto).
 - Se muestran a escala entera (1×, 2×, 3×) con `image-rendering: pixelated`. La sombra va en CSS, nunca en el dibujo.
 - **Redibujar**: editar `scripts/bestiary/species/<especie>.py` (o `chests.py`) y ejecutar
   `python scripts/generate_bestiary.py <especie>` (`<especie>:2` para una etapa, `--check` para no escribir). Revisa
-  alto por etapa, suelo (`y = 60`), de 5 a 8 colores, contorno oscuro, líneas internas, contraste, bordes y que los
-  cuadros sean distintos. Las piezas comunes (ojos, patas, alas, cristales) están en `scripts/bestiary/parts.py`.
-- Contorno de 1 px por fuera y entre cada parte del cuerpo, casi negro pero con color (nunca `#000`). Color plano con
-  una luz y una sombra, sin degradados, y aire entre patas, alas y cola.
+  alto, suelo (`y = 44`), de 5 a 9 colores, contraste del contorno y que los cuadros sean distintos.
+- El contorno es el tono más oscuro de cada paleta, nunca negro: tiene que verse sobre `#191919`.
 - Las hojas de contacto quedan en `.impeccable/capturas/bestiario/`. `node tests/screenshots-bestiario.mjs` revisa la
   galería con axe y deja ahí sus capturas; no necesita base de datos.
 
