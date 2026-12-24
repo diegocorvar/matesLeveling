@@ -6,6 +6,7 @@
  *     node tests/screenshots-recorrido.mjs              todo
  *     node tests/screenshots-recorrido.mjs estudio      solo los grupos o nombres que lo contengan
  *     node tests/screenshots-recorrido.mjs logros       solo los logros, en .impeccable/capturas/logros/
+ *     node tests/screenshots-recorrido.mjs celebraciones   el aviso y el diálogo, en .impeccable/capturas/celebraciones/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -25,7 +26,9 @@ const { mexicoDay } = await import('../assets/js/srs.js');
 const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
-const FOLDER = only === 'logros' ? 'logros' : 'recorrido';
+/** Grupos con su propia carpeta e índice. */
+const ALBUMS = ['logros', 'celebraciones'];
+const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
     360: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
@@ -209,8 +212,8 @@ async function next(page) {
     await page.waitForFunction(() => document.querySelector('#feedback').hidden || document.querySelector('#dock').hidden);
     await screen(page);
 }
-/** Responde bien todo lo que quede y llega al resumen. */
-async function finish(page) {
+/** Responde bien todo lo que quede y llega al resumen; con celebrating, sin cerrar el diálogo. */
+async function finish(page, { celebrating = false } = {}) {
     while (await visible(page, '#card')) {
         const selfGraded = await visible(page, '#self-box');
         await respond(page);
@@ -218,7 +221,22 @@ async function finish(page) {
         else await screen(page);
     }
     await page.waitForSelector('#summary:not([hidden])');
+    if (celebrating) return;
+    // lo que ganó se celebra encima del resumen, que es lo que aquí interesa
+    if (await visible(page, 'dialog.celebration')) await dismiss(page);
 }
+
+/* ---------- Celebraciones ---------- */
+
+const CELEBRATION = 'dialog.celebration[open]';
+/** Cierra el diálogo y espera a que el servidor lo anote. */
+async function dismiss(page, close = () => page.keyboard.press('Escape')) {
+    const noted = page.waitForResponse((response) => response.url().includes('acknowledge_celebrations'));
+    await close();
+    await noted;
+    if (await page.locator(CELEBRATION).count()) throw new Error('el diálogo no se cerró');
+}
+const shownTitle = (page) => page.locator('#celebration-title').innerText().then((text) => text.replace(/\s+/g, ' '));
 
 /* ---------- Panel ---------- */
 
@@ -663,9 +681,18 @@ const listen = (page) => page.evaluate(async () => {
         voiceEvents.addEventListener(type, ({ detail }) => window.heard.push([type, detail, performance.now()]));
     }
 });
-/** Las voces del cierre, en orden, terminando en el logro y sin que ninguna pise a otra. */
+/** Pasa las tarjetas dejando terminar cada voz: nada se solapa, y el logro va al final. */
 async function chain(page) {
-    await page.waitForFunction(() => window.heard.some(([type, clip]) => type === 'end' && clip === 'milestone/achievement/logro'), null, { timeout: 30000 });
+    for (;;) {
+        // sin voces nuevas durante la pausa entre dos encadenadas, ya acabó la de esta tarjeta
+        await page.waitForFunction(() => {
+            const last = window.heard.at(-1);
+            return last && last[0] === 'end' && performance.now() - last[2] > 500;
+        }, null, { timeout: 30000 });
+        if (await page.locator('.celebration-next').innerText() === 'Listo') break;
+        await page.click('.celebration-next');
+    }
+    await dismiss(page, () => page.click('.celebration-next'));
     const heard = await page.evaluate(() => window.heard);
     const from = heard.findLastIndex(([type, clip]) => type === 'start' && clip.startsWith('session/'));
     const tail = heard.slice(from);
@@ -674,12 +701,13 @@ async function chain(page) {
     });
     const played = tail.filter(([type]) => type === 'start').map(([, clip]) => clip.slice(0, clip.lastIndexOf('/')));
     if (played.at(-1) !== 'milestone/achievement') throw new Error(`el logro no suena al final: ${played}`);
+    if (played.filter((clip) => clip.startsWith('session/')).length !== 1) throw new Error(`el resultado se repite: ${played}`);
     console.log(`    voces: ${played.join(' → ')}`);
 }
 
 const FIVE = [cards.sum, cards.minus, cards.power, cards.root, cards.twice];
-/** Termina la diaria de cinco tarjetas sin fallos: Pentasello, Folio intacto y subida de rango. */
-async function celebrate(username, size, { muted = false, reducedMotion } = {}) {
+/** Termina la diaria de cinco tarjetas sin fallos: Perfect, estrella, subida de rango y dos o tres logros. */
+async function endSession(username, size, { muted = false, reducedMotion } = {}) {
     const page = await open(size, { reducedMotion });
     await signIn(page, username);
     await page.waitForURL(/index\.html/);
@@ -688,8 +716,9 @@ async function celebrate(username, size, { muted = false, reducedMotion } = {}) 
     await screen(page);
     await listen(page);
     if (muted) await page.click('#mute');
-    await finish(page);
+    await finish(page, { celebrating: true });
     await page.waitForSelector('#unlocked:not([hidden])');
+    await page.waitForSelector(CELEBRATION);
     const text = await page.locator('#unlocked').innerText();
     for (const title of ['Pentasello', 'Folio intacto']) if (!text.includes(title)) throw new Error(`falta ${title}: ${text}`);
     return page;
@@ -701,14 +730,14 @@ const fresh = async (username) => {
 };
 for (const size of [360, 390, 1280]) await fresh(`celebra.${size}`);
 scene('logros', 'estudio-celebracion', [360, 390, 1280], 'Resumen con logros nuevos, subida de rango y estrella; «logro» suena al final, después de las demás voces y sin solaparse.', async (size) => {
-    const page = await celebrate(`celebra.${size}`, size);
+    const page = await endSession(`celebra.${size}`, size);
     await chain(page);
-    await page.evaluate(() => { document.querySelector('#announcer').textContent.includes('logros nuevos') || (() => { throw new Error('no se anunció'); })(); });
     return page;
 });
 await fresh('celebra.movimiento');
 scene('logros', 'estudio-celebracion-animada', 390, 'La misma celebración con movimiento permitido, ya asentada: los sellos quedan en su sitio.', async (size) => {
-    const page = await celebrate('celebra.movimiento', size, { reducedMotion: 'no-preference' });
+    const page = await endSession('celebra.movimiento', size, { reducedMotion: 'no-preference' });
+    await dismiss(page);
     const names = await page.locator('#unlocked .emblem').first().evaluate((node) => getComputedStyle(node).animationName);
     if (names !== 'stamp') throw new Error(`animación: ${names}`);
     await page.waitForTimeout(1500);
@@ -716,8 +745,10 @@ scene('logros', 'estudio-celebracion-animada', 390, 'La misma celebración con m
 });
 await fresh('celebra.silencio');
 scene('logros', 'estudio-silencio', 360, 'Con el silencio puesto (aria-pressed): la celebración se ve y no suena nada.', async (size) => {
-    const page = await celebrate('celebra.silencio', size, { muted: true });
-    await page.waitForTimeout(1500);
+    const page = await endSession('celebra.silencio', size, { muted: true });
+    while (await page.locator('.celebration-next').innerText() !== 'Listo') await page.click('.celebration-next');
+    await dismiss(page, () => page.click('.celebration-next'));
+    await page.waitForTimeout(600);
     const heard = await page.evaluate(() => window.heard.filter(([type]) => type === 'start').map(([, clip]) => clip));
     if (heard.length) throw new Error(`sonó estando en silencio: ${heard}`);
     if (await page.locator('#mute').getAttribute('aria-pressed') !== 'true') throw new Error('el botón no quedó marcado');
@@ -730,7 +761,7 @@ scene('logros', 'estudio-extendida', 360, 'La sesión extra también celebra: «
     await page.goto(`${BASE}/study.html?mode=extended`);
     await screen(page);
     await listen(page);
-    await finish(page);
+    await finish(page, { celebrating: true });
     await page.waitForSelector('#unlocked:not([hidden])');
     if (!(await page.locator('#unlocked').innerText()).includes('Más allá del margen')) throw new Error('falta el logro de la extra');
     await chain(page);
@@ -774,6 +805,258 @@ scene('logros', 'panel-al-instante', 1280, 'El profesor otorga un Perfect de cla
     return page;
 });
 
+// ---------- Celebraciones ----------
+/** Quienes conservan sus novedades; a los demás se les dan por vistas al terminar de preparar los datos. */
+const withNews = new Set();
+const RPC = 'get_pending_celebrations';
+const pendingOf = (id) => asUser(id, `select * from ${RPC}()`);
+/** Un premio de cada tipo: dos de puntos, Perfect y estrella de los dos orígenes, rango y un logro. */
+async function gifted(username, name, gender) {
+    const id = await student(username, name, { gender });
+    withNews.add(id);
+    await assignDeck(id, ALGEBRA);
+    await reward(id, 'points', 2290, 'adjustment', 'Saldo inicial');
+    await sql("update students set celebrated_rank_id = (select id from ranks where theme_key = 'arcane') where id = $1", id);
+    await reward(id, 'points', 5, 'class', 'nota privada');
+    await reward(id, 'points', 10, 'class', 'otra nota privada');
+    await reward(id, 'perfects', 1);
+    await activeDays(id, week.slice(0, 1), 1);
+    await sql("insert into weekly_star_awards (student_id, milestone, awarded_at) values ($1, 'habit', $2)", id, new Date(`${week[0]}T18:00:00Z`));
+    await sql("insert into student_achievements (student_id, achievement_key) values ($1, 'nudo_desatado')", id);
+    return id;
+}
+const ORDER = ['pts en clase', 'Perfect en la app', 'Perfect de clase', '¡Ganaste una estrella!', '¡Subiste de rango!', '¡Nuevo logro!', '¡Nuevo logro!'];
+/** Abre el aviso y avanza hasta esa tarjeta (desde 1). */
+async function openNews(page, card = 1) {
+    await page.click('#news-open');
+    await page.waitForSelector(CELEBRATION);
+    for (let i = 1; i < card; i++) await page.click('.celebration-next');
+}
+/** Vuelve a cargar el inicio y comprueba que ya no avisa. */
+async function noNews(page) {
+    await page.goto(`${BASE}/index.html`);
+    await homeReady(page);
+    if (await visible(page, '#news')) throw new Error(`el aviso sigue: ${await page.locator('#news').innerText()}`);
+}
+const fail = (message) => { throw new Error(message); };
+
+await gifted('novedades', 'Sofía', 'female');
+scene('celebraciones', 'aviso', [360, 390, 1280], 'Inicio con el aviso «Tienes novedades en tu Grimorio»: resumen y botón «Abrir». Nada se abre ni suena solo.', async (size) => {
+    const page = await home('novedades', size);
+    await expectText(page, '#news-digest', '+15 pts, 2 Perfects, 1 estrella, nuevo rango y 2 logros.');
+    if (await page.locator(CELEBRATION).count()) fail('el diálogo se abrió solo');
+    return page;
+});
+const STEPS = [
+    ['puntos', 'Puntos de clase: dos premios juntos, con sus fechas y cuántos fueron.'],
+    ['perfect-app', 'Perfect en la app: sello de tinta.'],
+    ['perfect-clase', 'Perfect de clase: sello de lacre.'],
+    ['estrella-semanal', 'Estrella semanal, de la app.'],
+    ['rango-femenino', 'Subida de rango en femenino: Sabia Astral.'],
+    ['logro-epico', 'Logro épico: marco, dibujo y rareza.'],
+];
+for (const [index, [name, about]] of STEPS.entries()) {
+    scene('celebraciones', name, [360, 390, 1280], about, async (size) => {
+        const page = await home('novedades', size, { reducedMotion: 'no-preference' });
+        // la captura es la tarjeta ya asentada
+        await openNews(page, index + 1);
+        const title = await shownTitle(page);
+        if (!title.includes(ORDER[index])) fail(`en la tarjeta ${index + 1} dice «${title}»`);
+        await expectText(page, '.celebration-count', `${index + 1} / 7 Novedad ${index + 1} de 7`);
+        const focused = await page.evaluate(() => document.activeElement.textContent);
+        if (focused !== 'Siguiente') fail(`el foco está en «${focused}»`);
+        await page.waitForTimeout(2200);
+        return page;
+    });
+}
+scene('celebraciones', 'movimiento-reducido', [360, 390], 'La subida de rango con prefers-reduced-motion: sin giros, ondas ni chispas, solo un fundido.', async (size) => {
+    const page = await home('novedades', size, { reducedMotion: 'reduce' });
+    await openNews(page, 5);
+    const names = await page.evaluate(() => document.getAnimations().map((animation) => animation.animationName));
+    if (names.some((name) => name !== 'celebration-fade')) fail(`se mueve: ${names}`);
+    return page;
+});
+scene('celebraciones', 'silencio', 360, 'Con el silencio puesto desde el diálogo (aria-pressed): las tarjetas pasan sin sonar.', async (size) => {
+    const page = await home('novedades', size);
+    await listen(page);
+    await openNews(page);
+    await page.click('.celebration-mute');
+    const before = await page.evaluate(() => window.heard.filter(([type]) => type === 'start').length);
+    for (let i = 0; i < 4; i++) await page.click('.celebration-next');
+    const after = await page.evaluate(() => window.heard.filter(([type]) => type === 'start').length);
+    if (after !== before || await page.locator('.celebration-mute').getAttribute('aria-pressed') !== 'true') fail('sonó en silencio');
+    return page;
+});
+const novato = await gifted('novedades.el', 'Mateo', 'male');
+await sql("insert into student_achievements (student_id, achievement_key, unlocked_at) values ($1, 'llama_perenne', now() - interval '1 day')", novato);
+await reward(novato, 'stars', 2);
+scene('celebraciones', 'rango-masculino', [360, 1280], 'La misma subida en masculino: Sabio Astral.', async (size) => {
+    const page = await home('novedades.el', size);
+    await openNews(page, 6);
+    await expectText(page, '.celebration-name', 'Sabio Astral');
+    return page;
+});
+scene('celebraciones', 'estrella-clase', 360, 'Dos estrellas otorgadas en clase.', async (size) => {
+    const page = await home('novedades.el', size);
+    await openNews(page, 5);
+    await expectText(page, '.celebration-tag', 'Otorgadas en clase');
+    return page;
+});
+scene('celebraciones', 'logro-legendario', [360, 390], 'Logro legendario.', async (size) => {
+    const page = await home('novedades.el', size);
+    await openNews(page, 7);
+    await expectText(page, '.celebration-tag', 'Legendario');
+    return page;
+});
+const montones = await student('novedades.muchas', 'Olga', { gender: 'female' });
+withNews.add(montones);
+await unlock(montones, SOME);
+scene('celebraciones', 'muchos-logros', [360, 1280], 'Ocho logros a la vez: una sola tarjeta con la lista, que se desplaza también con teclado.', async (size) => {
+    const page = await home('novedades.muchas', size);
+    await openNews(page);
+    await expectText(page, '#celebration-title', '¡8 logros nuevos!');
+    if (await page.locator('.celebration-step').getAttribute('tabindex') !== '0') fail('la lista no recibe el foco');
+    return page;
+});
+
+const completa = await gifted('secuencia', 'Vera', 'female');
+scene('celebraciones', 'secuencia-completa', 360, 'Después de la secuencia completa: sin aviso, también al recargar. Un premio que el profe dio con el diálogo abierto sí vuelve a avisar.', async (size) => {
+    const page = await home('secuencia', size, { reducedMotion: 'no-preference' });
+    await listen(page);
+    await openNews(page);
+    const titles = [];
+    for (;;) {
+        titles.push(await shownTitle(page));
+        await page.waitForFunction(() => window.heard.at(-1)?.[0] === 'end', null, { timeout: 15000 });
+        if (await page.locator('.celebration-next').innerText() === 'Listo') break;
+        await page.click('.celebration-next');
+    }
+    if (titles.length !== ORDER.length || titles.some((title, i) => !title.includes(ORDER[i]))) fail(`orden: ${titles}`);
+    const heard = await page.evaluate(() => window.heard);
+    if (heard.some(([type], i) => type !== (i % 2 ? 'end' : 'start'))) fail(`voces solapadas: ${JSON.stringify(heard)}`);
+    const played = heard.filter(([type]) => type === 'start').map(([, clip]) => clip);
+    console.log(`    voces: ${played.join(' → ')}`);
+    if (played.length !== ORDER.length || played[0] !== 'synth/chime' || played.at(-1) !== 'milestone/achievement/logro') fail(`voces: ${played}`);
+    await reward(completa, 'points', 3);
+    const before = Number(await page.locator('#points-amount').innerText());
+    await dismiss(page, () => page.click('.celebration-next'));
+    await page.waitForFunction((points) => Number(document.querySelector('#points-amount').textContent) === points + 3, before);
+    await expectText(page, '#news-digest', '+3 pts.');
+    await openNews(page);
+    await dismiss(page, () => page.click('.celebration-next'));
+    if (await page.evaluate(() => document.activeElement.id) !== 'greeting') fail('el foco no vuelve al inicio');
+    await noNews(page);
+    if ((await pendingOf(completa)).length) fail('quedó algo pendiente');
+    return page;
+});
+await gifted('saltar', 'Wendy', 'female');
+scene('celebraciones', 'saltar', 390, '«Saltar» en la primera tarjeta da todo por visto: el aviso no vuelve.', async (size) => {
+    const page = await home('saltar', size);
+    await openNews(page);
+    await dismiss(page, () => page.click('.celebration-skip'));
+    await noNews(page);
+    return page;
+});
+await gifted('escape', 'Ximena', 'female');
+scene('celebraciones', 'escape', 1280, 'Escape hace lo mismo que «Saltar». El tabulador no sale del diálogo.', async (size) => {
+    const page = await home('escape', size);
+    await openNews(page);
+    const stops = [];
+    for (let i = 0; i < 4; i++) {
+        await page.keyboard.press('Tab');
+        stops.push(await page.evaluate(() => document.activeElement.className.split(' ').at(-1)));
+    }
+    if (stops.join() !== 'celebration-skip,celebration-mute,celebration-next,celebration-skip') fail(`tabulador: ${stops}`);
+    await page.keyboard.press('Shift+Tab');
+    if (!await page.evaluate(() => document.activeElement.matches('.celebration-next'))) fail('Mayús+Tab sale del diálogo');
+    await dismiss(page);
+    await noNews(page);
+    return page;
+});
+await gifted('sin.anotar', 'Yago', 'male');
+scene('celebraciones', 'sin-conexion', 360, 'Sin internet al cerrar: el aviso se oculta, y como no se pudo anotar, vuelve al recargar. Nada se pierde.', async (size) => {
+    const page = await home('sin.anotar', size);
+    await openNews(page);
+    await page.route('**/rpc/acknowledge_celebrations', (route) => route.abort());
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#news', { state: 'hidden' });
+    await page.unroute('**/rpc/acknowledge_celebrations');
+    await page.goto(`${BASE}/index.html`);
+    await homeReady(page);
+    if (!await visible(page, '#news')) fail('se perdieron las novedades');
+    page.problems = page.problems.filter((text) => !text.includes('ERR_FAILED'));
+    return page;
+});
+
+/** Tarjetas y días para que la sesión dé Perfect, estrella, rango y logros, más un premio de clase sin ver. */
+async function ready(username) {
+    await fresh(username);
+    const [{ id }] = await sql('select id from students where username = $1', username);
+    await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
+    await reward(id, 'perfects', 2);
+    withNews.add(id);
+}
+for (const size of [360, 390, 1280]) await ready(`estudia.${size}`);
+scene('celebraciones', 'estudio', [360, 390, 1280], 'Al terminar la sesión, el mismo diálogo encima del resumen. Solo lo ganado en ella: lo de clase espera al inicio.', async (size) => {
+    const page = await endSession(`estudia.${size}`, size);
+    if (await shownTitle(page) !== 'Perfect en la app') fail(await shownTitle(page));
+    return page;
+});
+await ready('estudia.vuelve');
+scene('celebraciones', 'estudio-sin-repetir', 360, 'Tras celebrarlo en el estudio, el inicio solo avisa de lo que dio el profe.', async (size) => {
+    const page = await endSession('estudia.vuelve', size);
+    while (await page.locator('.celebration-next').innerText() !== 'Listo') await page.click('.celebration-next');
+    // sin esperar a que se anote: salir tiene que aguardar por su cuenta
+    await page.click('.celebration-next');
+    await page.click('#summary-home');
+    await page.waitForURL(/index\.html/);
+    await homeReady(page);
+    await expectText(page, '#news-digest', '2 Perfects y 1 logro.');
+    return page;
+});
+await ready('estudia.cierra');
+scene('celebraciones', 'estudio-pestana-cerrada', 360, 'Cerró la pestaña con el diálogo abierto: el inicio avisa de todo lo que no alcanzó a ver.', async (size) => {
+    const page = await endSession('estudia.cierra', size);
+    await page.goto(`${BASE}/index.html`);
+    await homeReady(page);
+    const digest = await page.locator('#news-digest').innerText();
+    for (const part of ['3 Perfects', 'nuevo rango', 'logros']) if (!digest.includes(part)) fail(`falta «${part}»: ${digest}`);
+    return page;
+});
+
+const partyTour = async (size, options) => {
+    const page = await open(size, options);
+    await page.goto(`${BASE}/dev/celebrations-tour.html`);
+    await page.waitForSelector('html[data-ready]');
+    return page;
+};
+scene('celebraciones', 'recorrido', [1280, 390], 'Herramienta local: cada animación por separado, la secuencia completa, silencio y movimiento reducido.', (size) => partyTour(size));
+scene('celebraciones', 'recorrido-secuencia', 1280, 'La secuencia de cinco pasos del recorrido, con sus cinco sonidos en orden.', async (size) => {
+    const page = await partyTour(size, { reducedMotion: 'no-preference' });
+    await page.click('#sequence');
+    for (let i = 0; i < 5; i++) {
+        await page.waitForTimeout(150);
+        await page.click('.celebration-next');
+    }
+    await page.waitForFunction(() => document.querySelector('#status').textContent);
+    const status = await page.locator('#status').innerText();
+    if (!status.includes('synth/chime → session/perfect/perfecto → milestone/star/estrella_ganada → milestone/rank_up/subiste_de_rango → milestone/achievement/logro')) fail(status);
+    return page;
+});
+scene('celebraciones', 'recorrido-reducido', 1280, 'El selector «Reducido» del recorrido quita el movimiento aunque el sistema lo permita.', async (size) => {
+    const page = await partyTour(size, { reducedMotion: 'no-preference' });
+    await page.selectOption('#motion', 'reduced');
+    await page.getByRole('button', { name: 'Legendario', exact: true }).click();
+    const names = await page.evaluate(() => document.getAnimations().map((animation) => animation.animationName));
+    if (names.some((name) => name !== 'celebration-fade')) fail(`se mueve: ${names}`);
+    return page;
+});
+
+// en las demás pantallas las novedades no vienen al caso
+for (const { id } of await sql('select id from students where deactivated_at is null')) {
+    if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
+}
+
 /** Foto de muestra dibujada aquí mismo: nadie real. */
 async function drawPhoto() {
     const page = await browser.newPage();
@@ -805,7 +1088,7 @@ async function audit(page) {
 
 const wanted = scenes.filter(({ group, name }) => !only || `${group}/${name}`.includes(only));
 mkdirSync(OUT, { recursive: true });
-const complete = !only || only === 'logros';
+const complete = !only || ALBUMS.includes(only);
 if (complete) for (const file of readdirSync(OUT)) if (/\.png$|^INDICE\.md$/.test(file)) rmSync(`${OUT}${file}`);
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -836,7 +1119,7 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 }));
 const TITLES = {
     login: 'login.html', inicio: 'index.html', estudio: 'study.html', 'mis-tarjetas': 'cards.html', panel: 'admin.html', audios: 'dev/audio-tour.html',
-    logros: 'Logros',
+    logros: 'Logros', celebraciones: 'Celebraciones',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
