@@ -10,13 +10,13 @@ import { EXT_ACHIEVEMENTS, extBadgeSvg } from '../assets/js/achievement-emblems-
 const GROUPS = [
     { title: 'Comunes', species: [
         { key: 'ajolote_tinta', name: 'Ajolote de Tinta', shadow: [[30, 43], [32, 42], [32, 61]], flies: [3] },
-        { key: 'buho_papiro', name: 'Búho de Papiro', shadow: [[29, 28], [30, 31], [32, 59]], flies: [3] },
+        { key: 'buho_papiro', name: 'Búho de Papiro', shadow: [[29, 28], [34, 24], [32, 59]], flies: [3] },
         { key: 'zorro_grafito', name: 'Zorro de Grafito', shadow: [[26, 41], [32, 36], [36, 40]] },
         { key: 'tortuga_abaco', name: 'Tortuga Ábaco', shadow: [[30, 43], [32, 45], [32, 48]] },
         { key: 'escarabajo_compas', name: 'Escarabajo Compás', shadow: [[30, 37], [28, 49], [33, 58]], flies: [3] },
     ] },
     { title: 'Raras', species: [
-        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [[30, 35], [30, 38], [28, 41]] },
+        { key: 'can_tricefalo', name: 'Can Tricéfalo', shadow: [[37, 42], [30, 38], [28, 41]] },
         { key: 'murcielago_astral', name: 'Murciélago Astral', shadow: [[34, 53], [32, 61], [32, 59]], flies: [1, 2, 3] },
         { key: 'tigre_cuarzo', name: 'Tigre de Cuarzo', shadow: [[32, 37], [31, 38], [27, 46]] },
         { key: 'serpiente_fractal', name: 'Serpiente Fractal', shadow: [[30, 31], [31, 48], [32, 56]] },
@@ -24,11 +24,11 @@ const GROUPS = [
     { title: 'Épicas', species: [
         { key: 'hipogrifo_runico', name: 'Hipogrifo Rúnico', shadow: [[30, 31], [30, 37], [20, 27]] },
         { key: 'fenix_margen', name: 'Fénix del Margen', shadow: [[26, 30], [26, 37], [32, 59]], flies: [3] },
-        { key: 'golem_angulos', name: 'Gólem de Ángulos', shadow: [[31, 26], [34, 37], [34, 45]] },
+        { key: 'golem_angulos', name: 'Gólem de Ángulos', shadow: [[31, 26], [30, 57], [32, 62]] },
         { key: 'manticora_algebra', name: 'Mantícora de Álgebra', shadow: [[34, 37], [34, 47], [34, 47]] },
     ] },
     { title: 'Míticas', species: [
-        { key: 'dragon_infinito', name: 'Dragón del Infinito', shadow: [[28, 41], [32, 49], [30, 53]] },
+        { key: 'dragon_infinito', name: 'Dragón del Infinito', shadow: [[28, 41], [32, 49], [30, 55]] },
         { key: 'quimera_grimorio', name: 'Quimera del Grimorio', shadow: [[32, 57], [32, 42], [34, 47]] },
     ] },
 ];
