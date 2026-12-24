@@ -21,7 +21,7 @@ const log = join(dir, 'postgres.log');
 const pgCtl = (...args) => execFileSync(join(bin, 'pg_ctl'), ['-D', data, '-w', ...args], { stdio: 'ignore' });
 
 const ALL = [
-    ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'], ['points.mjs'], ['limits.mjs'], ['classroom.mjs'], ['docs.mjs'], ['functions.mjs'], ['assignments.mjs'], ['anki.mjs'], ['upgrade.mjs'],
+    ['rls.mjs'], ['rules.mjs'], ['prizes.mjs'], ['packs.mjs'], ['points.mjs'], ['limits.mjs'], ['classroom.mjs'], ['docs.mjs'], ['functions.mjs'], ['assignments.mjs'], ['anki.mjs'], ['upgrade.mjs'], ['achievements.mjs'],
     ['parity.mjs', '1'], ['parity.mjs', '2'], ['parity.mjs', '3'],
 ];
 /** «npm test -- anki limits» corre solo esas. */
