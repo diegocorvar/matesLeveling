@@ -1,4 +1,4 @@
-/* «Alumnos»: la lista y el detalle de cada uno (cuenta, asignaciones, premios y paquetes). */
+/* «Alumnos»: la lista y el detalle de cada uno (cuenta, asignaciones, premios, paquetes y logros). */
 
 import { content } from './admin-content.js';
 import {
@@ -13,6 +13,7 @@ import { normalizeUsername } from './auth.js';
 import { assignmentsSection } from './admin-assignments.js';
 import { rewardsSection } from './admin-rewards.js';
 import { packsSection } from './admin-packs.js';
+import { achievementsSection } from './admin-achievements.js';
 import { getPhotoUrl } from './student-api.js';
 
 const NAME_MAX = 24;
@@ -214,10 +215,10 @@ function cancelNew() {
 
 /* ================= Detalle ================= */
 
-/** Qué secciones dejó cerradas el profesor: vale para todos los alumnos. */
-const closed = new Set();
+/** Qué secciones están cerradas (los logros, de entrada): vale para todos los alumnos. */
+const closed = new Set(['achievements']);
 
-/** Sección plegable. build(body, say) la llena y devuelve, si hace falta, cómo refrescarla. */
+/** Sección plegable. build(body, say, rename) la llena y devuelve, si hace falta, cómo refrescarla. */
 function section(key, title, build) {
     const id = `student-${key}`;
     const body = el('div', { class: 'section-body', id });
@@ -238,7 +239,7 @@ function section(key, title, build) {
         // un solo aviso a la vez: el de la acción anterior ya no aplica
         if (message) document.querySelectorAll('#student-detail .status').forEach((other) => status(other, ''));
         line.say(message, isError);
-    });
+    }, (text) => { toggle.textContent = text; });
     return { node, refresh };
 }
 
@@ -264,14 +265,18 @@ function openDetail(student) {
     };
     paintPhoto(student.avatar_path);
 
-    const changed = () => reloadStudent(student.id);
+    let achievements = null;
+    // un premio o una clase sellada pueden desbloquear un logro al instante
+    const changed = () => Promise.all([reloadStudent(student.id), achievements.refresh()]);
     const profile = section('profile', 'Cuenta y perfil', (body, say) => profileSection(body, say, student));
     const parts = [
         profile,
         section('assignments', 'Asignaciones', (body, say) => assignmentsSection(body, say, student, content)),
         section('rewards', 'Premios y tarjetita física', (body, say) => rewardsSection(body, say, student, changed)),
         section('packs', 'Paquetes de 8 clases', (body, say) => packsSection(body, say, student, () => settings, changed)),
+        section('achievements', 'Logros', (body, say, rename) => achievementsSection(body, student, rename)),
     ];
+    achievements = parts.at(-1);
     detail = {
         paintHead,
         say: line.say,

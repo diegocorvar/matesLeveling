@@ -174,3 +174,15 @@ export async function saveStamp(packId, slot, { date, note }, isNew) {
 }
 
 export const removeStamp = (packId, slot) => query(db().from('class_stamps').delete().eq('pack_id', packId).eq('slot', slot));
+
+/* ---------- Logros (solo lectura) ---------- */
+
+/** El catálogo activo, con la fecha en que este alumno obtuvo cada uno (o null). */
+export async function getAchievements(studentId) {
+    const [catalog, unlocked] = await Promise.all([
+        query(db().from('achievements').select('key, title, description, rarity, sort_order').eq('is_active', true).order('sort_order')),
+        query(db().from('student_achievements').select('achievement_key, unlocked_at').eq('student_id', studentId)),
+    ]);
+    const when = new Map(unlocked.map((row) => [row.achievement_key, row.unlocked_at]));
+    return catalog.map((row) => ({ ...row, unlocked_at: when.get(row.key) ?? null }));
+}

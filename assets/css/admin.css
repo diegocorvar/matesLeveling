@@ -1769,6 +1769,26 @@ button.assign-name:hover .cut {
     overflow-wrap: anywhere;
 }
 
+/* Logros: fecha, nombre con su condición y rareza; aquí la columna que no se apaga es el nombre */
+.history.badges td:nth-child(2) {
+    width: 100%;
+    white-space: normal;
+}
+
+.history.badges td:not(:nth-child(2)) {
+    white-space: nowrap;
+}
+
+.badge-name strong,
+.badge-name span {
+    display: block;
+}
+
+.badge-name span {
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
 /* Paquetes */
 .pack-item {
     margin-top: 0.875rem;
