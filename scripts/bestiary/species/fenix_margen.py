@@ -11,12 +11,13 @@ RAMPS = ('kroayw',)
 
 
 def head(p, x, y, f, k=1.0, crest=10):
-    """Cabeza hacia la derecha: tres plumas de copete, antifaz rojo y pico oscuro corto."""
+    """Cabeza hacia la derecha: tres plumas de copete, antifaz rojo y pico de marfil."""
     for i, (dx, dy) in enumerate(((-0.55, -0.95), (-0.95, -0.6), (-1.05, -0.1))):
         quill(p, 'oa' if i else 'ay', (x - 1.5 * k, y - 2 * k + i), (x + dx * crest, y + dy * crest + wave(f, i * 0.15) * 0.7), 1.7 * k, shade=1)
     skull = p.fill(p.blob((x - 5 * k, y), (x - 3 * k, y - 5 * k), (x + 1.5 * k, y - 5.6 * k), (x + 5 * k, y - 2), (x + 4.6 * k, y + 2.4 * k), (x, y + 5 * k), (x - 4 * k, y + 4 * k)), 'oay', shade=2, shine=2)
     p.patch(skull, p.hard((x + 1, y - 1.6), (x + 6, y - 2), (x + 6, y + 1), (x + 3, y + 2.4)), 'e')
-    p.stamp(x + 5 * k, y - 1, 'nn.\nnnn\n.nn\n..n')
+    # el pico es lo más claro de la cara: la base roja lo separa del plumaje
+    p.stamp(x + 4 * k, y - 2, 'eww..\newwww\neywww\n.eyyw\n...yy')
     return skull
 
 
