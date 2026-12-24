@@ -7,6 +7,7 @@
  *     node tests/screenshots-recorrido.mjs estudio      solo los grupos o nombres que lo contengan
  *     node tests/screenshots-recorrido.mjs logros       solo los logros, en .impeccable/capturas/logros/
  *     node tests/screenshots-recorrido.mjs celebraciones   el aviso y el diálogo, en .impeccable/capturas/celebraciones/
+ *     node tests/screenshots-recorrido.mjs bestiario-sistema   cofres y criaturas, en .impeccable/capturas/bestiario-sistema/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -27,7 +28,7 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -235,6 +236,16 @@ async function dismiss(page, close = () => page.keyboard.press('Escape')) {
     await close();
     await noted;
     if (await page.locator(CELEBRATION).count()) throw new Error('el diálogo no se cerró');
+}
+/** Pasa la tarjeta. Un cofre cerrado se abre primero: hace falta otro toque para seguir. */
+async function pass(page) {
+    const sealed = await page.locator('.celebration-next').innerText() === 'Abrir cofre';
+    await page.click('.celebration-next');
+    if (sealed) await page.waitForSelector('.celebration-step.is-found');
+}
+/** Pasa todas hasta quedar en la última, ya abierta si es un cofre. */
+async function passAll(page) {
+    while (await page.locator('.celebration-next').innerText() !== 'Listo') await pass(page);
 }
 const shownTitle = (page) => page.locator('#celebration-title').innerText().then((text) => text.replace(/\s+/g, ' '));
 
@@ -631,25 +642,25 @@ const expectText = async (page, selector, expected) => {
     const found = (await page.locator(selector).first().innerText()).replace(/\s+/g, ' ').trim();
     if (found !== expected) throw new Error(`${selector} dice «${found}», no «${expected}»`);
 };
-scene('logros', 'album', [360, 390, 1280], 'Álbum con 8 de 17: obtenidos con su color y fecha, pendientes apagados y el secreto como «??? · Logro secreto».', async (size) => {
+scene('logros', 'album', [360, 390, 1280], 'Álbum con 8 de 32: obtenidos con su color y fecha, pendientes apagados y el secreto como «??? · Logro secreto».', async (size) => {
     const page = await album('coleccion', size);
-    await expectText(page, '.album-count', '8 de 17 desbloqueados');
+    await expectText(page, '.album-count', '8 de 32 desbloqueados');
     const text = await page.locator('#album').innerText();
     if (!text.includes('??? · Logro secreto') || text.includes('Alquimista')) throw new Error('el secreto no está enmascarado');
     const nav = await page.locator('.site-nav a').evaluateAll((links) => links.map((link) => link.getClientRects()[0].height));
     if (new Set(nav).size !== 1 || nav[0] > 52) throw new Error(`las pestañas se envuelven: ${nav}`);
     return page;
 });
-scene('logros', 'album-completo', [360, 1280], 'Los 17 obtenidos, secreto incluido: se ven todos los emblemas y las cuatro formas de sello.', async (size) => {
+scene('logros', 'album-completo', [360, 1280], 'Los 32 obtenidos, secreto incluido: se ven todos los emblemas y las cuatro formas de sello.', async (size) => {
     const page = await album('todos.sellos', size);
-    await expectText(page, '.album-count', '17 de 17 desbloqueados');
+    await expectText(page, '.album-count', '32 de 32 desbloqueados');
     return page;
 });
 scene('logros', 'album-pendientes', 360, 'Filtro «Pendientes».', async (size) => {
     const page = await album('coleccion', size);
     await page.click('[data-filter=locked]');
-    if (await page.locator('.badge').count() !== 9) throw new Error('no hay 9 pendientes');
-    await expectText(page, '#album-status', '9 logros');
+    if (await page.locator('.badge').count() !== 24) throw new Error('no hay 24 pendientes');
+    await expectText(page, '#album-status', '24 logros');
     return page;
 });
 scene('logros', 'album-secreto', 360, 'Con el secreto ya descubierto, filtro «Obtenidos»: aparece con su nombre y su condición.', async (size) => {
@@ -658,7 +669,7 @@ scene('logros', 'album-secreto', 360, 'Con el secreto ya descubierto, filtro «O
     if (!(await page.locator('#album').innerText()).includes('Alquimista mixto')) throw new Error('no se reveló el secreto');
     return page;
 });
-scene('logros', 'album-vacio', [360, 1280], 'Sin ningún logro todavía: invitación a estudiar y los 17 como pendientes.', (size) => album('sin.sellos', size));
+scene('logros', 'album-vacio', [360, 1280], 'Sin ningún logro todavía: invitación a estudiar y los 32 como pendientes.', (size) => album('sin.sellos', size));
 scene('logros', 'album-vacio-obtenidos', 360, 'Sin logros, filtro «Obtenidos».', async (size) => {
     const page = await album('sin.sellos', size);
     await page.click('[data-filter=unlocked]');
@@ -667,7 +678,7 @@ scene('logros', 'album-vacio-obtenidos', 360, 'Sin logros, filtro «Obtenidos».
 });
 scene('logros', 'inicio', [360, 390, 1280], 'Inicio con la franja «Últimos logros»: los tres más recientes y el enlace al álbum.', async (size) => {
     const page = await home('coleccion', size);
-    await expectText(page, '#latest-all', 'Ver todos (8 / 17)');
+    await expectText(page, '#latest-all', 'Ver todos (8 / 32)');
     await expectText(page, '#latest-list li', 'Pentasello');
     return page;
 });
@@ -675,7 +686,7 @@ scene('logros', 'inicio-sin-logros', 360, 'La franja cuando todavía no hay ning
 
 /** Anota qué voces suenan en la página, con la hora de inicio y fin de cada una. */
 const listen = (page) => page.evaluate(async () => {
-    const { voiceEvents } = await import('./assets/js/audio.js');
+    const { voiceEvents } = await import('/assets/js/audio.js');
     window.heard = [];
     for (const type of ['start', 'end']) {
         voiceEvents.addEventListener(type, ({ detail }) => window.heard.push([type, detail, performance.now()]));
@@ -690,7 +701,7 @@ async function chain(page) {
             return last && last[0] === 'end' && performance.now() - last[2] > 500;
         }, null, { timeout: 30000 });
         if (await page.locator('.celebration-next').innerText() === 'Listo') break;
-        await page.click('.celebration-next');
+        await pass(page);
     }
     await dismiss(page, () => page.click('.celebration-next'));
     const heard = await page.evaluate(() => window.heard);
@@ -746,7 +757,7 @@ scene('logros', 'estudio-celebracion-animada', 390, 'La misma celebración con m
 await fresh('celebra.silencio');
 scene('logros', 'estudio-silencio', 360, 'Con el silencio puesto (aria-pressed): la celebración se ve y no suena nada.', async (size) => {
     const page = await endSession('celebra.silencio', size, { muted: true });
-    while (await page.locator('.celebration-next').innerText() !== 'Listo') await page.click('.celebration-next');
+    await passAll(page);
     await dismiss(page, () => page.click('.celebration-next'));
     await page.waitForTimeout(600);
     const heard = await page.evaluate(() => window.heard.filter(([type]) => type === 'start').map(([, clip]) => clip));
@@ -786,9 +797,9 @@ const openBadges = async (username, size, height) => {
     await onlySection(page, 'achievements');
     return page;
 };
-scene('logros', 'panel', [1280, 390, 360], 'Panel: sección «Logros (8 / 17)» del alumno, del más reciente al más antiguo.', async (size) => {
+scene('logros', 'panel', [1280, 390, 360], 'Panel: sección «Logros (8 / 32)» del alumno, del más reciente al más antiguo.', async (size) => {
     const page = await openBadges('coleccion', size, size === 1280 ? 1000 : 1400);
-    await expectText(page, '[aria-controls=student-achievements]', 'Logros (8 / 17)');
+    await expectText(page, '[aria-controls=student-achievements]', 'Logros (8 / 32)');
     await expectText(page, '#student-achievements .badge-name strong', 'Pentasello');
     return page;
 });
@@ -796,11 +807,11 @@ const uriel = await student('premiado', 'Uriel', { gender: 'male' });
 await assignDeck(uriel, ALGEBRA);
 scene('logros', 'panel-al-instante', 1280, 'El profesor otorga un Perfect de clase y el logro «Pluma del maestro» aparece sin recargar.', async (size) => {
     const page = await openBadges('premiado', size, 1000);
-    await expectText(page, '[aria-controls=student-achievements]', 'Logros (0 / 17)');
+    await expectText(page, '[aria-controls=student-achievements]', 'Logros (0 / 32)');
     await onlySection(page, 'rewards');
     await page.locator('#student-rewards form select').first().selectOption('perfects');
     await page.locator('#student-rewards button[type=submit]', { hasText: 'Otorgar' }).click();
-    await page.waitForFunction(() => document.querySelector('[aria-controls=student-achievements]').textContent === 'Logros (1 / 17)');
+    await page.waitForFunction(() => document.querySelector('[aria-controls=student-achievements]').textContent === 'Logros (1 / 32)');
     await onlySection(page, 'achievements');
     return page;
 });
@@ -1007,7 +1018,7 @@ scene('celebraciones', 'estudio', [360, 390, 1280], 'Al terminar la sesión, el 
 await ready('estudia.vuelve');
 scene('celebraciones', 'estudio-sin-repetir', 360, 'Tras celebrarlo en el estudio, el inicio solo avisa de lo que dio el profe.', async (size) => {
     const page = await endSession('estudia.vuelve', size);
-    while (await page.locator('.celebration-next').innerText() !== 'Listo') await page.click('.celebration-next');
+    await passAll(page);
     // sin esperar a que se anote: salir tiene que aguardar por su cuenta
     await page.click('.celebration-next');
     await page.click('#summary-home');
@@ -1051,6 +1062,369 @@ scene('celebraciones', 'recorrido-reducido', 1280, 'El selector «Reducido» del
     await page.getByRole('button', { name: 'Legendario', exact: true }).click();
     const names = await page.evaluate(() => document.getAnimations().map((animation) => animation.animationName));
     if (names.some((name) => name !== 'celebration-fade')) fail(`se mueve: ${names}`);
+    return page;
+});
+
+// ---------- Bestiario y cofres ----------
+const PETS = (await sql('select key from pet_species order by sort_order')).map((row) => row.key);
+/** Criaturas [clave, etapa, experiencia, veces], familiar, esencia, seguros y cofres por abrir [tipo, origen]. */
+async function bestiary(who, { pets = [], equipped = null, essence = 0, pity = [0, 0], chests = [] }) {
+    for (const [index, [key, stage = 1, xp = 0, times = 1]] of pets.entries()) {
+        const at = new Date(Date.now() - (pets.length - index) * 3 * DAY);
+        await sql(`insert into student_pets (student_id, species_key, stage, xp, times_obtained, first_obtained_at, evolved_s2_at, evolved_s3_at)
+            values ($1, $2, $3::smallint, $4, $5, $6, case when $3::smallint >= 2 then $6::timestamptz end, case when $3::smallint = 3 then $6::timestamptz end)`, who, key, stage, xp, times, at);
+        for (let i = 0; i < times; i++) {
+            await sql(`insert into student_chests (student_id, chest_type, source, awarded_on, opened_at, result_species_key, result_is_duplicate, result_essence)
+                values ($1, 'pergamino', 'daily', $2, $3, $4, $5, $6)`, who, mexicoDay(at), at, key, i > 0, i > 0 ? 10 : 0);
+        }
+    }
+    await sql(`insert into student_bestiary_state (student_id, equipped_species_key, essence_balance, pity_epic_counter, pity_mythic_counter)
+        values ($1, $2, $3, $4, $5)`, who, equipped, essence, ...pity);
+    if (essence) await sql("insert into essence_ledger (student_id, reason, delta, species_key) values ($1, 'chest_duplicate', $2, $3)", who, essence, equipped);
+    for (const [type, source] of chests) {
+        await sql('insert into student_chests (student_id, chest_type, source, awarded_on) values ($1, $2, $3, $4)', who, type, source, today);
+    }
+}
+const petsReady = (page) => page.waitForSelector('#pets[aria-busy=false]');
+/** Llega al Bestiario como el alumno: por la tarjeta del familiar. */
+async function petsPage(username, size, options) {
+    const page = await home(username, size, options);
+    await page.click('.familiar-link');
+    await petsReady(page);
+    return page;
+}
+/** Abre el diálogo de los cofres desde el Bestiario. */
+async function chestDialog(username, size, options) {
+    const page = await petsPage(username, size, options);
+    await page.click('#chests-open');
+    await page.waitForSelector(CELEBRATION);
+    return page;
+}
+const SOME_PETS = [['ajolote_tinta', 1, 40, 3], ['zorro_grafito', 2, 310, 2], ['tortuga_abaco', 1, 0, 1], ['can_tricefalo', 1, 20, 1],
+    ['tigre_cuarzo', 1, 0, 1], ['golem_angulos', 1, 0, 1], ['dragon_infinito', 2, 420, 1]];
+const collector = async (username, name, fields) => {
+    const id = await student(username, name, { gender: 'female' });
+    await assignDeck(id, ALGEBRA);
+    await bestiary(id, { pets: SOME_PETS, equipped: 'dragon_infinito', essence: 60, pity: [4, 12], ...fields });
+    return id;
+};
+const SISTEMA = 'bestiario-sistema';
+const ALL_SIZES = [360, 390, 1280];
+
+const emilia = await student('bestia.nueva', 'Emilia', { gender: 'female' });
+await assignDeck(emilia, ALGEBRA);
+scene(SISTEMA, 'inicio-sin-familiar', ALL_SIZES, 'Inicio de quien no tiene criaturas: el cofre de pergamino y qué hacer para abrir uno.', async (size) => {
+    const page = await home('bestia.nueva', size);
+    await expectText(page, '#familiar-hint', 'Termina tu primera sesión para abrir un cofre.');
+    if (await page.locator('.site-nav a').count() !== 3) fail('las pestañas ya no son tres');
+    return page;
+});
+const flora = await collector('bestia.coleccion', 'Flora', { chests: [['cuarzo', 'perfect_upgrade'], ['pergamino', 'extended']] });
+await unlock(flora, [...SOME, 'primer_pacto', 'metamorfosis', 'bestiario_en_marcha']);
+scene(SISTEMA, 'inicio-familiar', ALL_SIZES, 'Inicio con el familiar equipado, su experiencia y el aviso de dos cofres por abrir.', async (size) => {
+    const page = await home('bestia.coleccion', size, { reducedMotion: 'no-preference' });
+    const text = await page.locator('#familiar').innerText();
+    for (const part of ['Dragón de las Series', '420 / 700 XP', '2 cofres por abrir', 'Ver Bestiario']) if (!text.includes(part)) fail(`falta «${part}»: ${text}`);
+    return page;
+});
+await collector('bestia.lista', 'Gema', { pets: [['zorro_grafito', 1, 150, 1]], equipped: 'zorro_grafito' });
+scene(SISTEMA, 'inicio-listo-para-evolucionar', 360, 'Inicio con el aviso «¡Listo para evolucionar!».', async (size) => {
+    const page = await home('bestia.lista', size);
+    if (!(await page.locator('#familiar').innerText()).includes('¡Listo para evolucionar!')) fail('no avisa');
+    return page;
+});
+
+scene(SISTEMA, 'pets-vacio', ALL_SIZES, 'Bestiario de quien empieza: 0 / 15, siluetas con su rareza y el botón para ir a estudiar.', async (size) => {
+    const page = await petsPage('bestia.nueva', size);
+    await expectText(page, '.pets-count', '0 / 15 especies');
+    if ((await page.locator('main:not([hidden])').innerText()).includes('Ajolote')) fail('revela una especie sin descubrir');
+    return page;
+});
+scene(SISTEMA, 'pets-coleccion', ALL_SIZES, 'Bestiario con 7 especies: familiar, cofres por abrir, esencia, seguro y colección.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size, { reducedMotion: 'no-preference' });
+    await expectText(page, '.pets-count', '7 / 15 especies');
+    await expectText(page, '#pity', 'Épica garantizada en 6 cofres, mítica en 23.');
+    return page;
+});
+scene(SISTEMA, 'pets-filtros', [360, 1280], 'Filtros de rareza y estado combinados: raras por descubrir.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size);
+    await page.click('[data-rarity=rare]');
+    await page.click('#filter-state [data-state=unknown]');
+    await expectText(page, '#collection-status', '2 especies');
+    if (await page.locator('.pet').count() !== 2) fail('no filtra');
+    return page;
+});
+scene(SISTEMA, 'pets-filtro-vacio', 360, 'Filtro sin resultados: míticas obtenidas, sin tener ninguna.', async (size) => {
+    const page = await petsPage('bestia.lista', size);
+    await page.click('[data-rarity=mythic]');
+    await page.click('#filter-state [data-state=owned]');
+    await expectText(page, '#collection-none', 'Todavía no tienes ninguna aquí.');
+    return page;
+});
+scene(SISTEMA, 'pets-probabilidades', ALL_SIZES, 'Modal «Probabilidades»: los cuatro cofres, el seguro y las repetidas.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size);
+    await page.click('#odds-open');
+    await page.waitForSelector('#odds-dialog[open]');
+    const rows = await page.locator('#odds-body tr').evaluateAll((list) => list.map((row) => [...row.cells].slice(1).reduce((sum, cell) => sum + parseInt(cell.textContent, 10), 0)));
+    if (rows.join() !== '100,100,100,100') fail(`no suman 100: ${rows}`);
+    return page;
+});
+scene(SISTEMA, 'pets-ficha', ALL_SIZES, 'Ficha de una especie: su historia, las tres etapas (la que falta, en silueta) y las veces encontrada.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size);
+    await page.click('[data-pet=zorro_grafito] .pet-face');
+    await page.waitForSelector('#pet-dialog[open]');
+    if (!(await page.locator('#pet-dialog-facts').innerText()).includes('Encontrada 2 veces')) fail('no dice cuántas veces');
+    return page;
+});
+scene(SISTEMA, 'pets-invertir', ALL_SIZES, '«Invertir esencia» abierto, con la confirmación en la misma página.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size);
+    await page.click('#invest-toggle');
+    await page.click('#invest-options button');
+    await expectText(page, '#invest-question', '¿Invertir 10 de esencia en Dragón de las Series?');
+    if (await page.evaluate(() => document.activeElement.id) !== 'invest-go') fail('el foco no va a confirmar');
+    return page;
+});
+await collector('bestia.maxima', 'Helena', { pets: [['fenix_margen', 3, 700, 1]], equipped: 'fenix_margen' });
+scene(SISTEMA, 'pets-etapa-maxima', 360, 'Familiar en su etapa máxima: sugiere equipar otro.', async (size) => {
+    const page = await petsPage('bestia.maxima', size);
+    await expectText(page, '#companion-hint', 'Etapa máxima. Equipa otro familiar para aprovechar los puntos nuevos.');
+    if (await visible(page, '#companion-actions')) fail('todavía ofrece invertir');
+    return page;
+});
+scene(SISTEMA, 'pets-sin-conexion', 360, 'Sin internet al equipar: lo dice y no cambia nada.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size);
+    await page.route('**/rpc/equip_pet', (route) => route.abort());
+    await page.click('[data-pet=zorro_grafito] .pet-equip');
+    await page.waitForSelector('.toast.is-error:not(:empty)');
+    if (!await page.locator('[data-pet=dragon_infinito].is-equipped').count()) fail('cambió de familiar');
+    page.problems = page.problems.filter((text) => !text.includes('ERR_FAILED'));
+    return page;
+});
+
+scene(SISTEMA, 'cofre-cerrado', ALL_SIZES, 'Un cofre por abrir: su nombre, de dónde salió y «Abrir cofre».', async (size) => {
+    const page = await chestDialog('bestia.coleccion', size, { reducedMotion: 'no-preference' });
+    await expectText(page, '.celebration-name', 'Cofre de Cuarzo');
+    if (await page.evaluate(() => document.activeElement.textContent) !== 'Abrir cofre') fail('el foco no está en «Abrir cofre»');
+    await page.waitForTimeout(1200);
+    return page;
+});
+for (const size of ALL_SIZES) {
+    const id = await student(`cofre.abierto.${size}`, 'Irma');
+    await bestiary(id, { chests: [['mitico', 'daily']] });
+    const first = await student(`cofre.primero.${size}`, 'Jana');
+    await bestiary(first, { chests: [['pergamino', 'daily']] });
+    const owner = await student(`cofre.repetido.${size}`, 'Kiara');
+    await bestiary(owner, { pets: PETS.map((key) => [key]), equipped: PETS[0], chests: [['astral', 'daily']] });
+    const grown = await student(`evoluciona.${size}`, 'Lucía');
+    await bestiary(grown, { pets: [['zorro_grafito', 1, 150, 1]], equipped: 'zorro_grafito' });
+    const last = await student(`evoluciona.tres.${size}`, 'Mara');
+    await bestiary(last, { pets: [['dragon_infinito', 2, 700, 1]], equipped: 'dragon_infinito' });
+}
+scene(SISTEMA, 'cofre-abierto', ALL_SIZES, 'El instante en que se abre, con el destello en el color de la rareza que salió.', async (size) => {
+    const page = await chestDialog(`cofre.abierto.${size}`, size, { reducedMotion: 'no-preference' });
+    // se queda en ese cuadro: el temporizador que sigue a la revelación no corre
+    await page.evaluate(() => {
+        const real = window.setTimeout;
+        window.setTimeout = (run, ms, ...rest) => (ms === 420 ? 0 : real(run, ms, ...rest));
+    });
+    await page.click('.celebration-next');
+    await page.waitForSelector('.is-bursting .is-chest[data-state=open]');
+    return page;
+});
+scene(SISTEMA, 'cofre-nueva-especie', ALL_SIZES, 'Revelación de una especie nueva: queda equipada por ser la primera.', async (size) => {
+    const page = await chestDialog(`cofre.primero.${size}`, size, { reducedMotion: 'no-preference' });
+    await pass(page);
+    await expectText(page, '#celebration-title', '¡Nueva especie!');
+    if (await page.locator('.celebration-next').innerText() !== 'Siguiente') fail('no encadena el logro «Primer pacto»');
+    await page.waitForTimeout(1500);
+    return page;
+});
+scene(SISTEMA, 'cofre-repetida', ALL_SIZES, 'Criatura repetida: se vuelve esencia.', async (size) => {
+    const page = await chestDialog(`cofre.repetido.${size}`, size, { reducedMotion: 'no-preference' });
+    await pass(page);
+    await expectText(page, '#celebration-title', 'Ya la conocías');
+    await page.waitForTimeout(1500);
+    return page;
+});
+const evolve = async (username, size, options) => {
+    const page = await petsPage(username, size, options);
+    await page.click('#evolve');
+    await page.waitForSelector(CELEBRATION);
+    return page;
+};
+scene(SISTEMA, 'evolucion-etapa-2', ALL_SIZES, 'Evolución a la etapa 2.', async (size) => {
+    const page = await evolve(`evoluciona.${size}`, size, { reducedMotion: 'no-preference' });
+    await expectText(page, '.celebration-name', 'Zorro Trazador');
+    await page.waitForTimeout(2500);
+    return page;
+});
+scene(SISTEMA, 'evolucion-etapa-3', ALL_SIZES, 'Evolución de una mítica a su etapa máxima.', async (size) => {
+    const page = await evolve(`evoluciona.tres.${size}`, size, { reducedMotion: 'no-preference' });
+    await expectText(page, '.celebration-tag', 'Etapa 3 de 3');
+    await page.waitForTimeout(2500);
+    return page;
+});
+const still = async (page) => {
+    const moving = await page.evaluate(() => document.getAnimations().map((animation) => animation.animationName).filter((name) => name && name !== 'celebration-fade'));
+    if (moving.length) fail(`se mueve: ${moving}`);
+};
+const quieta = await student('reducido', 'Nora');
+await bestiary(quieta, { pets: [['zorro_grafito', 1, 150, 1]], equipped: 'zorro_grafito', chests: [['pergamino', 'daily']] });
+scene(SISTEMA, 'movimiento-reducido', 360, 'Con prefers-reduced-motion: criaturas, cofre y evolución quietos.', async (size) => {
+    const page = await home('reducido', size);
+    await still(page);
+    await page.click('.familiar-link');
+    await petsReady(page);
+    await still(page);
+    await page.click('#chests-open');
+    await still(page);
+    await pass(page);
+    await still(page);
+    await passAll(page);
+    await page.click('.celebration-next');
+    await page.waitForSelector('dialog.celebration', { state: 'detached' });
+    await page.waitForFunction(() => document.activeElement.id === 'pets-title');
+    await page.click('#evolve');
+    await page.waitForSelector(CELEBRATION);
+    await still(page);
+    return page;
+});
+scene(SISTEMA, 'pausa', 390, 'El botón de pausa detiene a las criaturas, y se recuerda al volver al inicio.', async (size) => {
+    const page = await petsPage('bestia.coleccion', size, { reducedMotion: 'no-preference' });
+    const states = () => page.evaluate(() => [...new Set([...document.querySelectorAll('.is-pet:not(.is-unknown) .pixels')].map((node) => getComputedStyle(node).animationPlayState))].join());
+    if (await states() !== 'running') fail('no se mueven');
+    await page.click('#pet-pause');
+    if (await states() !== 'paused') fail('no se detienen');
+    await page.goto(`${BASE}/index.html`);
+    await homeReady(page);
+    if (await states() !== 'paused') fail('se olvida al cambiar de página');
+    return page;
+});
+await collector('cofre.sin.red', 'Ofelia', { chests: [['pergamino', 'daily']] });
+scene(SISTEMA, 'cofre-sin-conexion', 360, 'Sin internet al abrir: el cofre sigue cerrado y «Reintentar» lo vuelve a pedir.', async (size) => {
+    const page = await chestDialog('cofre.sin.red', size);
+    await page.route('**/rpc/open_chest', (route) => route.abort());
+    await page.click('.celebration-next');
+    await page.waitForSelector('.celebration-error');
+    if (await page.locator('.celebration-next').innerText() !== 'Reintentar') fail('no deja repetir');
+    page.problems = page.problems.filter((text) => !text.includes('ERR_FAILED'));
+    return page;
+});
+
+const ruta = await learner('ruta.completa', 'Paula', FIVE, { gender: 'female', limit: 5 });
+await bestiary(ruta, { pets: [['ajolote_tinta', 1, 0, 1], ['zorro_grafito', 1, 100, 1]], equipped: 'ajolote_tinta', essence: 60 });
+scene(SISTEMA, 'ruta-completa', 390, 'Estudio → cofre → Bestiario (equipar, invertir, evolucionar, probabilidades) → inicio sin repetir → Logros. La captura es el álbum al final.', async (size) => {
+    const page = await study('ruta.completa', size);
+    await finish(page, { celebrating: true });
+    await page.waitForSelector(CELEBRATION);
+    const titles = [];
+    while (await page.locator('.celebration-next').innerText() !== 'Listo') {
+        titles.push(await shownTitle(page));
+        await pass(page);
+    }
+    if (!titles.includes('¡Ganaste un cofre!') || !/^(¡Nueva especie!|Ya la conocías)$/.test(titles[titles.indexOf('¡Ganaste un cofre!') + 1] ?? await shownTitle(page))) fail(`orden: ${titles}`);
+    await dismiss(page, () => page.click('.celebration-next'));
+    await page.click('#summary-home');
+    await page.waitForURL(/index\.html/);
+    await homeReady(page);
+    if (await visible(page, '#news')) fail(`se celebra dos veces: ${await page.locator('#news').innerText()}`);
+    await page.click('.familiar-link');
+    await petsReady(page);
+    if (await visible(page, '#chests')) fail('el cofre sigue por abrir');
+    await page.click('[data-pet=zorro_grafito] .pet-equip');
+    await page.waitForSelector('[data-pet=zorro_grafito].is-equipped');
+    await page.click('#invest-toggle');
+    await page.getByRole('button', { name: 'Completar etapa (+50)' }).click();
+    await page.click('#invest-go');
+    await page.waitForSelector('#evolve:not([hidden])');
+    await page.click('#evolve');
+    await page.waitForSelector(CELEBRATION);
+    await expectText(page, '.celebration-name', 'Zorro Trazador');
+    await passAll(page);
+    if (!(await page.locator('.celebration-step').innerText()).includes('Metamorfosis')) fail('no encadena el logro de evolucionar');
+    await dismiss(page, () => page.click('.celebration-next'));
+    await page.waitForFunction(() => document.querySelector('#companion-stage').textContent.includes('etapa 2'));
+    await page.click('#odds-open');
+    await page.keyboard.press('Escape');
+    if (await page.evaluate(() => document.activeElement.id) !== 'odds-open') fail('el foco no vuelve a «Probabilidades»');
+    await page.click('.site-nav a[href$="index.html"]');
+    await homeReady(page);
+    if (await visible(page, '#news')) fail('la evolución se celebra otra vez en el inicio');
+    await expectText(page, '#familiar-name', 'Zorro Trazador');
+    await page.click('.site-nav a[href$="achievements.html"]');
+    await page.waitForSelector('#album[aria-busy=false]');
+    if (!/^\d+ de 32 desbloqueados$/.test(await page.locator('.album-count').innerText())) fail(await page.locator('.album-count').innerText());
+    return page;
+});
+scene(SISTEMA, 'logros', ALL_SIZES, 'Álbum con 11 de 32: los del Bestiario en su propio grupo.', async (size) => {
+    const page = await album('bestia.coleccion', size);
+    await expectText(page, '.album-count', '11 de 32 desbloqueados');
+    return page;
+});
+scene(SISTEMA, 'panel', [1280, 390, 360], 'Panel: «Bestiario (7 / 15)» junto a «Logros (11 / 32)», de solo lectura.', async (size) => {
+    const page = await admin(size, 'alumnos', size === 1280 ? 900 : 1500);
+    await openStudent(page, 'bestia.coleccion');
+    const toggle = page.locator('[aria-controls=student-bestiary]');
+    if (await toggle.getAttribute('aria-expanded') !== 'false') fail('la sección no empieza cerrada');
+    await onlySection(page, 'bestiary');
+    await expectText(page, '[aria-controls=student-bestiary]', 'Bestiario (7 / 15)');
+    await expectText(page, '[aria-controls=student-achievements]', 'Logros (11 / 32)');
+    await expectText(page, '.pet-companion', 'Dragón de las Series Dragón del Infinito, etapa 2. 420 XP de 700.');
+    return page;
+});
+scene(SISTEMA, 'panel-sin-criaturas', 1280, 'Panel de quien todavía no abre ningún cofre.', async (size) => {
+    const page = await admin(size, 'alumnos', 900);
+    await openStudent(page, 'bestia.nueva');
+    await onlySection(page, 'bestiary');
+    await expectText(page, '[aria-controls=student-bestiary]', 'Bestiario (0 / 15)');
+    return page;
+});
+
+const chestTour = async (size, options) => {
+    const page = await open(size, options);
+    await page.goto(`${BASE}/dev/chests-tour.html`);
+    await page.waitForSelector('html[data-ready]');
+    return page;
+};
+scene(SISTEMA, 'recorrido', ALL_SIZES, 'Herramienta local: los cuatro cofres, cada rareza, repetidas, evoluciones y casos especiales.', (size) => chestTour(size));
+scene(SISTEMA, 'recorrido-secuencia', 1280, 'Puntos → Perfect → Estrella → Rango → Cofre → Logro, con sus seis sonidos en orden y sin solaparse.', async (size) => {
+    const page = await chestTour(size, { reducedMotion: 'no-preference' });
+    await listen(page);
+    await page.click('#sequence');
+    for (;;) {
+        const sealed = await page.locator('.celebration-next').innerText() === 'Abrir cofre';
+        if (!sealed) await page.waitForFunction(() => window.heard.at(-1)?.[0] === 'end', null, { timeout: 15000 });
+        const last = await page.locator('.celebration-next').innerText() === 'Listo';
+        await pass(page);
+        if (last) break;
+        await page.waitForTimeout(150);
+    }
+    await page.waitForFunction(() => document.querySelector('#status').textContent);
+    const status = await page.locator('#status').innerText();
+    if (!status.includes('synth/chime → session/perfect/perfecto → milestone/star/estrella_ganada → milestone/rank_up/subiste_de_rango → synth/chest → milestone/achievement/logro')) fail(status);
+    const heard = await page.evaluate(() => window.heard);
+    if (heard.some(([type], i) => type !== (i % 2 ? 'end' : 'start'))) fail(`se solapan: ${JSON.stringify(heard)}`);
+    return page;
+});
+scene(SISTEMA, 'recorrido-todo', 1280, 'Cada botón del recorrido se abre y se cierra; con el silencio puesto no suena nada y en «Reducido» nada se mueve.', async (size) => {
+    const page = await chestTour(size, { reducedMotion: 'no-preference' });
+    await page.click('#mute');
+    await page.selectOption('#motion', 'reduced');
+    for (const button of await page.locator('.variants button').all()) {
+        const label = await button.innerText();
+        await button.click();
+        await page.waitForSelector(CELEBRATION);
+        await still(page);
+        if (label === 'Sin internet al abrir') {
+            await page.click('.celebration-next');
+            await page.getByRole('button', { name: 'Reintentar' }).click();
+            await page.waitForSelector('.celebration-step.is-found');
+        }
+        await passAll(page).catch((error) => fail(`${label}: ${error.message}`));
+        await page.click('.celebration-next');
+        await page.waitForSelector('dialog.celebration', { state: 'detached' });
+        if (!(await page.locator('#status').innerText()).startsWith('No sonó nada')) fail(`${label}: sonó en silencio`);
+    }
     return page;
 });
 
@@ -1121,7 +1495,7 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 }));
 const TITLES = {
     login: 'login.html', inicio: 'index.html', estudio: 'study.html', 'mis-tarjetas': 'cards.html', panel: 'admin.html', audios: 'dev/audio-tour.html',
-    logros: 'Logros', celebraciones: 'Celebraciones',
+    logros: 'Logros', celebraciones: 'Celebraciones', 'bestiario-sistema': 'Bestiario y cofres',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {

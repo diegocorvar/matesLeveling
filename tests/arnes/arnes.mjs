@@ -20,9 +20,10 @@ import { delimiter, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
-const PG_PORT = 5576;
-const API_PORT = 5577;
-const PORT = 5578;
+/** Tres puertos seguidos. Con otro ARNES_PORT, dos corridas caben a la vez. */
+const PG_PORT = Number(process.env.ARNES_PORT || 5576);
+const API_PORT = PG_PORT + 1;
+const PORT = PG_PORT + 2;
 export const BASE = `http://127.0.0.1:${PORT}`;
 const KEY = 'sb_publishable_prueba';
 const SECRET = 'secreto-de-prueba-de-al-menos-32-caracteres';
