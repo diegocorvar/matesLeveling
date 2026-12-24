@@ -1,0 +1,218 @@
+/*
+ * «Logros»: un álbum de sellos, una lista por categoría. El sello lleva la rareza (forma y color);
+ * los colores base y los de rareza vienen de styles.css.
+ */
+
+.album {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: 26rem;
+    padding:
+        var(--space-5)
+        max(var(--space-5), env(safe-area-inset-right))
+        max(var(--space-6), env(safe-area-inset-bottom))
+        max(var(--space-5), env(safe-area-inset-left));
+}
+
+.album h1 {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+/* ---------- Resumen ---------- */
+
+.album-count {
+    margin-top: var(--space-2);
+    color: var(--color-text-muted);
+}
+
+.album-unlocked {
+    color: var(--color-text);
+    font-family: var(--font-display);
+    font-size: 2.5rem;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.album[aria-busy='true'] p[data-load] {
+    margin-inline: 0;
+}
+
+.album-bar {
+    height: 0.5rem;
+    margin-top: var(--space-2);
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--color-track);
+}
+
+.album-bar span {
+    display: block;
+    width: calc(var(--done, 0) * 100%);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-points);
+}
+
+.album-start {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    text-wrap: balance;
+}
+
+/* ---------- Filtro ---------- */
+
+.album-filter {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+
+.album-filter button {
+    min-height: 2.75rem;
+    padding-inline: var(--space-1);
+    border: 2px solid #6f6f6f;
+    border-radius: 0.75rem;
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.album-filter button[aria-pressed='true'] {
+    border-color: var(--color-points);
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+
+.album-filter button:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .album-filter button:hover {
+        color: var(--color-text);
+    }
+}
+
+.album-none {
+    color: var(--color-text-muted);
+    text-align: center;
+}
+
+/* ---------- Categorías y sellos ---------- */
+
+.album-groups {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+}
+
+.group-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-2);
+}
+
+.album h2 {
+    color: var(--color-text);
+    font-size: 1.125rem;
+}
+
+.group-head p {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.badge-list {
+    padding-inline: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    list-style: none;
+}
+
+.badge {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-4);
+    padding-block: var(--space-4);
+}
+
+.badge + .badge {
+    border-top: 1px solid var(--color-border);
+}
+
+.badge-body {
+    min-width: 0;
+}
+
+.badge h3 {
+    font-size: 1.0625rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.badge-text {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.badge-meta {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+}
+
+.badge-rarity {
+    color: var(--rarity);
+    font-weight: 800;
+}
+
+.badge:not(.is-unlocked) h3 {
+    color: var(--color-text-muted);
+}
+
+.badge:not(.is-unlocked) .badge-rarity {
+    color: inherit;
+}
+
+/* ---------- Escritorio: dos columnas de categorías ---------- */
+
+@media (min-width: 56rem) {
+    .album {
+        max-width: 54rem;
+    }
+
+    .album-head,
+    .album-start,
+    .album-filter {
+        width: 100%;
+        max-width: 24rem;
+    }
+
+    .album-groups {
+        display: block;
+        columns: 2;
+        column-gap: var(--space-5);
+    }
+
+    .album-group {
+        break-inside: avoid;
+        margin-bottom: var(--space-5);
+    }
+}

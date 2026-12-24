@@ -70,6 +70,16 @@ export async function getWeek(today = mexicoDay()) {
 
 const getStarCard = () => run(db().from('star_cards').select('earned, pending_delivery, spent, on_card').single());
 
+/* ---------- Logros ---------- */
+
+/**
+ * El álbum completo, en el orden del catálogo: cada logro activo con «unlocked_at» si ya es suyo.
+ * Un secreto pendiente llega sin llave, nombre, condición, rareza ni icono: lo oculta el servidor.
+ */
+export async function getAchievements() {
+    return run(db().from('achievement_album').select('*').order('category_order').order('sort_order'));
+}
+
 /* ---------- Inicio ---------- */
 
 export async function getHome(gender) {

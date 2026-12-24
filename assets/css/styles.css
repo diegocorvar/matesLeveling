@@ -23,6 +23,11 @@
     --color-perfect: #3ee6a8;
     --color-track: #111111;
     --color-focus: #ffc629;
+    /* Rareza de los logros */
+    --rarity-common: #94a3b8;
+    --rarity-rare: #7c8bff;
+    --rarity-epic: #c08bff;
+    --rarity-legendary: #ffc629;
 
     /* Tipografía */
     --font-body: ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -81,7 +86,7 @@ body {
 
 .site-nav {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     width: 100%;
     max-width: 26rem;
     padding:
@@ -98,6 +103,7 @@ body {
     border-bottom: 2px solid var(--color-border);
     color: var(--color-text-muted);
     font-weight: 700;
+    text-align: center;
     text-decoration: none;
     touch-action: manipulation;
 }
@@ -683,4 +689,56 @@ h2 {
         border-width: 4px;
         border-color: Highlight;
     }
+}
+
+/* ---------- Logros: el sello (achievement-emblems.js) ---------- */
+
+.rarity-common { --rarity: var(--rarity-common); }
+.rarity-rare { --rarity: var(--rarity-rare); }
+.rarity-epic { --rarity: var(--rarity-epic); }
+.rarity-legendary { --rarity: var(--rarity-legendary); }
+
+.emblem {
+    flex: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    color: var(--rarity);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.emblem-frame {
+    fill: color-mix(in srgb, currentColor 16%, transparent);
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+.emblem-ring {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1;
+}
+
+.emblem-glyph {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.25;
+}
+
+.emblem-dot {
+    fill: currentColor;
+}
+
+/* pendiente: la misma silueta, punteada y apagada */
+.emblem.is-locked {
+    color: #7d7d7d;
+}
+
+.is-locked .emblem-frame {
+    fill: none;
+    stroke-dasharray: 3 4;
+}
+
+.is-locked .emblem-ring {
+    stroke-dasharray: 2 4;
 }

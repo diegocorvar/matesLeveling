@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#191919">
+    <title>Logros</title>
+    <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/achievements.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+    <script type="module" src="./assets/js/achievements.js"></script>
+</head>
+<body class="student-page">
+    <nav class="site-nav" aria-label="Principal">
+        <a href="./index.html">Inicio</a>
+        <a href="./achievements.html" aria-current="page">Logros</a>
+        <a href="./cards.html">Mis tarjetas</a>
+    </nav>
+
+    <main class="album" id="album" aria-busy="true">
+        <header class="album-head">
+            <h1>Logros</h1>
+            <p class="album-count"><span class="album-unlocked" id="album-unlocked" data-load></span> de <span id="album-total" data-load></span> desbloqueados</p>
+            <div class="album-bar" id="album-bar" role="progressbar" aria-label="Logros desbloqueados" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+                <span></span>
+            </div>
+        </header>
+
+        <div class="album-start" id="album-start" hidden>
+            <p>Todavía no tienes ninguno. El primer sello se gana estudiando.</p>
+            <a class="big-button" href="./study.html">IR A ESTUDIAR</a>
+        </div>
+
+        <div class="album-filter" role="group" aria-label="Mostrar">
+            <button type="button" data-filter="all" aria-pressed="true">Todos</button>
+            <button type="button" data-filter="unlocked" aria-pressed="false">Obtenidos</button>
+            <button type="button" data-filter="locked" aria-pressed="false">Pendientes</button>
+        </div>
+        <p class="sr-only" id="album-status" role="status"></p>
+        <p class="album-none" id="album-none" hidden></p>
+
+        <div class="album-groups" id="album-groups"></div>
+    </main>
+
+    <main class="load-error" id="load-error" hidden>
+        <h1>No se pudo cargar</h1>
+        <p id="load-error-text" role="alert"></p>
+        <button type="button" class="big-button" id="load-retry">Reintentar</button>
+    </main>
+</body>
+</html>
