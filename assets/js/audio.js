@@ -25,6 +25,9 @@ export const POOLS = {
     'milestone/achievement': ['logro'],
 };
 
+/** Campanazo de los puntos de clase: se sintetiza aquí, no tiene archivo. */
+export const CHIME = 'synth/chime';
+
 export const clipsOf = (folder) => POOLS[folder].map((name) => `${folder}/${name}`);
 
 /** Pausa entre dos voces encadenadas. */
@@ -170,6 +173,25 @@ function unlock() {
     }
 }
 
+/** Dos notas suaves que se apagan solas. */
+function ring() {
+    const out = context.createGain();
+    out.connect(context.destination);
+    const at = context.currentTime;
+    for (const [hertz, delay] of [[784, 0], [1174.7, 0.13]]) {
+        const note = context.createOscillator();
+        const volume = context.createGain();
+        note.frequency.value = hertz;
+        volume.gain.setValueAtTime(0.0001, at + delay);
+        volume.gain.exponentialRampToValueAtTime(0.16, at + delay + 0.015);
+        volume.gain.exponentialRampToValueAtTime(0.0001, at + delay + 0.7);
+        note.connect(volume).connect(out);
+        note.start(at + delay);
+        note.stop(at + delay + 0.7);
+    }
+    return { ms: 850, stop: () => out.disconnect() };
+}
+
 function start(clip, done) {
     let over = false;
     let timeout = null;
@@ -192,7 +214,12 @@ function start(clip, done) {
     tell('start', clip);
     const buffer = buffers.get(clip);
     try {
-        if (context && buffer) {
+        if (clip === CHIME) {
+            // sin Web Audio no hay campanazo, y no pasa nada
+            const bell = context ? ring() : { ms: 0, stop };
+            stop = bell.stop;
+            giveUp(bell.ms);
+        } else if (context && buffer) {
             const source = context.createBufferSource();
             source.buffer = buffer;
             source.connect(context.destination);
@@ -241,14 +268,13 @@ function say(clip) {
 }
 
 export const sound = {
-    /** Prepara las voces: primero las de tarjeta, que son las que corren prisa. */
-    init() {
+    /** Prepara esas voces (todas, si no se dice): primero las de tarjeta, que corren prisa. */
+    init(folders = Object.keys(POOLS)) {
         prefs = loadAudioPrefs();
         // «pointerup», «click» y «keydown» cuentan como gesto del usuario; «pointerdown» no siempre
         for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
             document.addEventListener(type, unlock, { capture: true, passive: true });
         }
-        const folders = Object.keys(POOLS);
         const isCard = (folder) => folder.startsWith('card/');
         Promise.all(folders.filter(isCard).flatMap(clipsOf).map(preload))
             .then(() => folders.filter((f) => !isCard(f)).flatMap(clipsOf).forEach(preload));
@@ -267,6 +293,11 @@ export const sound = {
     /** Una voz concreta, sin que cuente como la última de su contexto. */
     play(clip) {
         if (!this.muted) say(clip);
+    },
+
+    /** Igual, pero a continuación de lo que esté sonando. */
+    follow(clip) {
+        if (!this.muted) queue.add(clip);
     },
 
     stop() {
@@ -299,8 +330,12 @@ export const sound = {
         if (clip && !this.muted) say(clip);
     },
 
-    /** Resultado de la sesión y después los hitos, a continuación de lo que esté sonando. */
-    sessionEnd(summary, options) {
-        if (!this.muted) queue.add(...endPools(summary, options).map(fromPool));
+    /**
+     * Resultado de la sesión y después los hitos, a continuación de lo que esté sonando. Con
+     * milestones = false solo el resultado: los hitos los dice su celebración (celebrations.js).
+     */
+    sessionEnd(summary, { milestones = true, ...options } = {}) {
+        const pools = milestones ? endPools(summary, options) : [sessionPool(summary)];
+        if (!this.muted) queue.add(...pools.map(fromPool));
     },
 };
