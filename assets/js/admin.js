@@ -3,15 +3,18 @@
 import { currentProfessor, signInProfessor, signOutProfessor } from './admin-auth.js';
 import { adminError } from './admin-client.js';
 import { contentIsDirty, initContent, loadContent, saveContent, showContent } from './admin-content.js';
+import { initLessons, lessonsAreDirty, showLessons } from './admin-lessons.js';
 import { initSettings, settingsAreDirty, showSettings } from './admin-settings.js';
 import { initStudents, showStudents, studentsAreDirty } from './admin-students.js';
 import { $, ask, busy, onSessionLost, place, status } from './admin-ui.js';
 import { toApiError } from './supabase-client.js';
 
-const TABS = ['mazos', 'agregar', 'explorar', 'alumnos', 'ajustes'];
+const TABS = ['mazos', 'agregar', 'explorar', 'clases', 'alumnos', 'ajustes'];
 let tab = null;
 /** El profesor de la sesión, una vez cargado el panel. */
 let professor = null;
+/** ¿Hay algo escrito sin guardar en alguna pestaña? */
+const isDirty = () => Boolean(professor) && (contentIsDirty() || lessonsAreDirty() || studentsAreDirty() || settingsAreDirty());
 
 /* ================= Acceso ================= */
 
@@ -101,8 +104,7 @@ $('#gate-form').addEventListener('submit', (event) => {
 });
 
 async function signOut() {
-    const dirty = professor && (contentIsDirty() || studentsAreDirty() || settingsAreDirty());
-    if (dirty && !await ask({ title: 'Hay cambios sin guardar', body: 'Si cierras la sesión, se pierden.', ok: 'Cerrar sesión' })) return;
+    if (isDirty() && !await ask({ title: 'Hay cambios sin guardar', body: 'Si cierras la sesión, se pierden.', ok: 'Cerrar sesión' })) return;
     leaving = true;
     await signOutProfessor();
     // de cero: que no quede en la página nada de lo que se veía
@@ -132,6 +134,7 @@ function route() {
     if (tab !== 'mazos') status($('#deck-status'), '');
     document.querySelectorAll('[popover]:popover-open').forEach((popover) => popover.hidePopover());
     showContent(tab);
+    if (tab === 'clases') showLessons();
     if (tab === 'alumnos') showStudents();
     if (tab === 'ajustes') showSettings();
 }
@@ -142,6 +145,7 @@ function go(next) {
 }
 
 initContent(go);
+initLessons();
 initStudents();
 initSettings();
 
@@ -161,7 +165,7 @@ document.addEventListener('keydown', (event) => {
 
 let leaving = false;
 window.addEventListener('beforeunload', (event) => {
-    if (!leaving && professor && (contentIsDirty() || studentsAreDirty() || settingsAreDirty())) event.preventDefault();
+    if (!leaving && isDirty()) event.preventDefault();
 });
 window.addEventListener('hashchange', () => {
     if (professor && tabOf(location.hash) !== tab) route();

@@ -49,11 +49,3 @@ export const embedUrl = (id) => `https://www.youtube-nocookie.com/embed/${checke
 
 /** «6:40» o «1:02:30», como lo exige la base. */
 export const isDuration = (text) => /^\d{1,2}(:[0-5]\d){1,2}$/.test(text);
-
-/** «6:40» → «6 minutos y 40 segundos», para el lector de pantalla. */
-export function spokenDuration(text) {
-    const units = [['segundo', 'segundos'], ['minuto', 'minutos'], ['hora', 'horas']];
-    const parts = text.split(':').map(Number).reverse()
-        .map((n, i) => (n ? `${n} ${units[i][n === 1 ? 0 : 1]}` : '')).filter(Boolean).reverse();
-    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts.join('');
-}

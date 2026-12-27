@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    embedUrl, isDuration, parseVideoId, spokenDuration, thumbnailUrl, watchUrl,
+    embedUrl, isDuration, parseVideoId, thumbnailUrl, watchUrl,
 } from '../assets/js/youtube.js';
 
 const ID = 'dQw4w9WgXcQ';
@@ -63,11 +63,7 @@ test('las direcciones solo se arman con un identificador válido', () => {
     }
 });
 
-test('la duración se escribe como en YouTube y se lee con palabras', () => {
+test('la duración se escribe como en YouTube', () => {
     for (const text of ['6:40', '0:59', '12:05', '1:02:30']) assert.ok(isDuration(text), text);
     for (const text of ['', '640', '6:4', '6:60', '6.40', '1:2:30', ' 6:40', '6:40\n']) assert.ok(!isDuration(text), text);
-    assert.equal(spokenDuration('6:40'), '6 minutos y 40 segundos');
-    assert.equal(spokenDuration('1:01:00'), '1 hora y 1 minuto');
-    assert.equal(spokenDuration('1:02:30'), '1 hora, 2 minutos y 30 segundos');
-    assert.equal(spokenDuration('5:00'), '5 minutos');
 });

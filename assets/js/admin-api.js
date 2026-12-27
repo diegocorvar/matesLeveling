@@ -1,5 +1,5 @@
 /*
- * Mazos, tarjetas y ajustes del panel. RLS solo se lo permite al profesor. Los nombres de tablas,
+ * Mazos, tarjetas, clases y ajustes del panel. RLS solo se lo permite al profesor. Los nombres de tablas,
  * vistas y funciones son los de supabase/migrations/.
  */
 
@@ -65,6 +65,34 @@ async function countStudied(column, ids) {
 
 export const countStudiedInDecks = (deckIds) => countStudied('deck_id', deckIds);
 export const isCardStudied = async (id) => await countStudied('id', [id]) > 0;
+
+/* ---------- Clases ---------- */
+
+const VIDEO = 'id, topic_id, title, description, youtube_video_id, duration_label, sort_order, is_enabled';
+const inOrder = (a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at);
+
+/** Todos los temas en su orden, también los ocultos, con sus videos en «videos». */
+export async function getLessons() {
+    const rows = await all(() => db().from('lesson_topics')
+        .select(`id, title, description, deck_id, sort_order, is_enabled, created_at, lesson_videos(${VIDEO}, created_at)`).order('id'));
+    return rows.sort(inOrder).map(({ lesson_videos: videos, ...topic }) => ({ ...topic, videos: videos.sort(inOrder) }));
+}
+
+// el id lo pone el panel: repetir tras un corte no los duplica. Uno nuevo queda oculto
+export const saveTopic = (row) => query(db().from('lesson_topics').upsert(row));
+export const saveVideo = (row) => query(db().from('lesson_videos').upsert(row));
+
+const enable = (table) => (id, enabled) => query(db().from(table).update({ is_enabled: enabled }).eq('id', id).select('id').single());
+export const setTopicEnabled = enable('lesson_topics');
+export const setVideoEnabled = enable('lesson_videos');
+
+/** Con el tema se van sus videos. */
+export const deleteTopic = (id) => query(db().from('lesson_topics').delete().eq('id', id));
+export const deleteVideo = (id) => query(db().from('lesson_videos').delete().eq('id', id));
+
+/** Guardan el orden completo, de una vez. */
+export const reorderTopics = (ids) => rpc('reorder_lesson_topics', { p_ids: ids });
+export const reorderVideos = (topicId, ids) => rpc('reorder_lesson_videos', { p_topic_id: topicId, p_ids: ids });
 
 /* ---------- Ajustes ---------- */
 

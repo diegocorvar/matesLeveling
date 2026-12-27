@@ -47,6 +47,7 @@
             <a href="#mazos" data-tab="mazos">Mazos</a>
             <a href="#agregar" data-tab="agregar">Agregar</a>
             <a href="#explorar" data-tab="explorar">Explorar</a>
+            <a href="#clases" data-tab="clases">Clases</a>
             <a href="#alumnos" data-tab="alumnos">Alumnos</a>
             <a href="#ajustes" data-tab="ajustes">Ajustes</a>
         </nav>
@@ -125,6 +126,21 @@
                 <div class="edit-pane" id="edit-pane" hidden>
                     <button type="button" class="btn back-to-list" id="back-to-list">← Volver a la lista</button>
                     <div class="editor" id="browse-editor"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Clases -->
+        <section class="view view-decks" data-view="clases" aria-label="Clases" hidden>
+            <div class="decks lessons" id="lessons">
+                <p class="status" id="lessons-loading" role="status">Cargando…</p>
+                <div id="lessons-body" hidden>
+                    <p class="auto-note">Los alumnos ven solo lo habilitado, en este orden, en «Clases y repaso». Ver un video no da puntos ni premios.</p>
+                    <ul class="lesson-topics" id="lesson-topics"></ul>
+                    <p class="empty" id="lessons-empty">Todavía no hay temas. Crea el primero y pega los enlaces de sus videos.</p>
+                    <div id="new-topic-form"></div>
+                    <button type="button" class="btn btn-solid" id="new-topic" data-key="new-topic">+ Nuevo tema</button>
+                    <p class="status" id="lessons-status" role="status"></p>
                 </div>
             </div>
         </section>
