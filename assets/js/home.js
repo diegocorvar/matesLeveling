@@ -13,6 +13,7 @@ import { badgeSvg, recentFirst } from './achievement-emblems.js';
 import { VOICE_FOLDERS, celebrate, digest } from './celebrations.js';
 import { LAST_STAGE, chestSprite, experience, habitat, petSprite } from './bestiary.js';
 import { cheer, initGestures, initPetMotion } from './pet-motion.js';
+import { STARDUST_ICON, readyNotice, starsHint } from './stardust.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -93,8 +94,7 @@ function renderLevel(state) {
 
 function renderTotals(totals, starCard) {
     $('#stars-amount').textContent = totals.stars;
-    const owed = starCard.pending_delivery;
-    $('#stars-hint').textContent = `${Math.max(0, starCard.on_card)} en tu tarjeta${owed ? `, ${owed} por entregar` : ''}`;
+    $('#stars-hint').textContent = starsHint(starCard);
     $('#perfects-amount').textContent = totals.perfects;
     $('#perfects-hint').textContent = `${totals.app_perfects} en la app, ${totals.manual_perfects} en clase`;
     $('#points-amount').textContent = totals.points;
@@ -178,6 +178,18 @@ function renderLessons(topics) {
     $('#lessons-count').textContent = topics ? count(topics, 'tema disponible', 'temas disponibles') : 'Todavía no hay temas';
 }
 
+/** La Tienda: su saldo y, si ya juntó una tarjeta, el aviso para canjearla. Sin datos, no sale. */
+function renderShop(shop) {
+    $('#shop-card').hidden = !shop;
+    if (!shop) return;
+    const notice = readyNotice(shop.ready_star_blocks);
+    $('#shop-icon').innerHTML = STARDUST_ICON;
+    $('#shop-balance').textContent = `${shop.stardust_balance} de Polvo Estelar`;
+    $('#shop-card').classList.toggle('is-ready', Boolean(notice));
+    $('#shop-ready').textContent = notice;
+    $('#shop-ready').hidden = !notice;
+}
+
 /** El aviso de novedades. El diálogo espera a que lo abra: sin un toque, el móvil no deja sonar nada. */
 function renderNews(events) {
     shown.news = events;
@@ -244,6 +256,7 @@ function render(home) {
     renderTotals(home.totals, home.starCard);
     renderWeek(home.week);
     renderFamiliar(home.bestiary);
+    renderShop(home.shop);
     renderLessons(home.lessonTopics);
     renderLatest(home.achievements);
     renderNews(home.news);

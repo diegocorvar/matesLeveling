@@ -721,7 +721,7 @@ h2 {
     }
 }
 
-/* Clases y repaso: toda la tarjeta es el enlace */
+/* Clases y repaso, y la Tienda: toda la tarjeta es el enlace */
 .lessons-card {
     display: flex;
     align-items: center;
@@ -750,11 +750,11 @@ h2 {
     height: 3rem;
 }
 
-.lessons-card rect {
+#lessons-card rect {
     fill: var(--color-primary);
 }
 
-.lessons-card path {
+#lessons-card path {
     fill: var(--color-text);
 }
 
