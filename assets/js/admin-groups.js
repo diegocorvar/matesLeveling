@@ -424,7 +424,7 @@ function topicsSection(body, say, group, changed, rename) {
         changed();
         paint();
     });
-    const toLessons = (topic) => el('a', { href: '#clases', 'aria-label': `Ver «${topic.title}» en Clases`, onclick: () => openTopic(topic.id) }, 'Ver en Clases');
+    const toLessons = (topic) => el('a', { href: '#clases', 'aria-label': `Ver en Clases: ${topic.title}`, onclick: () => openTopic(topic.id) }, 'Ver en Clases');
 
     function topicRow(topic) {
         const waiting = !topic.is_enabled;
