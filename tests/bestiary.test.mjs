@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import {
-    PET_RARITIES, RARITY_CYCLE, SPECIES_KEYS, chestSprite, emptyCollection, experience, guaranteedIn, habitat, nextRarity, nextStage, petSprite, rankSpan, rarityLabel,
+    PET_RARITIES, RARITY_CYCLE, SPECIES_KEYS, cardArt, chestSprite, emptyCollection, experience, guaranteedIn, habitat, nextRarity, nextStage, petSprite, rankSpan, rarityLabel,
 } from '../assets/js/bestiary.js';
 
 const at = (path) => new URL(`../${path}`, import.meta.url);
@@ -44,6 +44,20 @@ test('cada especie tiene su hábitat de 160×96, sin pérdida y ligero', () => {
         assert.ok(existsSync(at(`scripts/habitats/scenes/${key}.py`)), key);
     }
     assert.ok(total < 40_000, `los 15 pesan ${total}`);
+});
+
+test('cada especie tiene su carta vertical de 120×168, sin pérdida y ligera', () => {
+    assert.deepEqual(readdirSync(at('assets/habitats-card')).sort(), species.map((key) => `${key}.webp`).sort());
+    let total = 0;
+    for (const key of species) {
+        assert.deepEqual(lossless(`assets/habitats-card/${key}.webp`), [120, 168], key);
+        total += readFileSync(at(`assets/habitats-card/${key}.webp`)).length;
+        const html = cardArt(key);
+        assert.ok(existsSync(new URL(/src="([^"]+)"/.exec(html)[1])), key);
+        assert.match(html, /alt=""/, 'es decorativa');
+        assert.ok(existsSync(at(`scripts/habitats/cards/${key}.py`)), key);
+    }
+    assert.ok(total < 40_000, `las 15 pesan ${total}`);
 });
 
 test('la galería enseña todas las especies y todos los cofres', () => {

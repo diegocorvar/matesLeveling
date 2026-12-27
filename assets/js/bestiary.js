@@ -54,6 +54,10 @@ export function petSprite(key, stage, { unknown = false } = {}) {
 export const habitat = (key) => (
     `<span class="habitat" aria-hidden="true"><img src="${sheet(`habitats/${key}`)}" alt="" width="160" height="96" decoding="async" draggable="false"></span>`);
 
+/** El fondo vertical de su carta: 120×168, con la criatura parada en la fila 104. También es decorativo. */
+export const cardArt = (key) => (
+    `<img class="card-art" src="${sheet(`habitats-card/${key}`)}" alt="" width="120" height="168" decoding="async" draggable="false">`);
+
 /** state: 'closed', 'opening' o 'open'. */
 export const chestSprite = (type, state = 'closed') => (
     `<span class="sprite is-chest" aria-hidden="true" data-state="${state}">`
