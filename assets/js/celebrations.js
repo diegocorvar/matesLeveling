@@ -84,6 +84,7 @@ const CHEST_ORIGIN = {
     daily: 'Por terminar tu sesión diaria.',
     extended: 'Por seguir estudiando con buena puntería.',
     perfect_upgrade: 'Tu Perfect lo subió de nivel.',
+    admin_grant: 'Te lo dio el profe.',
 };
 
 /** Lo que salió de un cofre: «found» es la respuesta de open_chest(). */
