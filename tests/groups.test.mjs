@@ -42,6 +42,6 @@ test('lo que dice la tarjeta del inicio', () => {
     const members = (n) => [{ is_self: true }, ...Array.from({ length: n }, () => ({ is_self: false }))];
     assert.equal(groupLine({ group: null, members: [] }), 'Aún sin grupo');
     assert.equal(groupLine({ group, members: members(0) }), 'GRUPO090127 · solo tú por ahora');
-    assert.equal(groupLine({ group, members: members(1) }), 'GRUPO090127 · 1 compañero');
-    assert.equal(groupLine({ group, members: members(8) }), 'GRUPO090127 · 8 compañeros');
+    assert.equal(groupLine({ group, members: members(1) }), 'GRUPO090127 · 1\u00a0compañero');
+    assert.equal(groupLine({ group, members: members(8) }), 'GRUPO090127 · 8\u00a0compañeros');
 });

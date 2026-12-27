@@ -33,5 +33,6 @@ export function groupLine({ group, members }) {
     if (!group) return 'Aún sin grupo';
     const others = members.filter((member) => !member.is_self).length;
     if (!others) return `${group.code} · solo tú por ahora`;
-    return `${group.code} · ${others} ${others === 1 ? 'compañero' : 'compañeros'}`;
+    // espacio duro: si no cabe en un renglón, se parte después del código
+    return `${group.code} · ${others}\u00a0${others === 1 ? 'compañero' : 'compañeros'}`;
 }

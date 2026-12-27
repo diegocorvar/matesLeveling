@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#191919">
+    <title>Compañeros</title>
+    <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/sprites.css">
+    <link rel="stylesheet" href="./assets/css/ranks.css">
+    <link rel="stylesheet" href="./assets/css/pets.css">
+    <link rel="stylesheet" href="./assets/css/pet-card.css">
+    <link rel="stylesheet" href="./assets/css/classmates.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+    <script type="module" src="./assets/js/classmates.js"></script>
+</head>
+<body class="student-page">
+    <nav class="site-nav" aria-label="Principal">
+        <a href="./index.html">Inicio</a>
+        <a href="./achievements.html">Logros</a>
+        <a href="./cards.html">Mis tarjetas</a>
+    </nav>
+
+    <main class="pets classmates" id="classmates" aria-busy="true">
+        <header class="pets-head">
+            <div>
+                <h1>Compañeros</h1>
+                <p class="group-line" id="group-line" hidden><b id="group-code"></b> <span class="group-done" id="group-done" hidden>Grupo finalizado</span></p>
+                <p class="group-name" id="group-name" data-load></p>
+            </div>
+            <div class="pets-switches" id="switches">
+                <button type="button" class="pet-pause" id="pet-pause" aria-label="Pausar animaciones" aria-pressed="false"></button>
+                <button type="button" class="pet-mute" id="pet-mute" aria-label="Silenciar criaturas" aria-pressed="false"></button>
+            </div>
+        </header>
+        <p class="classmates-note" id="note" hidden></p>
+        <ul class="mate-grid" id="mates" aria-label="Integrantes del grupo"></ul>
+    </main>
+
+    <main class="load-error" id="load-error" hidden>
+        <h1>No se pudo cargar</h1>
+        <p id="load-error-text" role="alert"></p>
+        <button type="button" class="big-button" id="load-retry">Reintentar</button>
+    </main>
+
+    <dialog class="pet-dialog" id="mate-dialog" aria-labelledby="mate-owner mate-dialog-title" aria-modal="true">
+        <!-- la carta la pone pet-card.js, la misma del Bestiario; esto va en su parte de abajo -->
+        <template id="mate-more">
+            <div class="mate-owner">
+                <span class="mate-emblem" id="mate-emblem"></span>
+                <p><b id="mate-owner"></b> <span id="mate-rank"></span></p>
+            </div>
+        </template>
+        <div class="pet-card-actions">
+            <button type="button" class="button-secondary" data-close>Cerrar</button>
+        </div>
+    </dialog>
+</body>
+</html>

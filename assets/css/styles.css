@@ -758,6 +758,19 @@ h2 {
     fill: var(--color-text);
 }
 
+/* el filo del color de la tarjeta separa a quien está delante */
+#classmates-card path {
+    fill: var(--color-text);
+    stroke: var(--color-surface);
+    stroke-width: 2.5;
+    paint-order: stroke;
+}
+
+#classmates-card .is-behind {
+    fill: var(--color-points);
+    stroke: none;
+}
+
 .lessons-card-text {
     display: flex;
     flex: 1;
@@ -1110,10 +1123,19 @@ h2 {
         grid-column: auto;
     }
 
-    /* si de la Tienda y las clases solo llegó una, ocupa la fila */
-    .home-progress:has(> #shop-card[hidden]) > #lessons-card,
-    .home-progress:has(> #lessons-card[hidden]) > #shop-card {
+    /*
+     * La Tienda y las clases, a la par; Compañeros, en su propia fila. Si falta una de las tres, las otras dos van
+     * juntas; si solo llegó una, ocupa la fila.
+     */
+    .home-progress > #classmates-card,
+    .home-progress:has(> #classmates-card[hidden]):has(> #shop-card[hidden]) > #lessons-card,
+    .home-progress:has(> #classmates-card[hidden]):has(> #lessons-card[hidden]) > #shop-card {
         grid-column: 1 / -1;
+    }
+
+    .home-progress:has(> #shop-card[hidden]):not(:has(> #lessons-card[hidden])) > #classmates-card,
+    .home-progress:has(> #lessons-card[hidden]):not(:has(> #shop-card[hidden])) > #classmates-card {
+        grid-column: auto;
     }
 
     .home-progress .lessons-card {
@@ -1214,8 +1236,8 @@ h2 {
     }
 
     /*
-     * Rango y cifras primero; la Tienda y las clases, después. El HTML queda como en el teléfono: entre lo
-     * que recibe el foco (Tienda, clases, «Ver todos») el orden que se ve es el mismo.
+     * Rango y cifras primero; la Tienda, las clases y Compañeros, después. El HTML queda como en el teléfono: entre lo
+     * que recibe el foco (Tienda, clases, Compañeros, «Ver todos») el orden que se ve es el mismo.
      */
     .home-progress > .lessons-card {
         order: 1;

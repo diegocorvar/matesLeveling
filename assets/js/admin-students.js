@@ -278,7 +278,7 @@ function openDetail(student) {
     // una prueba cambia además los puntos y el historial
     const tried = () => Promise.all([changed(), rewards.refresh(), shop.refresh()]);
     const profile = section('profile', 'Cuenta y perfil', (body, say) => profileSection(body, say, student));
-    const companions = section('group', 'Grupo y compañeros', (body, say) => groupSection(body, say, student, () => assignments.refresh()));
+    const companions = section('companions', 'Grupo y compañeros', (body, say) => groupSection(body, say, student, () => assignments.refresh()));
     const assignments = section('assignments', 'Asignaciones', (body, say) => assignmentsSection(body, say, student, content));
     const rewards = section('rewards', 'Premios y tarjetita física', (body, say) => rewardsSection(body, say, student, rewarded));
     const shop = section('shop', 'Tienda y canjes (Polvo Estelar)', (body, say, rename) => shopSection(body, say, student, () => reloadStudent(student.id), rename));

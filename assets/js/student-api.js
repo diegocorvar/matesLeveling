@@ -207,6 +207,20 @@ export async function getLessons() {
     return rows.map(({ lesson_videos: videos, deck_id: deckId, ...topic }) => ({ ...topic, videos, deck: pathOf.get(deckId) ?? null }));
 }
 
+/* ---------- Compañeros ---------- */
+
+/**
+ * { group: { code, name, is_archived } o null, members: [...] }, ya en orden alfabético. El servidor decide quién sale y
+ * qué se sabe de cada quien: nunca puntos, premios ni identificadores.
+ */
+const askClassmates = async () => (await rpc('get_classmates')) ?? { group: null, members: [] };
+
+/** Lo mismo, con las paletas de los rangos para pintarlos. */
+export async function getClassmates() {
+    const [book, ranks] = await Promise.all([askClassmates(), getRanks()]);
+    return { ...book, themes: ranks.map((rank) => rank.rank_themes) };
+}
+
 async function countTopics() {
     return (await run(db().from('lesson_topics').select('id'))).length;
 }
@@ -214,7 +228,7 @@ async function countTopics() {
 /* ---------- Inicio ---------- */
 
 export async function getHome(gender) {
-    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, bestiary, lessonTopics, shop, news] = await Promise.all([
+    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, bestiary, lessonTopics, classmates, shop, news] = await Promise.all([
         getRank(gender),
         run(db().from('student_totals').select('points, stars, perfects, app_perfects, manual_perfects').single()),
         getStarCard(),
@@ -236,6 +250,10 @@ export async function getHome(gender) {
             console.warn(`Sin clases: ${error.message}`);
             return null;
         }),
+        askClassmates().catch((error) => {
+            console.warn(`Sin compañeros: ${error.message}`);
+            return null;
+        }),
         getShop().catch((error) => {
             console.warn(`Sin Tienda: ${error.message}`);
             return null;
@@ -252,6 +270,7 @@ export async function getHome(gender) {
         achievements,
         bestiary,
         lessonTopics,
+        classmates,
         shop: shop && { stardust_balance: shop.stardust_balance, ready_star_blocks: shop.ready_blocks },
         news: news ?? [],
         openPoints: pointsOf(open),

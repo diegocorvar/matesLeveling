@@ -6,6 +6,7 @@ import { loadPage } from './load-state.js';
 import { mexicoDay } from './srs.js';
 import { RANKS, weekDays, weekHint, weekView } from './gamification.js';
 import { applyTheme, decorateBar, frameSvg, setPalettes } from './ranks-theme.js';
+import { groupLine } from './groups.js';
 import { levelFor, levelHint, levelUp } from './levels.js';
 import { cryOf, sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
@@ -178,6 +179,12 @@ function renderLessons(topics) {
     $('#lessons-count').textContent = topics ? count(topics, 'tema disponible', 'temas disponibles') : 'Todavía no hay temas';
 }
 
+/** Su grupo y cuántos compañeros tiene. Sin datos, la tarjeta no sale. */
+function renderClassmates(book) {
+    $('#classmates-card').hidden = !book;
+    if (book) $('#classmates-count').textContent = groupLine(book);
+}
+
 /** La Tienda: su saldo y, si ya juntó una tarjeta, el aviso para canjearla. Sin datos, no sale. */
 function renderShop(shop) {
     $('#shop-card').hidden = !shop;
@@ -258,6 +265,7 @@ function render(home) {
     renderFamiliar(home.bestiary);
     renderShop(home.shop);
     renderLessons(home.lessonTopics);
+    renderClassmates(home.classmates);
     renderLatest(home.achievements);
     // los de una sesión a medias se celebran al cerrarla
     const level = levelUp({ total: home.rank.points, gained: classPoints(home.news), later: home.openPoints }, home.ranks);
