@@ -1,7 +1,8 @@
 /*
  * El nivel del alumno, del 1 al 100. Sale solo de sus puntos totales y de lo que pide el último rango de la
  * base (public.ranks): el nivel 100 llega justo con ese rango, aunque el profesor mueva los umbrales. No se
- * guarda, no da nada y no se celebra: es una meta cercana mientras falta mucho para el siguiente rango.
+ * guarda y no da nada: es una meta cercana mientras falta mucho para el siguiente rango. Subir sí se celebra
+ * (levelUp()).
  * Sin DOM ni datos.
  */
 
@@ -38,6 +39,28 @@ export function levelFor(totalPoints, maxRankPoints) {
     const to = levelThreshold(level + 1, maxRankPoints);
     // sin redondear hacia arriba: 100 % es solo el nivel máximo
     return { level, isMax: false, missing: to - points, progressPct: Math.floor(((points - from) / (to - from)) * 100) };
+}
+
+/**
+ * La subida de nivel que dejan los puntos que se están celebrando, como un evento de celebrations.js, o null si no
+ * cambió de nivel. Subir varios de golpe es una sola.
+ *
+ * Nada se anota: cada tramo de puntos se celebra una vez porque lo que se celebrará después se aparta.
+ *   total   los puntos de hoy (student_ranks)
+ *   gained  los que se celebran ahora: los de la sesión recién cerrada o los de clase por ver
+ *   later   los que ya están en el total pero se celebrarán en otro momento
+ * Un ajuste del profesor no es ni lo uno ni lo otro: mueve el punto de partida y no se celebra.
+ * ranks: el catálogo, de menor a mayor. El color es el del rango que tenía antes de subir.
+ */
+export function levelUp({ total, gained, later = 0 }, ranks) {
+    const after = total - later;
+    const before = after - gained;
+    if (!ranks?.length || !Number.isFinite(before) || !Number.isFinite(after) || gained <= 0) return null;
+    const top = ranks.at(-1).min_points;
+    const [from, to] = [levelFor(before, top), levelFor(after, top)];
+    if (!from || to.level <= from.level) return null;
+    const { theme_key: theme } = ranks.filter((rank) => rank.min_points <= before).at(-1) ?? ranks[0];
+    return { kind: 'level_up', from, to, theme_key: theme, refs: [] };
 }
 
 /** Lo que se lee bajo la barra. */

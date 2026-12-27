@@ -1025,6 +1025,17 @@ repaso ni logros.
 - **La subida de rango se anota al verla.** Antes la anotaba `complete_session()`, y quien cerraba la
   pestaña se la perdía. Ahora solo la anuncia. `celebrated_rank_id` nunca baja: perder un rango por una
   corrección y recuperarlo no lo repite. Si se subieron varios, se celebra el actual.
+- **La subida de nivel no está aquí.** La base no guarda niveles, así que `level_up` la calcula la página (`levelUp()` en
+  `levels.js`) y va después de las estrellas y antes del rango. No necesitó migración. Compara el nivel con y sin los
+  puntos que se están celebrando: los de la sesión recién cerrada, en el estudio; los de `points_class` pendientes, en el
+  inicio. Los que ya están en el total pero se celebran en otro momento (los de clase sin ver o los de una sesión de hoy sin
+  terminar) se apartan, y así cada tramo sale una vez. Una corrección solo mueve el punto de partida. Por no guardarse:
+  - si se cierra la pestaña antes de ver el diálogo del estudio, esa subida ya no sale en el inicio (el Perfect, la
+    estrella, el rango, el cofre y los logros sí);
+  - los puntos de una sesión que se dejó a medias y no se terminó ese día suben el nivel sin celebrarlo;
+  - si una corrección baja el nivel, volver a subirlo se celebra otra vez.
+
+  Si algún día importa, basta una columna `students.celebrated_level`, como `celebrated_rank_id`.
 - **Retroactivo**: la migración da por visto todo lo ganado hasta ese momento y pone a cada alumno en su
   rango de hoy, para no inundar a quien ya usa la app.
 

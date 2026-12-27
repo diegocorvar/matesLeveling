@@ -37,7 +37,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `assets/js/bestiary.js` + `assets/css/sprites.css` | Dibujo de criaturas, hábitats y cofres, su animación y las cuentas de etapas, experiencia, seguro y filtro (sin DOM) |
 | `assets/js/pet-gestures.js` | Gestos y símbolos de las criaturas: cuadros, cuál toca y cada cuánto (sin DOM) |
 | `assets/js/pet-motion.js` | Los ejecuta, y el botón que pausa a las criaturas |
-| `assets/js/pet-card.js` + `assets/css/pet-card.css` | La carta de una especie: marco por rareza, inclinación con el cursor y destello |
+| `assets/js/pet-card.js` + `assets/css/pet-card.css` | La carta de una especie, la misma en la ficha y al salir de un cofre: marco por rareza, inclinación con el cursor, destello y grito |
 | `assets/pets/`, `assets/chests/` | Sprites del bestiario y los cofres. Los escribe `generate_bestiary.py`: no se editan a mano |
 | `assets/habitats/` | El fondo de cada especie. Los escribe `generate_habitats.py`: no se editan a mano |
 | `assets/habitats-card/` | El fondo vertical de su carta. Los escribe `generate_card_art.py`: no se editan a mano |
@@ -77,21 +77,21 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `assets/js/answer-checker.js` | Validar respuestas, elegir el modo, generar las 4 opciones |
 | `assets/js/srs.js` | Reglas de Anki: orden de la cola, intervalos de los botones, instancia nueva y día de México. `parity` lo compara con el SQL |
 | `assets/js/gamification.js` | Semana para pintar y rangos de la vista previa; modelo de premios para `parity` |
-| `assets/js/levels.js` | Nivel del 1 al 100: umbrales, avance y lo que se lee (sin DOM) |
+| `assets/js/levels.js` | Nivel del 1 al 100: umbrales, avance, lo que se lee y cuándo se sube, `levelUp()` (sin DOM) |
 | `assets/js/ranks-theme.js` + `assets/css/ranks.css` | Aspecto de los rangos: paleta, emblema, marco, barra y subida; y la placa y la barra del nivel |
-| `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio y efectos del Bestiario (`sfx/`, los escribe `generate_bestiary_sfx.py`) |
+| `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio y efectos del Bestiario y del nivel (`sfx/`, los escribe `generate_bestiary_sfx.py`) |
 | `assets/js/profile.js` | Diálogo de nombre y foto del inicio |
 | `tests/*.test.mjs` | Pruebas sin dependencias: `node --test` |
 | `tests/screenshots-recorrido.mjs` + `tests/arnes/` | Capturas de todas las pantallas contra una base local (ver «Capturas») |
 | `dev/audio-tour.html` | Recorrido local de las voces, con marcas y reporte. No se publica ni se enlaza |
 | `dev/celebrations-tour.html` | Recorrido local de las celebraciones, con datos de ejemplo. Tampoco se publica ni se enlaza |
-| `dev/chests-tour.html` | Recorrido local de cofres y evoluciones. Tampoco se publica ni se enlaza |
+| `dev/chests-tour.html` | Recorrido local de cofres, cartas, evoluciones y subidas de nivel. Tampoco se publica ni se enlaza |
 | `dev/sfx-tour.html` | Recorrido local de los efectos: cada archivo, la cadena completa y los gritos por etapa. Tampoco se publica ni se enlaza |
 | `dev/bestiary-tour.html` | Galería del bestiario, los cofres y sus emblemas. Tampoco se publica ni se enlaza |
 | `scripts/generate_bestiary.py` + `scripts/bestiary/` | Dibuja el bestiario y los cofres (necesita Python con Pillow y numpy) |
 | `scripts/generate_habitats.py` + `scripts/habitats/` | Dibuja los 15 hábitats con el pincel de las criaturas (mismos requisitos) |
 | `scripts/generate_card_art.py` + `scripts/habitats/cards/` | Dibuja los 15 fondos verticales de las cartas, con la paleta y las piezas de su hábitat |
-| `scripts/generate_bestiary_sfx.py` + `scripts/audio/` | Sintetiza los efectos del Bestiario (necesita Python con numpy, scipy y Pillow, y `ffmpeg`) |
+| `scripts/generate_bestiary_sfx.py` + `scripts/audio/` | Sintetiza los efectos del Bestiario y el de subir de nivel (necesita Python con numpy, scipy y Pillow, y `ffmpeg`) |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces, sin tocar `sfx/` (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Árbol de mazos y rutas `Padre::Hijo` (funciones puras) |
 | `assets/css/styles.css` | Tokens de color, tipografía y estilos del inicio |
@@ -333,8 +333,8 @@ nombres femeninos. No pide sesión, no consulta Supabase y no guarda nada.
 
 ### Niveles (`levels.js`)
 
-Del 1 al 100, para que algo se mueva casi cada día mientras falta mucho para el siguiente rango. **No se guarda, no da puntos ni
-premios y no se celebra**: se calcula en la página con los puntos totales y el `min_points` del último rango de la base.
+Del 1 al 100, para que algo se mueva casi cada día mientras falta mucho para el siguiente rango. **No se guarda y no da puntos ni
+premios**; subir sí se celebra. Se calcula en la página con los puntos totales y el `min_points` del último rango de la base.
 
 - `umbral(n) = round(último × ((n − 1) / 99) ^ 1.45)`, y como mínimo `n − 1` para que nunca haya dos iguales. El último rango se lee
   de `ranks` en cada carga: si el profesor lo mueve, los niveles se reacomodan solos. Más allá de él, `Nivel máximo`.
@@ -342,6 +342,10 @@ premios y no se celebra**: se calcula en la página con los puntos totales y el 
 - Un último rango de menos de 99 puntos cuenta como 99. Sin catálogo de rangos, `levelFor()` da `null` y no se muestra.
 - Se ve en la tarjeta de rango del inicio (placa, barra fina y «Faltan 18 puntos para el nivel 58») y en el panel, en el
   encabezado del detalle del alumno, junto al rango y los puntos.
+- **Subir se celebra** (`level_up`) sin nada en la base: `levelUp({ total, gained, later })` compara el nivel antes y después de los puntos
+  que se están celebrando. En el estudio, los de esa sesión; en el inicio, los de clase por ver. `later` aparta los que ya están en el total
+  pero se celebrarán en otro momento, así cada tramo sale una vez. Varios niveles de golpe son un solo paso (`Nivel 1 → Nivel 3`).
+- Un ajuste o un rango de prueba no se celebran: solo mueven el punto de partida. Sus límites están en «Celebraciones» de `supabase/DESIGN.md`.
 
 ### Logros del Grimorio
 
@@ -362,7 +366,7 @@ ni cambian el repaso. La regla exacta de cada una está en «Logros» de `supaba
 
 ### Celebraciones
 
-Puntos de clase, Perfect, estrella, rango, cofre y logros, en ese orden, en un `<dialog>` de una tarjeta por
+Puntos de clase, Perfect, estrella, nivel, rango, cofre y logros, en ese orden, en un `<dialog>` de una tarjeta por
 paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en «Celebraciones» de
 `supabase/DESIGN.md`.
 
@@ -379,7 +383,12 @@ paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en
   suman a los pasos siguientes. Hasta 3 por diálogo. «Saltar» lo deja sin abrir y sigue avisando. Sin internet
   sigue cerrado y se puede volver a tocar. El recién comprado en la Tienda (`committed`) no trae «Saltar» ni se cierra con Escape
   hasta abrirlo; si falla, sí. Invita con tres latidos (menos de 5 s, WCAG 2.2.2) y se queda quieto.
-- La evolución usa el mismo diálogo, pero la arma `pets.js`: no es algo pendiente del servidor.
+- **Lo que sale**: una especie nueva, en su carta (`speciesCard()`), con «¡Nueva especie!» donde la ficha dice la etapa y sin nada que elegir.
+  El diálogo crece antes de pintarla (`has-card`) y cabe entera desde 320×568. Se inclina, destella y se toca como en la ficha. Una repetida
+  sigue en su tarjeta pequeña, con «+10 de Esencia».
+- **Nivel**: placa con el número nuevo, `Nivel X → Nivel Y` y su barra; más breve que el rango. En el 100, «¡Nivel máximo!» en oro.
+- Mientras se ve una criatura hay un botón de pausa junto al silencio (WCAG 2.2.2).
+- La evolución usa el mismo diálogo, pero la arma `pets.js`; y la subida de nivel, `levels.js`: no son algo pendiente del servidor.
 - Movimiento reducido: mismas tarjetas, sin animación.
 
 ## Clases y repaso (`lessons.html`)
@@ -429,7 +438,7 @@ Videos de YouTube por tema, en desplegables (`<details>`). **No dan puntos ni pr
   no se muestra nada.
 - Botón de silencio (`aria-pressed`) en `study.html`, persistido.
 
-### Efectos del Bestiario (`assets/audio/sfx/`)
+### Efectos del Bestiario y del nivel (`assets/audio/sfx/`)
 
 Sintetizados en Python, estilo 16 bits, sin grabaciones: mono, 80 kbps, −17 LUFS. Están en `SFX`, no en `POOLS`:
 **ninguna página los descarga de entrada**; se piden con `sound.prepare()` al saber que van a sonar.
@@ -437,17 +446,19 @@ Sintetizados en Python, estilo 16 bits, sin grabaciones: mono, 80 kbps, −17 LU
 | Momento | Cadena |
 |---|---|
 | Tocar un cofre | `chest/shake_<cofre>` → `chest/reveal_<rareza>` → grito de la cría, o `chest/essence_gain` si es repetida → al pasar a la tarjeta del logro, su voz |
+| Subir de nivel | `level/level_up` (1.1 s) |
 | Evolucionar | `evolution/evolve_s2` o `evolve_s3` → grito en la nueva etapa |
-| Tocar una criatura en `pets.html` (colección, ficha o familiar) o al familiar del inicio | Su grito, con salto y destello |
+| Tocar una criatura en `pets.html` (colección, ficha o familiar) al familiar del inicio o a la que acaba de salir de un cofre | Su grito, con salto y destello |
 
 - Un solo archivo por especie. La etapa cambia la velocidad y con ella el tono (`CRY_RATES`: 1.14, 1, 0.88); se
   pide con `cryOf(especie, etapa)`, que da `sfx/pets/<especie>@<etapa>`.
 - Van en la misma cola que las voces: nunca se enciman. Tocar algo corta lo anterior.
 - El silencio también está arriba en `pets.html`, y vale para el inicio.
-- **Cambiar uno**: editar su función en `scripts/audio/` (`chests.py`, `evolutions.py`, `cries.py`) y ejecutar
+- **Cambiar uno**: editar su función en `scripts/audio/` (`chests.py`, `evolutions.py`, `cries.py`, `levels.py`) y ejecutar
   `python scripts/generate_bestiary_sfx.py <nombre>` (`--check` para medir sin escribir). Revisa duración, volumen,
   pico y que se oiga en un teléfono; deja `medidas.md` y los espectrogramas en `.impeccable/capturas/sonidos-cofre/`.
-- El acorde de la evolución coincide con la aparición (`BURST_AT` en `celebrations.js`): si se mueve, cambiar ambos.
+- El acorde de la evolución coincide con la aparición (`BURST_AT` en `celebrations.js`): si se mueve, cambiar ambos. Igual, la última
+  nota de `level_up` entra a los 0.34 s, cuando aparece el número nuevo (`level-in` en `celebrations.css`).
 - **Escucharlos**: `http://127.0.0.1:5501/dev/sfx-tour.html`.
 
 **Agregar o cambiar una voz**: copiar el MP3 en su carpeta, sumarlo a `POOLS` si es nuevo y
@@ -484,7 +495,7 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
 - **Rareza**: un solo botón que recorre `Todas`, `Común`, `Rara`, `Épica`, `Mítica` y vuelve (`nextRarity()`), de ancho fijo. Se
   combina con los tres de estado. Sin coincidencias, `emptyCollection()` dice por qué y «Ver todas» quita los dos filtros.
 - **Tarjeta**: `.pet-face` abre la ficha y `Equipar` es otro botón, a su lado. No anidarlos.
-- **Ficha**: es una carta vertical de 5 a 7 (`pet-card.css`), con su fondo de `assets/habitats-card/` de orilla a orilla y las acciones
+- **Ficha**: es una carta vertical de 5 a 7 (`createCard()` de `pet-card.js`; lo propio de la ficha, en `pets.css`), con su fondo de `assets/habitats-card/` de orilla a orilla y las acciones
   fuera, debajo. A 2.5 px por píxel del dibujo en el teléfono de 360 (300×420, criatura de 160 px) y a 3 donde caben (360×504, 192 px).
   Entera y sin deslizar en 360×740. Arriba, etapa, nombre y rareza; abajo, leyenda, experiencia, las tres etapas y la fecha.
 - La tira de etapas cambia la criatura y suena en su tono; las que faltan son siluetas deshabilitadas. «Evolucionar» sale aunque no
@@ -576,7 +587,8 @@ con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vi
 `.impeccable/capturas/bestiario-habitats/`; con `tienda-polvo-estelar`, en
 `.impeccable/capturas/tienda-polvo-estelar/`; con `inicio-familiar-niveles`, en
 `.impeccable/capturas/inicio-familiar-niveles/` (mide en los píxeles que ningún hábitat deje ver su orilla); con `fullart-tienda`, en
-`.impeccable/capturas/fullart-tienda/` (cartas y Tienda). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
+`.impeccable/capturas/fullart-tienda/` (cartas y Tienda); con `fullart-desbloqueo-nivel`, en
+`.impeccable/capturas/fullart-desbloqueo-nivel/` (la carta al salir de un cofre y la subida de nivel). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
 alumno los usa.
 YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.

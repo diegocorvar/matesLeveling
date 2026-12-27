@@ -23,13 +23,23 @@
     border: 0;
 }
 
+/* ni sus títulos, a los de la carta */
+.tour .pet-card h2 {
+    margin-top: 3px;
+}
+
+.tour .celebration .pet-cry {
+    padding: 0;
+    background: none;
+}
+
 .tour .celebration .celebration-next {
     min-height: 3.75rem;
     border-radius: var(--radius);
     background: var(--color-primary);
 }
 
-.tour .celebration :is(.celebration-skip, .celebration-mute) {
+.tour .celebration :is(.celebration-skip, .celebration-mute, .pet-pause) {
     min-height: 2.75rem;
     padding-inline: var(--space-3);
     background: none;

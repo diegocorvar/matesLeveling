@@ -116,27 +116,12 @@
     </main>
 
     <dialog class="pet-dialog" id="pet-dialog" aria-labelledby="pet-dialog-title" aria-modal="true">
-        <div class="pet-card-spot">
-            <article class="pet-card" id="pet-card">
-                <div class="pet-card-face">
-                    <div class="pet-card-art" id="pet-dialog-art" aria-hidden="true"></div>
-                    <header class="pet-card-top">
-                        <p class="pet-card-stage" id="pet-dialog-stage"></p>
-                        <p class="pet-card-rarity" id="pet-dialog-rarity"></p>
-                        <h2 id="pet-dialog-title"></h2>
-                        <p class="pet-card-species" id="pet-dialog-species"></p>
-                    </header>
-                    <div class="pet-dialog-scene" id="pet-dialog-scene"></div>
-                    <div class="pet-card-foot">
-                        <p class="pet-card-lore" id="pet-dialog-lore"></p>
-                        <div class="pet-dialog-xp" id="pet-dialog-xp"></div>
-                        <ol class="pet-dialog-stages" id="pet-dialog-stages" aria-label="Etapas"></ol>
-                        <p class="pet-card-facts" id="pet-dialog-facts"></p>
-                    </div>
-                    <span class="pet-card-foil" aria-hidden="true"></span>
-                </div>
-            </article>
-        </div>
+        <!-- la carta la pone pet-card.js, la misma que sale al abrir un cofre; esto va en su parte de abajo -->
+        <template id="pet-dialog-more">
+            <div class="pet-dialog-xp" id="pet-dialog-xp"></div>
+            <ol class="pet-dialog-stages" id="pet-dialog-stages" aria-label="Etapas"></ol>
+            <p class="pet-card-facts" id="pet-dialog-facts"></p>
+        </template>
         <div class="pet-card-actions">
             <button type="button" class="big-button" id="pet-dialog-evolve" hidden>Evolucionar</button>
             <button type="button" class="button-secondary" data-close>Cerrar</button>

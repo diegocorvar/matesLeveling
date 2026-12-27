@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_LEVEL, levelFor, levelHint, levelThreshold } from '../assets/js/levels.js';
+import { MAX_LEVEL, levelFor, levelHint, levelThreshold, levelUp } from '../assets/js/levels.js';
 import { RANKS } from '../assets/js/gamification.js';
 
 /** Lo que pide el último rango en la semilla de la base. */
@@ -96,4 +96,74 @@ test('lo que se lee: plural, singular y máximo', () => {
     assert.equal(levelHint(levelFor(3, TOP)), 'Falta 1 punto para el nivel 2');
     assert.equal(levelHint(levelFor(3449, TOP)), 'Faltan 51 puntos para el nivel 100');
     assert.equal(levelHint(levelFor(3500, TOP)), 'Nivel máximo');
+});
+
+/* ---------- Subir de nivel ---------- */
+
+const CATALOG = RANKS.map(({ min }, i) => ({ min_points: min, theme_key: `tema${i}` }));
+/** «1 → 3», o null si no sube. */
+const jump = (points) => {
+    const event = levelUp(points, CATALOG);
+    return event && `${event.from.level} → ${event.to.level}`;
+};
+
+test('sin cruzar un umbral no hay subida; al cruzarlo, sí', () => {
+    assert.equal(jump({ total: 3, gained: 3 }), null);
+    assert.equal(jump({ total: 4, gained: 1 }), '1 → 2');
+    assert.equal(jump({ total: 4, gained: 4 }), '1 → 2');
+    assert.equal(jump({ total: 5, gained: 1 }), null);
+});
+
+test('varios niveles de golpe son una sola subida', () => {
+    assert.equal(jump({ total: levelThreshold(3, TOP), gained: levelThreshold(3, TOP) }), '1 → 3');
+    assert.equal(jump({ total: 3500, gained: 3500 }), '1 → 100');
+});
+
+test('99 → 100 es la última: en el 100 ya no se sube', () => {
+    assert.equal(jump({ total: 3500, gained: 1 }), '99 → 100');
+    assert.equal(levelUp({ total: 3500, gained: 1 }, CATALOG).to.isMax, true);
+    assert.equal(jump({ total: 3600, gained: 50 }), null);
+    assert.equal(jump({ total: 9000, gained: 5000 }), null);
+});
+
+test('un ajuste del profesor no se celebra: solo cuentan los puntos ganados', () => {
+    // lo llevaron de 0 a 900 y no ganó nada
+    assert.equal(jump({ total: 900, gained: 0 }), null);
+    // el ajuste mueve el punto de partida, no el tamaño de la subida
+    assert.equal(jump({ total: 903, gained: 3 }), null);
+    assert.equal(levelUp({ total: 1262, gained: 3 }, CATALOG).from.level, 49);
+    // le quitaron más de lo que ganó: parte de menos de 0
+    assert.equal(jump({ total: 2, gained: 10 }), null);
+    assert.equal(jump({ total: 4, gained: 10 }), '1 → 2');
+});
+
+test('negativos y lo que no es un número no celebran nada', () => {
+    for (const bad of [NaN, undefined, 'x', Infinity]) {
+        assert.equal(jump({ total: bad, gained: 5 }), null, `total ${bad}`);
+        assert.equal(jump({ total: 100, gained: bad }), null, `gained ${bad}`);
+        if (bad !== undefined) assert.equal(jump({ total: 100, gained: 50, later: bad }), null, `later ${bad}`);
+    }
+    assert.equal(jump({ total: 100, gained: -50 }), null);
+    assert.equal(jump({ total: -100, gained: 50 }), null);
+    for (const ranks of [undefined, null, []]) assert.equal(levelUp({ total: 100, gained: 100 }, ranks), null);
+});
+
+test('cada tramo se celebra una vez, repartido entre el estudio y el inicio', () => {
+    // 20 de antes, 30 de clase sin ver y 14 de una sesión: 64 en total
+    const study = levelUp({ total: 64, gained: 14, later: 30 }, CATALOG);
+    const home = levelUp({ total: 64, gained: 30 }, CATALOG);
+    assert.deepEqual([study.from, study.to], [levelFor(20, TOP), levelFor(34, TOP)]);
+    assert.deepEqual(home.from, study.to);
+    assert.deepEqual(home.to, levelFor(64, TOP));
+    // y al revés: el inicio primero, con la sesión a medias
+    const first = levelUp({ total: 64, gained: 30, later: 14 }, CATALOG);
+    assert.deepEqual([first.from, first.to], [levelFor(20, TOP), levelFor(50, TOP)]);
+    // al recargar ya no queda nada por ver
+    assert.equal(jump({ total: 64, gained: 0 }), null);
+});
+
+test('lleva el color del rango que tenía antes de subir', () => {
+    assert.equal(levelUp({ total: 100, gained: 10 }, CATALOG).theme_key, 'tema0');
+    assert.equal(levelUp({ total: 110, gained: 10 }, CATALOG).theme_key, 'tema1');
+    assert.equal(levelUp({ total: 5, gained: 50 }, CATALOG).theme_key, 'tema0');
 });

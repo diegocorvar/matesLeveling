@@ -44,19 +44,28 @@ export function rankState(row, ranks, gender) {
         themeKey: row.theme_key,
         next: next && { name: nameFor(next.rank_names, gender) },
         missing: next ? next.min_points - points : 0,
+        points,
         progress: next ? Math.max(0, Math.floor(((points - row.min_points) / span) * 100)) : 100,
         level: levelFor(points, ranks.at(-1)?.min_points),
     };
 }
 
-/** Rango actual y paletas de todos, para vestir el inicio o la subida de rango. */
+/** Rango actual, el catálogo y las paletas de todos, para vestir el inicio o la subida de rango y de nivel. */
 export async function getRank(gender) {
     const [row, ranks] = await Promise.all([
         run(db().from('student_ranks').select('*').single()),
         getRanks(),
     ]);
-    return { rank: rankState(row, ranks, gender), themes: ranks.map((rank) => rank.rank_themes) };
+    return { rank: rankState(row, ranks, gender), ranks, themes: ranks.map((rank) => rank.rank_themes) };
 }
+
+/** Las sesiones de hoy sin cerrar en las que ya calificó algo. */
+const getOpenSessions = () => run(db().from('session_results').select('kind, points')
+    .eq('study_date', mexicoDay()).is('completed', false).gt('graded', 0));
+const pointsOf = (sessions) => sessions.reduce((sum, session) => sum + session.points, 0);
+
+/** Puntos de hoy que se celebrarán al cerrar su sesión. Ya cuentan en el total. */
+export const getOpenPoints = async () => pointsOf(await getOpenSessions());
 
 /** Días activos, Perfects de la app y estrellas de la semana en curso. */
 export async function getWeek(today = mexicoDay()) {
@@ -110,6 +119,7 @@ export async function getCelebrations() {
  * otra vez. Devuelve false si no se pudo: volverán a salir en el inicio, que es mejor que perderlos.
  */
 export async function acknowledgeCelebrations(refs, { retries = 2, delay = 1500 } = {}) {
+    if (!refs.length) return true;
     for (let attempt = 0; ; attempt++) {
         try {
             await rpc('acknowledge_celebrations', { p_refs: refs });
@@ -136,8 +146,22 @@ const play = (name, args) => rpc(name, args).catch((error) => {
     throw new ApiError('server', { message: error.cause.message, code: error.code, cause: error.cause });
 });
 
-/** Abre un cofre y devuelve lo que salió. Repetirla no sortea otra vez: sirve para reintentar. */
-export const openChest = (id) => play('open_chest', { p_chest_id: id });
+/** Lo más que un cofre ya abierto espera por la leyenda de lo que salió. */
+const LORE_MS = 1500;
+
+/**
+ * Abre un cofre y devuelve lo que salió. Repetirla no sortea otra vez: sirve para reintentar. De una especie nueva
+ * trae también su leyenda (description), para su carta; si no llega pronto, null, y la carta sale sin ella.
+ */
+export async function openChest(id) {
+    const found = await play('open_chest', { p_chest_id: id });
+    if (found.is_duplicate) return found;
+    const lore = run(db().from('pet_species').select('description').eq('key', found.species_key).single())
+        .then((row) => row.description)
+        .catch((error) => console.warn(`Sin leyenda: ${error.message}`));
+    const late = new Promise((resolve) => { setTimeout(resolve, LORE_MS); });
+    return { ...found, description: (await Promise.race([lore, late])) ?? null };
+}
 
 export const equipPet = (key) => play('equip_pet', { p_species_key: key });
 
@@ -197,7 +221,7 @@ export async function getHome(gender) {
         getWeek(),
         getQueue(),
         // respondida pero sin cerrar: se cerró la página justo después de la última tarjeta
-        run(db().from('session_results').select('kind').eq('study_date', mexicoDay()).is('completed', false).gt('graded', 0)),
+        getOpenSessions(),
         run(db().from('cards').select('id').limit(1)),
         // un adorno del inicio: si falla, el resto de la pantalla se muestra igual
         getAchievements().catch((error) => {
@@ -230,6 +254,7 @@ export async function getHome(gender) {
         lessonTopics,
         shop: shop && { stardust_balance: shop.stardust_balance, ready_star_blocks: shop.ready_blocks },
         news: news ?? [],
+        openPoints: pointsOf(open),
         study: {
             daily,
             extended: extended.length,

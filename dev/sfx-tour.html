@@ -8,6 +8,7 @@
     <title>Recorrido de sonidos</title>
     <link rel="icon" href="../assets/icons/star.webp" type="image/webp">
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="../assets/css/ranks.css">
     <link rel="stylesheet" href="../assets/css/sprites.css">
     <link rel="stylesheet" href="./audio-tour.css">
     <link rel="stylesheet" href="./sfx-tour.css">
@@ -17,7 +18,7 @@
     <!-- Herramienta local: no se publica (.vercelignore) ni se enlaza desde la app -->
     <main>
         <h1>Recorrido de sonidos</h1>
-        <p class="lead">Los efectos del Bestiario, con el mismo <code>audio.js</code> de la app. Debajo de cada uno está su archivo, por si hay que retocarlo. Se vuelven a generar con <code>python scripts/generate_bestiary_sfx.py &lt;nombre&gt;</code>.</p>
+        <p class="lead">Los efectos del Bestiario y el de subir de nivel, con el mismo <code>audio.js</code> de la app. Debajo de cada uno está su archivo, por si hay que retocarlo. Se vuelven a generar con <code>python scripts/generate_bestiary_sfx.py &lt;nombre&gt;</code>.</p>
 
         <div class="bar" role="group" aria-label="Controles del recorrido">
             <button type="button" id="mute" aria-pressed="false">Silenciar</button>
@@ -50,6 +51,12 @@
             <h2 id="evolution-title">Evolución</h2>
             <p class="lead">Con el grito de la nueva etapa al final. La criatura es la elegida en la cadena.</p>
             <ul class="effects" id="evolutions"></ul>
+        </section>
+
+        <section aria-labelledby="level-title">
+            <h2 id="level-title">Subir de nivel</h2>
+            <p class="lead">Al lado, los que suenan cerca en la cadena: no deben confundirse.</p>
+            <ul class="effects" id="levels"></ul>
         </section>
 
         <section aria-labelledby="pets-title">
