@@ -11,6 +11,7 @@
  *     node tests/screenshots-recorrido.mjs tarjetas-clases   formatos de tarjeta y clases, en .impeccable/capturas/tarjetas-clases/
  *     node tests/screenshots-recorrido.mjs bestiario-vivo-sandbox   gestos y herramientas de prueba, en .impeccable/capturas/bestiario-vivo-sandbox/
  *     node tests/screenshots-recorrido.mjs bestiario-habitats   hábitats, ficha, experiencia y filtro, en .impeccable/capturas/bestiario-habitats/
+ *     node tests/screenshots-recorrido.mjs inicio-familiar-niveles   familiar sin caja, Bestiario y niveles, en .impeccable/capturas/inicio-familiar-niveles/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -31,7 +32,7 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -1126,7 +1127,7 @@ const petsReady = (page) => page.waitForSelector('#pets[aria-busy=false]');
 /** Llega al Bestiario como el alumno: por la tarjeta del familiar. */
 async function petsPage(username, size, options) {
     const page = await home(username, size, options);
-    await page.click('.familiar-link');
+    await page.click('.bestiary-link');
     await petsReady(page);
     return page;
 }
@@ -1158,7 +1159,7 @@ const emilia = await student('bestia.nueva', 'Emilia', { gender: 'female' });
 await assignDeck(emilia, ALGEBRA);
 scene(SISTEMA, 'inicio-sin-familiar', ALL_SIZES, 'Inicio de quien no tiene criaturas: el cofre de pergamino y qué hacer para abrir uno.', async (size) => {
     const page = await home('bestia.nueva', size);
-    await expectText(page, '#familiar-hint', 'Termina tu primera sesión para abrir un cofre.');
+    await expectText(page, '#familiar-hint', 'Termina tu primera sesión para conseguir tu primer familiar');
     if (await page.locator('.site-nav a').count() !== 3) fail('las pestañas ya no son tres');
     return page;
 });
@@ -1167,13 +1168,13 @@ await unlock(flora, [...SOME, 'primer_pacto', 'metamorfosis', 'bestiario_en_marc
 scene(SISTEMA, 'inicio-familiar', ALL_SIZES, 'Inicio con el familiar equipado, su experiencia y el aviso de dos cofres por abrir.', async (size) => {
     const page = await home('bestia.coleccion', size, { reducedMotion: 'no-preference' });
     const text = await page.locator('#familiar').innerText();
-    for (const part of ['Dragón de las Series', '420 / 700 XP', '2 cofres por abrir', 'Ver Bestiario']) if (!text.includes(part)) fail(`falta «${part}»: ${text}`);
+    for (const part of ['Dragón de las Series', '420 / 700 XP', 'Tienes 2 cofres por abrir', 'Abrir Bestiario']) if (!text.includes(part)) fail(`falta «${part}»: ${text}`);
     return page;
 });
 await collector('bestia.lista', 'Gema', { pets: [['zorro_grafito', 1, 150, 1]], equipped: 'zorro_grafito' });
-scene(SISTEMA, 'inicio-listo-para-evolucionar', 360, 'Inicio con el aviso «¡Listo para evolucionar!».', async (size) => {
+scene(SISTEMA, 'inicio-listo-para-evolucionar', 360, 'Inicio con el aviso «¡Lista para evolucionar!».', async (size) => {
     const page = await home('bestia.lista', size);
-    if (!(await page.locator('#familiar').innerText()).includes('¡Listo para evolucionar!')) fail('no avisa');
+    if (!(await page.locator('#familiar').innerText()).includes('¡Lista para evolucionar!')) fail('no avisa');
     return page;
 });
 
@@ -1316,7 +1317,7 @@ await bestiary(quieta, { pets: [['zorro_grafito', 1, 150, 1]], equipped: 'zorro_
 scene(SISTEMA, 'movimiento-reducido', 360, 'Con prefers-reduced-motion: criaturas, cofre y evolución quietos.', async (size) => {
     const page = await home('reducido', size);
     await still(page);
-    await page.click('.familiar-link');
+    await page.click('.bestiary-link');
     await petsReady(page);
     await still(page);
     await page.click('#chests-open');
@@ -1372,7 +1373,7 @@ scene(SISTEMA, 'ruta-completa', 390, 'Estudio → cofre → Bestiario (equipar, 
     await page.waitForURL(/index\.html/);
     await homeReady(page);
     if (await visible(page, '#news')) fail(`se celebra dos veces: ${await page.locator('#news').innerText()}`);
-    await page.click('.familiar-link');
+    await page.click('.bestiary-link');
     await petsReady(page);
     if (await visible(page, '#chests')) fail('el cofre sigue por abrir');
     await page.click('[data-pet=zorro_grafito] .pet-equip');
@@ -2223,7 +2224,7 @@ async function live(username, size, options = MOVING, to = petsReady) {
     await page.waitForURL(/index\.html/);
     await homeReady(page);
     if (to === petsReady) {
-        await page.click('.familiar-link');
+        await page.click('.bestiary-link');
         await petsReady(page);
     }
     // el ratón se queda donde estaba el enlace; que no cuente como tocar a una criatura
@@ -2702,7 +2703,7 @@ scene(HABITATS, 'ficha-teclado', [360, 1280], 'Con el teclado: Enter abre la fic
     same(await inspected(page), 'zorro_grafito_s1');
     return page;
 });
-scene(HABITATS, 'inicio', ALL_SIZES, 'Inicio: el familiar en su hábitat, con las orillas fundidas en la tarjeta.', async (size) => {
+scene(HABITATS, 'inicio', ALL_SIZES, 'Inicio: el familiar en su hábitat, fundido con el fondo de la página.', async (size) => {
     const page = await home('habitat', size);
     await painted(page, '#familiar-art');
     return page;
@@ -2720,6 +2721,186 @@ scene(HABITATS, 'galeria', ALL_SIZES, 'dev/bestiary-tour.html con «Con su hábi
     await page.goto(`${BASE}/dev/bestiary-tour.html`);
     await page.getByLabel('Con su hábitat').check();
     await painted(page, '#species');
+    return page;
+});
+
+// ---------- Inicio: familiar sin caja, Bestiario y niveles ----------
+const NIVELES = 'inicio-familiar-niveles';
+/** Alumno con esos puntos y, si se dice, un familiar [clave, etapa, experiencia]. */
+async function leveled(username, name, points, pet = null, { gender = 'female', chests = [] } = {}) {
+    const id = await student(username, name, { gender });
+    await assignDeck(id, ALGEBRA);
+    if (points) await reward(id, 'points', points);
+    if (pet) await bestiary(id, { pets: [pet], equipped: pet[0], chests });
+    return id;
+}
+/** La placa, la barra y lo que se lee del nivel dicen lo mismo. */
+async function expectLevel(page, level, hint, percent) {
+    await expectText(page, '#level-badge', `Nivel ${level}`);
+    await expectText(page, '#level-hint', hint);
+    const bar = await page.locator('#level-bar').evaluate((node) => ({
+        now: node.getAttribute('aria-valuenow'),
+        text: node.getAttribute('aria-valuetext'),
+        drawn: Math.round(100 * node.firstElementChild.offsetWidth / node.offsetWidth),
+    }));
+    if (Number(bar.now) !== percent || bar.text !== `Nivel ${level}. ${hint}` || Math.abs(bar.drawn - percent) > 1) fail(`la barra del nivel dice ${JSON.stringify(bar)}, no ${percent}`);
+}
+/**
+ * El hábitat no deja ver su rectángulo: sin la criatura, todo su contorno es el color de la
+ * página, y hacia adentro el color cambia poco a poco. Mide los píxeles de verdad.
+ */
+async function seamless(page, selector) {
+    await page.addStyleTag({ content: '.familiar-art .pet-cry, .familiar > .pet-pause { visibility: hidden }' });
+    const boxes = await page.locator(selector).all();
+    for (const [index, box] of boxes.entries()) {
+        const url = `data:image/png;base64,${(await box.screenshot({ animations: 'disabled' })).toString('base64')}`;
+        const worst = await page.evaluate(async (src) => {
+            const image = new Image();
+            image.src = src;
+            await image.decode();
+            const { width, height } = image;
+            const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+            context.drawImage(image, 0, 0);
+            const { data } = context.getImageData(0, 0, width, height);
+            const away = (x, y) => Math.max(...[0, 1, 2].map((i) => Math.abs(data[(y * width + x) * 4 + i] - 0x19)));
+            const edge = Math.max(width, height) / 100;
+            let [frame, near] = [0, 0];
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    const depth = Math.min(x, y, width - 1 - x, height - 1 - y);
+                    if (depth < 1) frame = Math.max(frame, away(x, y));
+                    else if (depth < edge) near = Math.max(near, away(x, y));
+                }
+            }
+            return { frame, near };
+        }, url);
+        // 2 de 255: el redondeo cuando la caja cae en medio píxel
+        if (worst.frame > 2 || worst.near > 8) fail(`se nota la orilla del hábitat ${index}: ${JSON.stringify(worst)}`);
+    }
+    await page.locator('style').last().evaluate((node) => node.remove());
+}
+
+await leveled('nivel.uno', 'Iker', 0, null, { gender: 'male' });
+await leveled('nivel.tortuga', 'Renata', 120, ['tortuga_abaco', 1, 0], { chests: [['pergamino', 'daily']] });
+await leveled('nivel.buho', 'Camila', 1180, ['buho_papiro', 3, 700]);
+await leveled('nivel.quimera', 'Regina', 2900, ['quimera_grimorio', 3, 760], { chests: [['mitico', 'daily'], ['astral', 'daily'], ['cuarzo', 'daily']] });
+await leveled('nivel.casi', 'Bruno', 3499, ['serpiente_fractal', 2, 700], { gender: 'male' });
+await leveled('nivel.cien', 'Julia', 4120, ['dragon_infinito', 3, 900]);
+
+scene(NIVELES, 'nuevo', ALL_SIZES, 'Alumno nuevo: Nivel 1 con la barra vacía, y el cofre de pergamino sin caja en lugar del familiar.', async (size) => {
+    const page = await home('nivel.uno', size);
+    await expectLevel(page, 1, 'Faltan 4 puntos para el nivel 2', 0);
+    await expectText(page, '#familiar-hint', 'Termina tu primera sesión para conseguir tu primer familiar');
+    for (const id of ['familiar-name', 'familiar-bar', 'familiar-chests', 'pet-pause']) if (await visible(page, `#${id}`)) fail(`sobra ${id}`);
+    return page;
+});
+for (const [name, who, level, hint, percent, xp, pet, about] of [
+    ['etapa-1', 'nivel.tortuga', 10, 'Faltan 6 puntos para el nivel 11', 66, '0 / 150 XP para la etapa 2', 'Tortuga Ábaco · Etapa 1 de 3', 'Trazadora Arcana, Nivel 10: familiar en la etapa 1, recién nacido, y un cofre por abrir.'],
+    ['etapa-3', 'nivel.buho', 47, 'Faltan 8 puntos para el nivel 48', 77, 'Etapa máxima', 'Búho de Papiro · Etapa 3 de 3', 'Guardiana de la Ecuación, Nivel 47: familiar en su etapa máxima.'],
+    ['etapa-3-mitica', 'nivel.quimera', 87, 'Faltan 2 puntos para el nivel 88', 95, 'Etapa máxima', 'Quimera del Grimorio · Etapa 3 de 3', 'Sabia Astral, Nivel 87: una mítica en la etapa 3 y tres cofres por abrir.'],
+    ['nivel-99', 'nivel.casi', 99, 'Falta 1 punto para el nivel 100', 98, '¡Lista para evolucionar!', 'Serpiente Fractal · Etapa 2 de 3', 'A un punto del último rango: Nivel 99, y un familiar listo para evolucionar.'],
+    ['nivel-100', 'nivel.cien', 100, 'Nivel máximo', 100, 'Etapa máxima', 'Dragón del Infinito · Etapa 3 de 3', 'Archimaga Matemática con 4120 puntos: el nivel se queda en 100, con la barra llena.'],
+]) {
+    scene(NIVELES, name, ALL_SIZES, about, async (size) => {
+        const page = await home(who, size);
+        await painted(page, '#familiar-art');
+        await expectText(page, '#familiar-stage', pet);
+        await expectText(page, '#familiar-hint', xp);
+        await expectLevel(page, level, hint, percent);
+        same(await page.locator('#familiar-art .sprite').evaluate((node) => [node.offsetWidth, node.offsetHeight]), [128, 128]);
+        // centrados de verdad: el dibujo, sus textos y el botón
+        const off = await page.locator('#familiar-art, #familiar-name, #familiar-bar, .bestiary-link').evaluateAll((nodes) => nodes.map((node) => {
+            const [box, main] = [node, document.querySelector('#home')].map((one) => one.getBoundingClientRect());
+            return Math.abs(box.left + box.width / 2 - main.left - main.width / 2);
+        }));
+        if (Math.max(...off) > 1) fail(`descentrado: ${off}`);
+        await seamless(page, '#familiar-art');
+        return page;
+    });
+}
+scene(NIVELES, 'tocar', ALL_SIZES, 'Tocar al familiar: su grito, un salto y el destello de su rareza sobre el hábitat (congelado a medio salto).', async (size) => {
+    const page = await live('nivel.quimera', size, MOVING, homeReady);
+    await listen(page);
+    await page.click('#familiar-art .pet-cry');
+    await quiet(page);
+    same(await played(page), ['sfx/pets/quimera_grimorio@3']);
+    await rested(page);
+    await page.click('#familiar-art .pet-cry');
+    await freeze(page, 175);
+    if (!await page.locator('#familiar-art .pet-flash').count()) fail('sin destello');
+    return page;
+});
+scene(NIVELES, 'pausa', ALL_SIZES, 'La pausa, en la esquina del hábitat: detiene la respiración y los gestos, y al tocarla la criatura solo suena.', async (size) => {
+    const page = await live('nivel.buho', size, MOVING, homeReady);
+    await page.click('#pet-pause');
+    await listen(page);
+    await page.click('#familiar-art .pet-cry');
+    await quiet(page);
+    same(await played(page), ['sfx/pets/buho_papiro@3']);
+    await page.clock.fastForward(60000);
+    if ((await gestures(page)).length) fail('hubo gestos en pausa');
+    const [pause, art] = await page.evaluate(() => ['#pet-pause', '#familiar-art .sprite'].map((id) => document.querySelector(id).getBoundingClientRect().toJSON()));
+    if (pause.left < art.right || pause.width < 44 || pause.height < 44) fail('la pausa estorba o es chica');
+    return page;
+});
+scene(NIVELES, 'boton-foco', ALL_SIZES, 'El botón del Bestiario con el foco del teclado. Enter lleva a pets.html.', async (size) => {
+    const page = await home('nivel.tortuga', size);
+    const box = await page.locator('.bestiary-link').boundingBox();
+    if (box.height < 44) fail(`mide ${box.height} px de alto`);
+    await page.focus('#familiar-art .pet-cry');
+    await page.keyboard.press('Tab');
+    if (!await page.evaluate(() => document.activeElement.matches('.bestiary-link:focus-visible'))) fail('el foco no llega al botón');
+    await page.keyboard.press('Enter');
+    await petsReady(page);
+    if (!page.url().endsWith('/pets.html')) fail(`llevó a ${page.url()}`);
+    await page.goBack();
+    await homeReady(page);
+    await page.focus('#familiar-art .pet-cry');
+    await page.keyboard.press('Tab');
+    return page;
+});
+scene(NIVELES, 'habitats', ALL_SIZES, 'Los 15 hábitats con el fundido del inicio. Se mide que ningún contorno se distinga del fondo.', async (size) => {
+    const page = await home('nivel.cien', size);
+    await page.evaluate(async () => {
+        const { SPECIES_KEYS, habitat, petSprite } = await import('/assets/js/bestiary.js');
+        const list = document.createElement('div');
+        list.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fit, 320px); justify-content: center; gap: 8px; width: 100%';
+        for (const [i, key] of SPECIES_KEYS.entries()) {
+            list.insertAdjacentHTML('beforeend', `<div class="familiar-art scene" style="margin: 0">${habitat(key)}<span class="pet-cry">${petSprite(key, (i % 3) + 1)}</span></div>`);
+        }
+        document.querySelector('.site-nav').remove();
+        document.querySelector('#home').replaceChildren(Object.assign(document.createElement('h1'), { textContent: 'Los 15 hábitats' }));
+        document.body.append(list);
+    });
+    await page.waitForFunction(() => [...document.querySelectorAll('.habitat img')].every((image) => image.complete && image.naturalWidth === 160));
+    await seamless(page, '.familiar-art');
+    return page;
+});
+for (const [name, who, facts] of [
+    ['panel', 'nivel.quimera', 'nivel.quimera, Sabia Astral, Nivel 87, 2900 puntos'],
+    ['panel-nivel-100', 'nivel.cien', 'nivel.cien, Archimaga Matemática, Nivel 100, 4120 puntos'],
+]) {
+    scene(NIVELES, name, ALL_SIZES, `Panel, detalle del alumno: «${facts}».`, async (size) => {
+        const page = await admin(size, 'alumnos', size === 1280 ? 900 : undefined);
+        await openStudent(page, who);
+        await expectText(page, '.student-facts', facts);
+        return page;
+    });
+}
+for (const size of ALL_SIZES) {
+    withNews.add(await student(`nivel.prueba.${size}`, 'Prueba', { gender: 'male' }));
+}
+scene(NIVELES, 'de-1-a-100', ALL_SIZES, 'Con las herramientas de prueba, el profesor lo pasa a Archimago: el panel dice Nivel 100 al momento, y el alumno lo ve igual en su inicio.', async (size) => {
+    const panel = await sandbox(`nivel.prueba.${size}`, size);
+    await expectText(panel, '.student-facts', `nivel.prueba.${size}, Novicio del Cero, Nivel 1, 0 puntos`);
+    await panel.selectOption('#student-sandbox select >> nth=1', { label: 'Archimago Matemático (3500 puntos)' });
+    await press(panel, 'Aplicar rango');
+    await said(panel, 'Pasó de Novicio del Cero a Archimago Matemático (+3500 puntos).');
+    await expectText(panel, '.student-facts', `nivel.prueba.${size}, Archimago Matemático, Nivel 100, 3500 puntos`);
+    if (panel.problems.length) fail(panel.problems.join());
+    await panel.context().close();
+    const page = await home(`nivel.prueba.${size}`, size);
+    await expectLevel(page, 100, 'Nivel máximo', 100);
     return page;
 });
 
@@ -2795,6 +2976,7 @@ const TITLES = {
     'tarjetas-clases': 'Formatos de tarjeta, y clases y repaso',
     'bestiario-vivo-sandbox': 'Bestiario vivo y herramientas de prueba',
     'bestiario-habitats': 'Hábitats, ficha, experiencia y filtro de rareza',
+    'inicio-familiar-niveles': 'Familiar sin caja, botón al Bestiario y niveles',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
