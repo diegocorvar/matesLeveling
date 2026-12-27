@@ -2,7 +2,7 @@
 
 Esquema para Supabase (PostgreSQL 17) en tercera forma normal. Lo usan las páginas del alumno
 (`login.html`, `index.html`, `study.html`, `cards.html`,
-`achievements.html`, `pets.html` y `lessons.html`) y el panel del profesor (`admin.html`).
+`achievements.html`, `pets.html`, `shop.html` y `lessons.html`) y el panel del profesor (`admin.html`).
 
 La migración inicial y la semilla **ya están aplicadas en el proyecto real**: un cambio de
 esquema va en una migración nueva, no editando la primera.
@@ -15,7 +15,8 @@ esquema va en una migración nueva, no editando la primera.
 | `migrations/20261223230000_celebraciones_grimorio.sql` | Celebraciones: qué premios ya vio cada alumno y cuáles faltan. **Sin aplicar todavía en el proyecto real** |
 | `migrations/20261224120000_bestiario_cofres.sql` | Bestiario: especies, cofres, esencia, evoluciones y 15 logros más. **Sin aplicar todavía en el proyecto real** |
 | `migrations/20261226120000_tarjetas_y_clases.sql` | Comparaciones y fracciones, veredicto comprobado, temas y videos de clase. **Sin aplicar todavía en el proyecto real** |
-| `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. Los catálogos de logros y del Bestiario van en sus migraciones |
+| `migrations/20261228120000_tienda_polvo_estelar.sql` | Tienda: Polvo Estelar, canje por bloques de 10 estrellas, compras y su catálogo. **Sin aplicar todavía en el proyecto real** |
+| `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. Los catálogos de logros, del Bestiario y de la Tienda van en sus migraciones |
 | `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
 | `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
 | `tests/` | Pruebas en un PostgreSQL 17 temporal (`npm install && npm test` dentro de esa carpeta) |
@@ -99,6 +100,15 @@ erDiagram
     perfect_awards ||--o| perfect_award_celebrations : "ya visto"
     weekly_star_awards ||--o| weekly_star_celebrations : "ya visto"
     students ||--o{ prize_redemptions : "canjea"
+    students ||--o{ star_redemptions : "canjea en la app"
+    admins |o--o{ star_redemptions : "atendió"
+    chest_types ||--o{ shop_items : "se vende"
+    students ||--o{ shop_purchases : "compra"
+    shop_items ||--o{ shop_purchases : ""
+    student_chests |o--o| shop_purchases : "es"
+    students ||--o{ stardust_ledger : "mueve"
+    star_redemptions |o--o| stardust_ledger : "dio"
+    shop_purchases |o--o| stardust_ledger : "costó"
 
     students ||--o{ class_packs : "compra"
     class_packs ||--o{ class_stamps : "sella"
@@ -274,6 +284,46 @@ erDiagram
         text prize
         date redeemed_on
     }
+    star_redemptions {
+        uuid id PK
+        uuid student_id FK
+        int block_number "única por alumno"
+        int stars_spent "10"
+        star_redemption_choice choice "stardust o physical_reward"
+        int stardust_granted
+        star_redemption_status status "pending o settled"
+        text note
+        timestamptz settled_at
+        uuid settled_by FK
+    }
+    shop_items {
+        text key PK
+        shop_item_kind kind "chest o essence"
+        text chest_type FK
+        int essence_amount
+        text title
+        text description
+        int price_stardust
+        smallint sort_order UK
+        boolean is_active
+    }
+    shop_purchases {
+        uuid id PK "lo genera la página"
+        uuid student_id FK
+        text item_key FK
+        int price_stardust
+        uuid chest_id FK
+        int essence_granted
+    }
+    stardust_ledger {
+        uuid id PK
+        uuid student_id FK
+        int delta
+        stardust_reason reason "star_block_conversion, shop_purchase o admin_grant"
+        uuid redemption_id FK
+        uuid purchase_id FK
+        timestamptz created_at
+    }
     class_packs {
         uuid id PK
         uuid student_id FK
@@ -331,12 +381,13 @@ erDiagram
         int pity_epic_counter
         int pity_mythic_counter
         int essence_balance
+        int stardust_balance
     }
     student_chests {
         uuid id PK
         uuid student_id FK
         text chest_type FK
-        chest_source source "daily, extended, perfect_upgrade o admin_grant"
+        chest_source source "daily, extended, perfect_upgrade, admin_grant o shop"
         uuid source_session_id FK
         date awarded_on
         timestamptz opened_at "null = por abrir"
@@ -348,7 +399,7 @@ erDiagram
     essence_ledger {
         uuid id PK
         uuid student_id FK
-        essence_reason reason "chest_duplicate, invest_evolution o admin_grant"
+        essence_reason reason "chest_duplicate, invest_evolution, admin_grant o shop_purchase"
         int delta
         text species_key FK
         timestamptz created_at
@@ -357,6 +408,8 @@ erDiagram
         boolean id PK "siempre true"
         smallint daily_card_limit
         smallint class_pack_days
+        smallint stardust_per_star "10"
+        smallint star_block_size "siempre 10"
         text learning_steps "1m 10m"
         text relearning_steps "10m"
         smallint graduating_interval_days
@@ -418,6 +471,10 @@ erDiagram
 | `student_bestiary_state` | alumno | Sí | Llave simple | Ver excepción 12 |
 | `student_chests` | `id` (`source_session_id` también, si hay) | Un cofre por fila | Llave simple | Ver excepción 13; sin la rareza que salió: es de la especie |
 | `essence_ledger` | `id` | Un movimiento por fila | Llave simple | Solo se agrega |
+| `star_redemptions` | `id` (alumno + número de tarjeta también) | Un bloque por fila | Llave simple | Lo que dio es un hecho de ese día: cambiar el ajuste no lo reescribe. Sin saldo ni «cuántos lleva» |
+| `shop_items` | `key` (`sort_order` también) | Un artículo por fila | Llave simple | Solo la llave del cofre. Sus probabilidades siguen en `chest_rarity_odds`, no se copian |
+| `shop_purchases` | `id` (`chest_id` también, si hay) | Una compra por fila | Llave simple | Precio y esencia son de ese día, como en un recibo. Ver excepción 14 |
+| `stardust_ledger` | `id` (`redemption_id` y `purchase_id` también, si hay) | Un movimiento por fila | Llave simple | Solo se agrega. Ver excepción 14 |
 | `lesson_topics` | `id` | Sin lista de videos | Llave simple | Solo la llave del mazo. Cuántos videos tiene se cuenta |
 | `lesson_videos` | `id` | Un video por fila | Llave simple | Solo el identificador de YouTube: la dirección y la miniatura se arman con él. Que no se vea por tener el tema oculto se deduce |
 | `app_settings` | `id` (una sola fila) | Los pasos son una lista: ver excepción 8 | Llave simple | Cada ajuste es independiente |
@@ -459,13 +516,17 @@ erDiagram
     tienen sesión. Una llave foránea compuesta obliga a que coincidan.
 11. **`stage` en `student_pets`**. Se deduce de si hay fecha en `evolved_s2_at` y `evolved_s3_at`; un
     `CHECK` obliga a que coincidan. *Pura*: solo las fechas.
-12. **`essence_balance` y los dos contadores del seguro**. El saldo es la suma de `essence_ledger`, y los
+12. **`essence_balance`, `stardust_balance` y los dos contadores del seguro**. El saldo es la suma de `essence_ledger`, y los
     contadores se podrían contar en los cofres abiertos. Se guardan porque abrir un cofre los lee y los
     cambia con la fila bloqueada, y un `CHECK` impide un saldo negativo. Solo `private.move_essence()`
-    mueve el saldo, y siempre junto con su movimiento. *Pura*: sumar y contar en cada apertura.
+    mueve el saldo, y siempre junto con su movimiento. El de Polvo Estelar es igual: la suma de
+    `stardust_ledger`, y solo lo mueve `private.move_stardust()`. *Pura*: sumar y contar en cada apertura.
 13. **`student_id` en `student_chests` con `source_session_id`**. Como en la 10: una llave foránea compuesta
     obliga a que coincidan. `result_is_duplicate` y `result_essence` no son excepción: son hechos de ese
     momento, y cambiar la tabla de esencia no reescribe lo ya dado.
+14. **`student_id` en `shop_purchases` y `stardust_ledger`**. El cofre, el canje o la compra ya dicen de
+    quién es, pero no todas las filas tienen uno (una compra de esencia, un regalo de prueba). Como en la 10
+    y la 13, llaves foráneas compuestas obligan a que coincidan.
 
 `study_answers.prior_status` no es una excepción: es un hecho de ese momento (cómo estaba la tarjeta
 al responderla), y `card_progress` lo pisa enseguida.
@@ -637,6 +698,9 @@ que hay en la tarjetita:
 
 **en la tarjetita = ganadas − por entregar − canjeadas**
 
+Canjeadas son las dos clases juntas: las que anota el profesor (`prize_redemptions`) y los bloques de 10 que el
+alumno canjea en la Tienda (`star_redemptions`). Así la misma estrella no se paga dos veces.
+
 - **Estrellas de la app**: nacen *por entregar*. En clase, el profesor las marca como entregadas
   (`delivered_at`); se puede deshacer.
 - **Estrellas de clase**: se pegan en el momento, así que cuentan de inmediato.
@@ -645,6 +709,51 @@ que hay en la tarjetita:
   estrellas vuelven.
 - **Al empezar**: las estrellas que cada alumno ya tenga en papel se cargan una vez con
   `grant_reward()` y la nota «saldo inicial».
+- **Puede dar negativo, y se ve 0**: en la Tienda se canjean también las estrellas por entregar, que aún no están en
+  el papel, y una corrección puede dejar menos ganadas que canjeadas. Las páginas lo recortan a 0; en la base no
+  se borra ni se ajusta nada, y vuelve a subir solo al entregar o ganar.
+
+### Tienda y Polvo Estelar
+
+Cada 10 estrellas forman un bloque que el alumno cambia, en `shop.html`, por **100 de Polvo Estelar** o por un
+**premio real en clase**. El Polvo compra cofres y esencia. **No cambia puntajes, el tope semanal de estrellas, el repaso,
+las probabilidades ni lo que pide cada evolución.**
+
+**Las cuentas** están en un solo lugar, `private.star_blocks()`:
+
+| Dato | Cómo sale |
+|---|---|
+| `earned_stars` | `student_totals.stars`: **la misma cifra que «Estrellas totales»** del inicio (app, clase y ajustes) |
+| `redeemed_stars` | Suma de `star_redemptions.stars_spent` |
+| `prize_stars` | Suma de `prize_redemptions.stars_spent`: lo ya canjeado con el profesor, antes o después de la Tienda |
+| `available_stars` | `greatest(earned − redeemed − prize, 0)` |
+| `ready_blocks`, `stars_in_current_block` | Cociente y residuo entre `star_block_size` (10) |
+
+- **Lo ganado nunca baja.** «Estrellas totales», «Arca llena» y «Seis lunas» no miran los canjes: canjear no los quita ni los
+  atrasa. Si un ajuste deja menos ganadas que canjeadas, lo disponible se ve en 0 **sin borrar historial ni
+  Polvo**, y vuelve a contar cuando las ganadas superen a las canjeadas.
+- **Las que están por entregar también cuentan** para juntar un bloque: ya se ganaron.
+- **`block_number`** es la cuenta de tarjetas canjeadas en la app («Tarjeta #3»), no de las que llevó en papel antes.
+- **Los dos canjes quedan pendientes en clase** (`status = 'pending'`): entregar el premio, o tachar la tarjeta de papel que ya
+  se convirtió. El Polvo se da al momento, sin esperar. El profesor cierra con `admin_settle_star_redemption()` y una
+  nota opcional **que el alumno ve**. No hay deshacer.
+- **«Cosecha de estrellas»** sigue saliendo solo con `redeem_prize()`: un premio pedido en la Tienda no lo desbloquea.
+- `star_block_size` tiene un `CHECK` en 10, como la tarjeta de papel. `stardust_per_star` (10) sí se puede cambiar, y
+  lo ya canjeado conserva lo que dio.
+
+| Artículo | Da | Precio |
+|---|---|---|
+| Cofre de Pergamino, de Cuarzo, Astral y Mítico | Un cofre sin abrir (`source = 'shop'`) | 25, 40, 60 y 100 |
+| 5, 30 y 150 de Esencia | Esencia, con su renglón `shop_purchase` | 5, 25 y 100 |
+
+- **Un cofre comprado es un cofre normal**: mismas probabilidades y mismo seguro, y se abre con `open_chest()`. No cuenta
+  como el de la sesión ni como el de «Seguir estudiando». Si se deja para después, avisa en el inicio y en el Bestiario.
+- **Sin cobros dobles.** `redeem_star_block(p_choice, p_block_number)` recibe la tarjeta que se veía, así que un doble toque
+  devuelve el mismo canje y no toma el siguiente bloque. `buy_shop_item(p_item_key, p_purchase_id)` devuelve la misma
+  compra si el `id` se repite. Las dos bloquean al alumno y su saldo antes de contar.
+- **El saldo no puede quedar en negativo**: lo comprueba la función y lo impide un `CHECK`.
+- **Cambiar el catálogo**: precios, textos e `is_active` son datos (con la llave de servicio; el panel solo los lee). Lo
+  comprado conserva el precio que tuvo.
 
 ### Paquete de 8 clases
 
@@ -806,6 +915,8 @@ faltar no cuesta nada. Todo lo decide el servidor; el navegador solo pide.
 | Diaria con Perfect | El del nivel siguiente. Con Mítico ya no hay otro: sigue siendo `daily` | `perfect_upgrade` |
 | Extendida con 70 % o más de sus tarjetas acertadas sin fallarlas antes | Pergamino, uno al día | `extended` |
 
+En la Tienda se compran más, del tipo que sea (`source = 'shop'`, ver «Tienda y Polvo Estelar»).
+
 - Es uno **por sesión diaria terminada** (índice único por sesión): si el profesor asigna más tarjetas y
   ese día se cierra otra, da otro. Repetir `complete_session()` no.
 - El 70 % se mide en tarjetas distintas. Acertar tras un «casi» cuenta; los segundos pasos, no.
@@ -854,11 +965,12 @@ semanas. **Cambia los datos de verdad**: es para una cuenta de prueba. Solo las 
 |---|---|
 | `admin_grant_pets(p_student_id, p_stage, p_grant_chests, p_essence_bonus, p_evaluate_achievements)` | Deja las 15 especies al menos en esa etapa, con la experiencia que pide. No baja ninguna, y si no tiene familiar equipa el Dragón del Infinito. Opcionales: un cofre sin abrir de cada tipo, de 1 a 10 000 de esencia, y evaluar logros |
 | `admin_set_student_rank(p_student_id, p_rank_id)` | Deja sus puntos justo en el mínimo de ese rango, con un ajuste. Devuelve el rango anterior, el nuevo y la diferencia |
-| `admin_reset_student_bestiary(p_student_id)` | Borra sus criaturas, cofres, esencia, familiar y seguros. No toca puntos, sesiones, repaso ni logros. No se puede deshacer |
+| `admin_grant_stardust(p_student_id, p_amount)` | De 1 a 10 000 de Polvo Estelar, sin gastar estrellas. Devuelve el saldo |
+| `admin_reset_student_bestiary(p_student_id)` | Borra sus criaturas, cofres, esencia, familiar y seguros. No toca puntos, sesiones, repaso, logros, canjes ni **Polvo Estelar**. No se puede deshacer |
 
 - **`p_stage` null** no toca las criaturas: así se dan solo cofres o solo esencia.
 - **El rango es `ranks.id`**, no `theme_key`: dos rangos pueden compartir dibujo.
-- Lo regalado queda marcado con `admin_grant` en `student_chests.source` y `essence_ledger.reason`. Esos cofres no cuentan como
+- Lo regalado queda marcado con `admin_grant` en `student_chests.source`, `essence_ledger.reason` y `stardust_ledger.reason`. Esos cofres no cuentan como
   el de la sesión ni como el de «Seguir estudiando».
 - **Un ajuste normal sí evalúa logros** (lo hace el disparador de `manual_rewards`). El de `admin_set_student_rank()` no: lo apaga
   con `mates.sandbox` mientras inserta. Tampoco alimenta al familiar.
@@ -866,7 +978,7 @@ semanas. **Cambia los datos de verdad**: es para una cuenta de prueba. Solo las 
   canje o un sello) se desbloquean los que cumpla: los del bestiario completo, o «Trono del cero al infinito» si sigue en el rango
   más alto. Un logro no se retira.
 - Subir de rango se celebra en su inicio, como cualquier subida; bajarlo y volverlo a subir no lo repite.
-- Dar cofres o esencia dos veces da dos veces. Las criaturas y el rango, repetidos, no cambian nada.
+- Dar cofres, esencia o Polvo Estelar dos veces da dos veces. Las criaturas y el rango, repetidos, no cambian nada.
 
 ### Clases en video
 
@@ -925,8 +1037,8 @@ diario y el vencimiento de los paquetes; nunca se usa
 ### Doble clic y pestañas simultáneas
 
 1. Cada función bloquea la fila del alumno: sus premios pasan de uno en uno.
-2. Respuestas, premios manuales y canjes llevan un `id` creado por el navegador: reenviarlos no
-   duplica, tampoco si se cortó la conexión.
+2. Respuestas, premios manuales, canjes y compras llevan un `id` creado por el navegador: reenviarlos no
+   duplica, tampoco si se cortó la conexión. Un canje de la Tienda lleva el número de su tarjeta.
 3. Si lo anterior fallara, quedan las llaves únicas.
 
 ## 5. Acceso
@@ -966,6 +1078,8 @@ nombres de los rangos.
 | `get_pending_celebrations`, `acknowledge_celebrations` | RPC `SECURITY DEFINER` | Las marcas no se leen ni se escriben desde el navegador. El alumno sale de la sesión |
 | `get_study_queue`, `submit_answer`, `complete_session`, `update_my_profile` | RPC `SECURITY DEFINER` | El alumno no puede escribir tablas. Ninguna acepta un id de alumno: lo toman de la sesión |
 | `get_bestiary`, `open_chest`, `equip_pet`, `invest_essence`, `evolve_pet` | RPC `SECURITY DEFINER` | El sorteo y la esencia son del servidor. `get_bestiary()` no nombra las especies sin descubrir |
+| `get_shop`, `redeem_star_block`, `buy_shop_item` | RPC `SECURITY DEFINER` | Las cuentas de estrellas, los precios y los saldos son del servidor. Ninguna acepta un id de alumno |
+| `admin_settle_star_redemption`, `admin_grant_stardust` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor. Nadie escribe directo en las tablas de la Tienda |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
 | `admin_grant_pets`, `admin_set_student_rank`, `admin_reset_student_bestiary` | RPC `SECURITY DEFINER` | Igual. Nadie escribe directo en las tablas del Bestiario, tampoco el profesor |
 | Temas y videos de clase | Consulta directa | RLS: el alumno lee lo habilitado; el profesor, todo |
@@ -1057,6 +1171,8 @@ la llave **pública** y la cuenta del profesor; crea un alumno de prueba y lo bo
 | Logros desbloqueados | — | Lee los suyos | Lee |
 | Catálogo del Bestiario y probabilidades | — | Lee | Lee |
 | Criaturas, cofres, esencia y familiar | — | Lee lo suyo | Lee |
+| Artículos de la Tienda | — | Lee los activos | Lee |
+| Canjes en la app, compras y Polvo Estelar | — | Lee lo suyo | Lee |
 | Marcas de celebraciones | — | — (solo por RPC) | — |
 | Temas y videos de clase | — | Lee los habilitados; un video, solo si su tema también lo está | Todo |
 
@@ -1152,6 +1268,14 @@ ahora.
 - **Aplicar la migración y publicar la página seguido, en ese orden.** Con la página nueva sin la migración, esos botones dicen
   que no se pudo; lo demás funciona. Con la migración y la página anterior no cambia nada.
 
+**Tienda**: `shop.html`, su tarjeta del inicio, el enlace del Bestiario, los canjes de «Mis tarjetas» y la sección del panel.
+
+- **Aplicar la migración antes de publicar la página, y seguido.** Con la página nueva sin la migración, `shop.html`, «Mis
+  tarjetas» y la lista de alumnos del panel dicen que no pudieron cargar: las dos últimas leen `star_redemptions`. Con la
+  migración y la página anterior todo sigue igual, porque nadie puede canjear todavía.
+- **Retroactivo**: las estrellas que cada alumno ya tenía sin canjear cuentan desde el primer día. Con 10 o más, el inicio
+  se lo avisa.
+
 Aplicar las migraciones pendientes, desde la raíz del repositorio. Sin `--remote` la CLI trabaja
 sobre la base **local**:
 
@@ -1198,6 +1322,7 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `formats` | Opción múltiple estática, comparaciones y fracciones: guardar, contestar, veredictos falsos y firmas inventadas, puntos, «casi», repaso, Perfect, `pentasello` y las tarjetas anteriores | 81 |
 | `lessons` | Qué ve cada quien de temas y videos, cero escritura del alumno, `CHECK` del identificador y la duración, orden, borrado en cascada y mazo borrado | 45 |
 | `sandbox` | Las tres herramientas de prueba: quién puede, etapas sin bajar ninguna, cofres y esencia con su renglón, logros solo si se piden, rango arriba y abajo sin alimentar ni desbloquear, limpieza, seis llamadas a la vez y la migración sobre datos previos | 85 |
+| `shop` | Quién puede, cero escritura directa, bloques de 9, 10 y 25 estrellas, clase y ajustes, canjes del profesor, ganadas debajo de canjeadas, las dos elecciones, catálogo y precios, cobro repetido, saldos contra movimientos, el cofre comprado, seis conexiones a la vez, «Arca llena» y «Seis lunas» intactos, limpieza y la migración sobre datos previos | 169 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
 | `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
 | `parity` | Alumnos simulados 4 semanas en `srs.js` y `gamification.js`, y en el SQL: intervalos, facilidad, cola, premios y rangos. 0 diferencias | miles |
