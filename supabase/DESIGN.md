@@ -728,6 +728,11 @@ están en `ranks-theme.js`, y `theme_key` dice cuál usar. Debe existir siempre 
 Con género «no especificado» se usa el nombre masculino (el de hoy), salvo que se agregue un
 tercer nombre, por ejemplo «Aprendiz del Cero», como fila `unspecified`.
 
+**El nivel (1 a 100) no está en la base**, a propósito: depende por completo de `student_ranks.points` y de
+`max(ranks.min_points)`, y no decide nada (ni puntos, ni premios, ni logros, ni cofres). Lo calcula `assets/js/levels.js`
+en el inicio y en el panel. Mover o agregar un último rango reacomoda los niveles de todos: el 100 es siempre ese umbral,
+así que subirlo puede bajar de nivel a un alumno sin quitarle ningún punto.
+
 ### Logros
 
 32 insignias. **Son prestigio y nada más**: no dan puntos ni estrellas y no cambian la repetición

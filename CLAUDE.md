@@ -29,7 +29,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | Archivo | Responsabilidad |
 |---|---|
 | `login.html` + `assets/js/login.js` + `assets/css/login.css` | Entrada del alumno con usuario y contraseña |
-| `index.html` + `assets/js/home.js` | Inicio del alumno: pendientes, rango, semana y totales |
+| `index.html` + `assets/js/home.js` | Inicio del alumno: pendientes, familiar, rango y nivel, semana y totales |
 | `cards.html` + `assets/js/cards.js` + `assets/css/cards.css` | «Mis tarjetas»: estrellas, canjes y paquetes de 8 clases |
 | `achievements.html` + `assets/js/achievements.js` + `assets/css/achievements.css` | «Logros»: el álbum por categoría, con filtro |
 | `assets/js/achievement-emblems.js` | Emblema SVG de cada logro, nombres de rareza y fechas (sin DOM) |
@@ -70,7 +70,8 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `assets/js/answer-checker.js` | Validar respuestas, elegir el modo, generar las 4 opciones |
 | `assets/js/srs.js` | Reglas de Anki: orden de la cola, intervalos de los botones, instancia nueva y día de México. `parity` lo compara con el SQL |
 | `assets/js/gamification.js` | Semana para pintar y rangos de la vista previa; modelo de premios para `parity` |
-| `assets/js/ranks-theme.js` + `assets/css/ranks.css` | Aspecto de los rangos: paleta, emblema, marco, barra y subida |
+| `assets/js/levels.js` | Nivel del 1 al 100: umbrales, avance y lo que se lee (sin DOM) |
+| `assets/js/ranks-theme.js` + `assets/css/ranks.css` | Aspecto de los rangos: paleta, emblema, marco, barra y subida; y la placa y la barra del nivel |
 | `assets/js/audio.js` + `assets/audio/` | Voces de la sesión de estudio y efectos del Bestiario (`sfx/`, los escribe `generate_bestiary_sfx.py`) |
 | `assets/js/profile.js` | Diálogo de nombre y foto del inicio |
 | `tests/*.test.mjs` | Pruebas sin dependencias: `node --test` |
@@ -89,7 +90,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js`,
-`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js` y `youtube.js` no tocan DOM ni almacenamiento.
+`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js`, `levels.js` y `youtube.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -320,6 +321,18 @@ nombres femeninos. No pide sesión, no consulta Supabase y no guarda nada.
 **Subida de rango**: se celebra una sola vez (ver «Celebraciones»). `complete_session()` solo la indica;
 `celebrated_rank_id` se anota al verla.
 
+### Niveles (`levels.js`)
+
+Del 1 al 100, para que algo se mueva casi cada día mientras falta mucho para el siguiente rango. **No se guarda, no da puntos ni
+premios y no se celebra**: se calcula en la página con los puntos totales y el `min_points` del último rango de la base.
+
+- `umbral(n) = round(último × ((n − 1) / 99) ^ 1.45)`, y como mínimo `n − 1` para que nunca haya dos iguales. El último rango se lee
+  de `ranks` en cada carga: si el profesor lo mueve, los niveles se reacomodan solos. Más allá de él, `Nivel máximo`.
+- Con 3500: nivel 2 en 4 puntos, 5 en 33, 10 en 108, 25 en 448, 50 en 1262, 75 en 2295, 90 en 2999, 99 en 3449 y 100 en 3500.
+- Un último rango de menos de 99 puntos cuenta como 99. Sin catálogo de rangos, `levelFor()` da `null` y no se muestra.
+- Se ve en la tarjeta de rango del inicio (placa, barra fina y «Faltan 18 puntos para el nivel 58») y en el panel, en el
+  encabezado del detalle del alumno, junto al rango y los puntos.
+
 ### Logros del Grimorio
 
 32 insignias con rareza (común, raro, épico, legendario) y un secreto. **No dan puntos ni estrellas**
@@ -335,7 +348,7 @@ ni cambian el repaso. La regla exacta de cada una está en «Logros» de `supaba
 - Se muestran en `achievements.html`, en «Últimos logros» del inicio (hasta 3), en el resumen de la
   sesión y en el panel (`Logros (X / 32)`, cerrada de entrada). El total sale del catálogo activo.
 - Las páginas del alumno tienen tres pestañas: `Inicio`, `Logros` y `Mis tarjetas`. Al Bestiario se entra desde
-  la tarjeta del familiar del inicio.
+  el botón «Abrir Bestiario» del inicio.
 
 ### Celebraciones
 
@@ -445,6 +458,9 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
   3, en total. Una repetida da esencia (10, 20, 40, 80), que se invierte 1 a 1.
 - Las especies sin descubrir llegan sin nombre: se ven en silueta, con `???` y su rareza, en un pedestal liso `#2a2a2a`. Nunca
   se enseña su hábitat, tampoco en su ficha.
+- **En el inicio no lleva caja**: la escena entera (320×192, criatura a 2×) se funde con `#191919` en sus cuatro orillas. Son
+  degradados del color de fondo sobre el hábitat (`.familiar-art .habitat::after`), no una máscara. Debajo: nombre, especie y etapa,
+  barra, cofres solo si hay, y el botón «Abrir Bestiario» con su tomo (SVG propio en `index.html`). Sin criaturas, el cofre de Pergamino.
 - Los nombres salen de la base; el dibujo se elige por su llave. La rareza de una criatura es común, rara, épica o
   **mítica** (la de un logro, legendario).
 - El profesor solo lo mira, salvo con las herramientas de prueba del panel.
@@ -511,7 +527,8 @@ filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con
 con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vivo-sandbox`, en
 `.impeccable/capturas/bestiario-vivo-sandbox/`; con `tarjetas-clases`, en
 `.impeccable/capturas/tarjetas-clases/`; con `bestiario-habitats`, en
-`.impeccable/capturas/bestiario-habitats/`. En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
+`.impeccable/capturas/bestiario-habitats/`; con `inicio-familiar-niveles`, en
+`.impeccable/capturas/inicio-familiar-niveles/` (mide en los píxeles que ningún hábitat deje ver su orilla). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
 alumno los usa.
 YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
@@ -549,6 +566,6 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
   `20261227120000_admin_sandbox.sql`. `migration list --remote` lo dice con certeza.
 - Una variable de tipo «Fracción» con denominador mínimo negativo hace fallar la tarjeta («Invalid argument»). Es anterior a
   los formatos nuevos.
-- `node --test` cubre los formatos de tarjeta, los enlaces de YouTube, el repaso, la elección de voz, la
+- `node --test` cubre los formatos de tarjeta, los niveles, los enlaces de YouTube, el repaso, la elección de voz, la
   regla de usuario, los errores, los datos del alumno, la cola de envíos y lo que el panel calcula
   (mazos, reglas, tarjetas). De la interfaz contra Supabase solo quedan en el repositorio las capturas.
