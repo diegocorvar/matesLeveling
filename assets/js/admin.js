@@ -3,18 +3,19 @@
 import { currentProfessor, signInProfessor, signOutProfessor } from './admin-auth.js';
 import { adminError } from './admin-client.js';
 import { contentIsDirty, initContent, loadContent, saveContent, showContent } from './admin-content.js';
+import { groupsAreDirty, initGroups, showGroups } from './admin-groups.js';
 import { initLessons, lessonsAreDirty, showLessons } from './admin-lessons.js';
 import { initSettings, settingsAreDirty, showSettings } from './admin-settings.js';
 import { initStudents, showStudents, studentsAreDirty } from './admin-students.js';
 import { $, ask, busy, onSessionLost, place, status } from './admin-ui.js';
 import { toApiError } from './supabase-client.js';
 
-const TABS = ['mazos', 'agregar', 'explorar', 'clases', 'alumnos', 'ajustes'];
+const TABS = ['mazos', 'agregar', 'explorar', 'clases', 'grupos', 'alumnos', 'ajustes'];
 let tab = null;
 /** El profesor de la sesión, una vez cargado el panel. */
 let professor = null;
 /** ¿Hay algo escrito sin guardar en alguna pestaña? */
-const isDirty = () => Boolean(professor) && (contentIsDirty() || lessonsAreDirty() || studentsAreDirty() || settingsAreDirty());
+const isDirty = () => Boolean(professor) && (contentIsDirty() || lessonsAreDirty() || groupsAreDirty() || studentsAreDirty() || settingsAreDirty());
 
 /* ================= Acceso ================= */
 
@@ -135,6 +136,7 @@ function route() {
     document.querySelectorAll('[popover]:popover-open').forEach((popover) => popover.hidePopover());
     showContent(tab);
     if (tab === 'clases') showLessons();
+    if (tab === 'grupos') showGroups();
     if (tab === 'alumnos') showStudents();
     if (tab === 'ajustes') showSettings();
 }
@@ -146,6 +148,7 @@ function go(next) {
 
 initContent(go);
 initLessons();
+initGroups();
 initStudents();
 initSettings();
 

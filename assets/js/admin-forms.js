@@ -1,4 +1,4 @@
-/* Formularios y secciones con datos propios, en el detalle de un alumno. */
+/* Formularios, interruptores y secciones con datos propios, en el detalle de un alumno o de un grupo. */
 
 import { busy, el, failed, status, $ } from './admin-ui.js';
 
@@ -23,6 +23,77 @@ export function onSubmit(form, say, action) {
         say('');
         busy($('button[type=submit]', form), say, action);
     });
+}
+
+/** Un interruptor. «label» es fijo y aria-checked dice cómo está; el texto a la vista lo repite. */
+export const switchButton = ({ label, checked, text, key, onclick }) => el('button', {
+    type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(checked), 'data-key': key, 'aria-label': label, onclick,
+}, el('span', { class: 'switch-track', 'aria-hidden': 'true' }), el('span', { class: 'switch-text', 'aria-hidden': 'true' }, text));
+
+/**
+ * Secciones plegables de un detalle. «prefix» va delante de cada id y «closed» son las cerradas de entrada: se
+ * recuerdan al pasar de uno a otro. La función que devuelve recibe build(body, say, rename), que llena la sección y
+ * devuelve, si hace falta, cómo refrescarla.
+ */
+export function createSections(prefix, closed = new Set()) {
+    return function section(key, title, build) {
+        const id = `${prefix}-${key}`;
+        const body = el('div', { class: 'section-body', id });
+        const line = statusLine();
+        const toggle = el('button', { type: 'button', class: 'section-toggle', 'aria-controls': id }, title);
+        const node = el('section', { class: 'section' }, el('h3', { class: 'section-head' }, toggle), body, line.node);
+        const paint = () => {
+            node.classList.toggle('is-collapsed', closed.has(key));
+            toggle.setAttribute('aria-expanded', String(!closed.has(key)));
+        };
+        toggle.addEventListener('click', () => {
+            if (closed.has(key)) closed.delete(key);
+            else closed.add(key);
+            paint();
+        });
+        paint();
+        const refresh = build(body, (message, isError) => {
+            // un solo aviso a la vez: el de la acción anterior ya no aplica
+            if (message) node.parentElement?.querySelectorAll('.status').forEach((other) => status(other, ''));
+            line.say(message, isError);
+        }, (text) => { toggle.textContent = text; });
+        return { node, refresh };
+    };
+}
+
+/**
+ * Guarda de uno en uno y en orden, aunque se marquen varias casillas rápido, y vuelve a pintar: si uno falla, su
+ * casilla regresa a como está en la base.
+ */
+export function saver(say, paint) {
+    let saving = Promise.resolve();
+    return (action) => {
+        saving = saving.then(action).catch((error) => failed(error, say)).then(paint);
+        return saving;
+    };
+}
+
+/**
+ * Un tema en un grupo: casilla para asignarlo y, si lo está, el interruptor de si ya se ve. enabled: null = sin
+ * asignar. save(enabled) recibe cómo debe quedar.
+ */
+export function assignRow({ name, key, note, enabled, switchLabel, save }) {
+    const input = el('input', {
+        type: 'checkbox', checked: enabled !== null, 'data-key': `assign-${key}`, onchange: () => save(input.checked ? true : null),
+    });
+    return el('li', {}, el('label', { class: 'check line-main' }, input, el('span', {}, name)),
+        ...(note ? [el('span', { class: 'line-extra' }, note)] : []),
+        ...(enabled === null ? [] : [switchButton({
+            label: switchLabel, checked: enabled, text: enabled ? 'Habilitado' : 'Oculto', key: `enable-${key}`, onclick: () => save(!enabled),
+        })]));
+}
+
+/** Vuelve a pintar «root» sin perder el foco: data-key dice qué control lo tenía. */
+export function repaint(root, ...children) {
+    const active = root.contains(document.activeElement) ? document.activeElement : null;
+    const key = active?.closest('[data-key]')?.dataset.key;
+    root.replaceChildren(...children);
+    if (key && !active.isConnected) root.querySelector(`[data-key="${key}"]:not(:disabled)`)?.focus({ preventScroll: true });
 }
 
 /**

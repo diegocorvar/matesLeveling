@@ -1,10 +1,11 @@
-/* «Clases»: temas y videos de YouTube que ven los alumnos en lessons.html, su orden y qué está habilitado. */
+/* «Clases»: temas y videos de YouTube que ven los alumnos en lessons.html, su orden, qué está habilitado y qué grupos ven cada tema. */
 
 import {
-    deleteTopic, deleteVideo, getLessons, reorderTopics, reorderVideos, saveTopic, saveVideo, setTopicEnabled, setVideoEnabled,
+    deleteTopic, deleteVideo, getGroups, getLessons, reorderTopics, reorderVideos, saveTopic, saveVideo, setGroupTopic, setTopicAudience,
+    setTopicEnabled, setVideoEnabled,
 } from './admin-api.js';
 import { content } from './admin-content.js';
-import { field, onSubmit, statusLine } from './admin-forms.js';
+import { assignRow, field, onSubmit, saver, select, statusLine, switchButton } from './admin-forms.js';
 import { $, busy, confirmClick, el, failed, plural, status } from './admin-ui.js';
 import { uuid } from './outbox.js';
 import { isDuration, parseVideoId, thumbnailUrl } from './youtube.js';
@@ -13,6 +14,9 @@ const say = (message, isError) => status($('#lessons-status'), message, isError)
 
 /** Temas en orden, cada uno con sus videos en orden. null hasta que cargan. */
 let topics = null;
+/** Todos los grupos, también los archivados. */
+let groups = [];
+const push = saver(say, () => render());
 /** Temas plegados. Solo dura mientras la página está abierta. */
 const folded = new Set();
 /**
@@ -96,7 +100,7 @@ function topicForm(topic = null) {
         });
         await reload();
         closeForm(topic ? back : `video-${id}`);
-        return say(topic ? 'Tema guardado.' : 'Tema creado, todavía oculto. Agrega sus videos y enciéndelo cuando quieras que lo vean.');
+        return say(topic ? 'Tema guardado.' : 'Tema creado, todavía oculto. Agrega sus videos, marca qué grupos lo ven y enciéndelo.');
     });
     return { node, dirty: false, say: line.say, topicId: topic?.id ?? null, videoId: undefined };
 }
@@ -182,18 +186,16 @@ function thumbnail(youtubeId, alt = '') {
     return el('img', { src: thumbnailUrl(youtubeId), alt, width: 480, height: 360, loading: 'lazy', decoding: 'async' });
 }
 
-/** «name» es fijo y aria-checked dice cómo está; el texto a la vista lo repite. */
 function enabledSwitch(item, save) {
-    const button = el('button', {
-        type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(item.is_enabled), 'data-key': `switch-${item.id}`,
-        'aria-label': `Habilitado: ${item.title}`,
+    const button = switchButton({
+        label: `Habilitado: ${item.title}`, checked: item.is_enabled, text: item.is_enabled ? 'Habilitado' : 'Oculto', key: `switch-${item.id}`,
         onclick: () => busy(button, say, async () => {
             await save(item.id, !item.is_enabled);
             item.is_enabled = !item.is_enabled;
             render();
             say(`«${item.title}» quedó ${item.is_enabled ? 'habilitado' : 'oculto'}.`);
         }),
-    }, el('span', { class: 'switch-track', 'aria-hidden': 'true' }), el('span', { class: 'switch-text', 'aria-hidden': 'true' }, item.is_enabled ? 'Habilitado' : 'Oculto'));
+    });
     return button;
 }
 
@@ -251,9 +253,44 @@ function videoRow(video, topic) {
         }));
 }
 
+const seenBy = (topic) => groups.filter((group) => topic.groups.get(group.id));
+
+/** Quién ve el tema: todos, o solo los grupos marcados, cada uno con su interruptor. */
+function audience(topic) {
+    const choice = select({ all: 'Todos los grupos', groups: 'Solo grupos seleccionados' }, {
+        'data-key': `audience-${topic.id}`, 'aria-label': `Quién ve ${topic.title}`,
+        onchange: () => {
+            const value = choice.value;
+            push(async () => {
+                await setTopicAudience(topic.id, value);
+                topic.audience = value;
+                say(value === 'all' ? `«${topic.title}» es para todos los grupos y para quien no tiene grupo.`
+                    : `«${topic.title}» es solo para los grupos que marques.`);
+            });
+        },
+    }, topic.audience);
+    // a uno archivado ya no se le asigna nada nuevo, pero lo que tiene se puede quitar
+    const shown = groups.filter((group) => !group.is_archived || topic.groups.has(group.id));
+    const rows = shown.map((group) => assignRow({
+        name: group.code, key: `${topic.id}-${group.id}`, note: group.is_archived ? `${group.name}, archivado` : group.name,
+        enabled: topic.groups.get(group.id) ?? null, switchLabel: `Habilitado para ${group.code}: ${topic.title}`,
+        save: (enabled) => push(async () => {
+            await setGroupTopic(group.id, topic.id, enabled);
+            if (enabled === null) topic.groups.delete(group.id);
+            else topic.groups.set(group.id, enabled);
+            say(enabled === null ? `${group.code} ya no tiene «${topic.title}».`
+                : `«${topic.title}» quedó ${enabled ? 'habilitado' : 'asignado, pero oculto'} para ${group.code}.`);
+        }),
+    }));
+    return el('div', { class: 'lesson-audience' }, el('div', { class: 'form' }, field('Quién lo ve', choice)),
+        ...(topic.audience === 'all' ? [] : [el('ul', { class: 'lines assign-topics', 'aria-label': `Grupos de ${topic.title}` },
+            ...(rows.length ? rows : [el('li', { class: 'auto-note' }, 'Todavía no hay grupos. Créalos en «Grupos».')]))]));
+}
+
 /** Lo que el profesor debe saber de un tema de un vistazo. */
 function topicNotice(topic) {
     if (!topic.is_enabled) return 'Tema oculto: los alumnos no lo ven, ni sus videos aunque estén habilitados.';
+    if (topic.audience === 'groups' && !seenBy(topic).length) return 'Ningún grupo lo ve todavía: marca al menos uno en «Quién lo ve».';
     if (!topic.videos.some((video) => video.is_enabled)) return 'Los alumnos ven el tema, pero ningún video: habilita al menos uno.';
     return '';
 }
@@ -264,6 +301,7 @@ function topicRow(topic) {
     const deck = content.byId.get(topic.deck_id)?.path;
     const visible = topic.videos.filter((video) => video.is_enabled).length;
     const count = topic.videos.length ? `${plural(topic.videos.length, 'video')}, ${plural(visible, 'habilitado')}` : 'Sin videos';
+    const reach = topic.audience === 'all' ? 'Lo ven todos los grupos' : `Lo ven: ${seenBy(topic).map((group) => group.code).join(', ') || 'nadie'}`;
     const notice = topicNotice(topic);
     if (form?.topicId === topic.id && form.videoId === undefined) return el('li', { class: 'lesson-topic is-editing' }, form.node);
     return el('li', { class: `lesson-topic section${closed ? ' is-collapsed' : ''}` },
@@ -276,7 +314,7 @@ function topicRow(topic) {
                 },
             }, el('span', {}, topic.title))),
             enabledSwitch(topic, setTopicEnabled)),
-        el('p', { class: 'lesson-note' }, deck ? `${count}. Mazo: ${deck}` : count),
+        el('p', { class: 'lesson-note' }, `${count}. ${reach}${deck ? `. Mazo: ${deck}` : ''}`),
         ...(notice ? [el('p', { class: 'lesson-note is-warning' }, notice)] : []),
         actions(topic, topics, {
             reorder: reorderTopics,
@@ -286,6 +324,7 @@ function topicRow(topic) {
         }),
         el('div', { class: 'section-body', id: body },
             ...(topic.description ? [el('p', { class: 'lesson-description' }, topic.description)] : []),
+            audience(topic),
             el('ul', { class: 'lesson-videos' }, ...topic.videos.map((video) => videoRow(video, topic))),
             form?.topicId === topic.id && form.videoId === null ? form.node
                 : el('button', {
@@ -317,7 +356,7 @@ function render() {
 }
 
 async function reload() {
-    topics = await getLessons();
+    [topics, groups] = await Promise.all([getLessons(), getGroups()]);
     // el tema o el video que se editaba ya no existe
     const topic = form?.topicId && topicOf(form.topicId);
     if (form?.topicId && (!topic || (form.videoId && !topic.videos.some((video) => video.id === form.videoId)))) form = null;

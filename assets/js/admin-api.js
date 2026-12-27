@@ -1,5 +1,5 @@
 /*
- * Mazos, tarjetas, clases y ajustes del panel. RLS solo se lo permite al profesor. Los nombres de tablas,
+ * Mazos, tarjetas, clases, grupos y ajustes del panel. RLS solo se lo permite al profesor. Los nombres de tablas,
  * vistas y funciones son los de supabase/migrations/.
  */
 
@@ -71,11 +71,16 @@ export const isCardStudied = async (id) => await countStudied('id', [id]) > 0;
 const VIDEO = 'id, topic_id, title, description, youtube_video_id, duration_label, sort_order, is_enabled';
 const inOrder = (a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at);
 
-/** Todos los temas en su orden, también los ocultos, con sus videos en «videos». */
+/**
+ * Todos los temas en su orden, también los ocultos, con sus videos en «videos» y los grupos a los que se asignó en
+ * «groups», un Map de id → si ya lo ven.
+ */
 export async function getLessons() {
     const rows = await all(() => db().from('lesson_topics')
-        .select(`id, title, description, deck_id, sort_order, is_enabled, created_at, lesson_videos(${VIDEO}, created_at)`).order('id'));
-    return rows.sort(inOrder).map(({ lesson_videos: videos, ...topic }) => ({ ...topic, videos: videos.sort(inOrder) }));
+        .select(`id, title, description, deck_id, sort_order, is_enabled, audience, created_at, lesson_videos(${VIDEO}, created_at), group_lesson_topics(group_id, is_enabled)`).order('id'));
+    return rows.sort(inOrder).map(({ lesson_videos: videos, group_lesson_topics: given, ...topic }) => ({
+        ...topic, videos: videos.sort(inOrder), groups: new Map(given.map((row) => [row.group_id, row.is_enabled])),
+    }));
 }
 
 // el id lo pone el panel: repetir tras un corte no los duplica. Uno nuevo queda oculto
@@ -86,6 +91,9 @@ const enable = (table) => (id, enabled) => query(db().from(table).update({ is_en
 export const setTopicEnabled = enable('lesson_topics');
 export const setVideoEnabled = enable('lesson_videos');
 
+/** 'all' = todos los grupos; 'groups' = solo los elegidos. Cambiarlo no borra los que ya se habían elegido. */
+export const setTopicAudience = (id, audience) => query(db().from('lesson_topics').update({ audience }).eq('id', id).select('id').single());
+
 /** Con el tema se van sus videos. */
 export const deleteTopic = (id) => query(db().from('lesson_topics').delete().eq('id', id));
 export const deleteVideo = (id) => query(db().from('lesson_videos').delete().eq('id', id));
@@ -93,6 +101,30 @@ export const deleteVideo = (id) => query(db().from('lesson_videos').delete().eq(
 /** Guardan el orden completo, de una vez. */
 export const reorderTopics = (ids) => rpc('reorder_lesson_topics', { p_ids: ids });
 export const reorderVideos = (topicId, ids) => rpc('reorder_lesson_videos', { p_topic_id: topicId, p_ids: ids });
+
+/* ---------- Grupos ---------- */
+
+/** Todos, del más nuevo al más antiguo. decks: Set de mazos; topics: Map de tema → si el grupo ya lo ve. */
+export async function getGroups() {
+    const rows = await all(() => db().from('groups')
+        .select('id, code, name, starts_on, ends_on, is_archived, created_at, group_decks(deck_id), group_lesson_topics(topic_id, is_enabled)').order('id'));
+    return rows.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(({ group_decks: decks, group_lesson_topics: topics, ...group }) => ({
+        ...group,
+        decks: new Set(decks.map((row) => row.deck_id)),
+        topics: new Map(topics.map((row) => [row.topic_id, row.is_enabled])),
+    }));
+}
+
+/** Crea o edita. El id lo pone el panel: repetir tras un corte no crea dos. */
+export const saveGroup = (id, { code, name, startsOn, endsOn }) => rpc('admin_save_group', {
+    p_group_id: id, p_code: code, p_name: name, p_starts_on: startsOn || null, p_ends_on: endsOn || null,
+});
+export const archiveGroup = (id, archived) => rpc('admin_archive_group', { p_group_id: id, p_archived: archived });
+export const setGroupDeck = (groupId, deckId, assigned) => rpc('admin_set_group_deck', { p_group_id: groupId, p_deck_id: deckId, p_assigned: assigned });
+/** enabled: null = quitárselo al grupo; true o false = asignado, visible u oculto todavía. */
+export const setGroupTopic = (groupId, topicId, enabled) => rpc('admin_set_group_topic', {
+    p_group_id: groupId, p_topic_id: topicId, p_assigned: enabled !== null, p_enabled: enabled ?? false,
+});
 
 /* ---------- Ajustes ---------- */
 

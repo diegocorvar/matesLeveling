@@ -48,6 +48,7 @@
             <a href="#agregar" data-tab="agregar">Agregar</a>
             <a href="#explorar" data-tab="explorar">Explorar</a>
             <a href="#clases" data-tab="clases">Clases</a>
+            <a href="#grupos" data-tab="grupos">Grupos</a>
             <a href="#alumnos" data-tab="alumnos">Alumnos</a>
             <a href="#ajustes" data-tab="ajustes">Ajustes</a>
         </nav>
@@ -145,10 +146,46 @@
             </div>
         </section>
 
+        <!-- Grupos -->
+        <section class="view view-browse" data-view="grupos" aria-label="Grupos" hidden>
+            <div class="browse-bar">
+                <select id="group-state" aria-label="Qué grupos se ven">
+                    <option value="active">Activos</option>
+                    <option value="archived">Archivados</option>
+                </select>
+                <button type="button" class="btn btn-solid" id="new-group">+ Nuevo grupo</button>
+                <p class="count" id="group-count" role="status"></p>
+            </div>
+            <p class="status list-status" id="groups-status" role="status"></p>
+            <div class="split" id="group-split">
+                <div class="list-pane">
+                    <table class="grid card-table student-table group-table" role="grid" aria-label="Grupos" hidden>
+                        <thead>
+                            <tr>
+                                <th scope="col" class="col-group">Grupo</th>
+                                <th scope="col" class="num" aria-label="Alumnos"><span class="long">Alumnos</span><span class="short" title="Alumnos">Alum.</span></th>
+                                <th scope="col" class="num">Mazos</th>
+                                <th scope="col" class="num" aria-label="Temas de video"><span class="long">Videos</span><span class="short" title="Temas de video asignados">Vid.</span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="group-rows"></tbody>
+                    </table>
+                    <p class="empty" id="groups-empty" hidden></p>
+                </div>
+                <div class="divider" role="separator" tabindex="0" aria-orientation="vertical"
+                    aria-label="Ancho de la lista" aria-valuemin="28" aria-valuemax="70" aria-valuenow="48" hidden></div>
+                <div class="edit-pane" hidden>
+                    <button type="button" class="btn back-to-list" id="back-to-groups">← Volver</button>
+                    <div class="student-detail" id="group-detail"></div>
+                </div>
+            </div>
+        </section>
+
         <!-- Alumnos -->
         <section class="view view-browse" data-view="alumnos" aria-label="Alumnos" hidden>
             <div class="browse-bar">
                 <input type="search" id="student-search" placeholder="Buscar nombre o usuario" aria-label="Buscar alumnos" autocomplete="off">
+                <select id="student-group" aria-label="Filtrar por grupo"></select>
                 <select id="student-state" aria-label="Qué alumnos se ven">
                     <option value="active">Activos</option>
                     <option value="inactive">Dados de baja</option>

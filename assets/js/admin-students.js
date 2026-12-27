@@ -1,14 +1,14 @@
-/* «Alumnos»: la lista y el detalle de cada uno (cuenta, asignaciones, premios, paquetes y logros). */
+/* «Alumnos»: la lista y el detalle de cada uno (cuenta, grupo, asignaciones, premios, paquetes y logros). */
 
 import { content } from './admin-content.js';
 import {
-    changeUsername, createStudent, deleteStudent, getStudents, resetPassword, setActive, updateStudent,
+    changeUsername, createStudent, deleteStudent, getStudents, resetPassword, setActive, setClassmateProfile, setStudentGroup, updateStudent,
 } from './admin-students-api.js';
-import { getSettings } from './admin-api.js';
+import { getGroups, getSettings } from './admin-api.js';
 import {
     $, ask, bindDivider, bindRows, busy, el, failed, fold, isNarrow, markSelected, plural, showSplit, status,
 } from './admin-ui.js';
-import { field, onSubmit, select, statusLine } from './admin-forms.js';
+import { createSections, field, onSubmit, saver, select, statusLine, switchButton } from './admin-forms.js';
 import { normalizeUsername } from './auth.js';
 import { assignmentsSection } from './admin-assignments.js';
 import { rewardsSection } from './admin-rewards.js';
@@ -17,6 +17,7 @@ import { packsSection } from './admin-packs.js';
 import { achievementsSection } from './admin-achievements.js';
 import { bestiarySection } from './admin-bestiary.js';
 import { sandboxSection } from './admin-sandbox.js';
+import { byName, classmateName } from './groups.js';
 import { getPhotoUrl } from './student-api.js';
 
 const NAME_MAX = 24;
@@ -24,7 +25,8 @@ const NO_PHOTO = './assets/icons/user-profile-photo.webp';
 const GENDERS = { female: 'Femenino', male: 'Masculino', unspecified: 'Sin especificar' };
 const BAD_USERNAME = 'De 3 a 20 letras o números, con «.», «-» o «_» solo en medio.';
 
-const list = { students: [], state: 'active', query: '', id: null, editing: false, creating: false, loaded: false };
+/** group: 'all', 'none' o el id de un grupo. */
+const list = { students: [], groups: [], group: 'all', state: 'active', query: '', id: null, editing: false, creating: false, loaded: false };
 let settings = { daily_card_limit: 10, class_pack_days: 42 };
 /** El detalle abierto: { profileDirty() }. */
 let detail = null;
@@ -32,6 +34,7 @@ let detail = null;
 const view = () => $('[data-view="alumnos"]');
 const sayList = (message, isError) => status($('#students-status'), message, isError);
 const current = () => list.students.find((student) => student.id === list.id);
+const groupOf = (id) => list.groups.find((group) => group.id === id);
 
 /* ================= Lista ================= */
 
@@ -39,6 +42,7 @@ function visibleStudents() {
     const words = fold(list.query).split(/\s+/).filter(Boolean);
     return list.students
         .filter((student) => list.state === 'all' || (list.state === 'active') === !student.deactivated_at)
+        .filter((student) => list.group === 'all' || (student.group_id ?? 'none') === list.group)
         .filter((student) => words.every((word) => fold(`${student.display_name} ${student.username}`).includes(word)));
 }
 
@@ -54,6 +58,7 @@ function renderList() {
         // antes del usuario: en el teléfono se corta lo último
         ...(student.pending_redemptions ? [el('span', { class: 'mark is-owed', title: 'Tarjetas de 10 estrellas por atender en clase' },
             plural(student.pending_redemptions, 'canje')), ' '] : []),
+        ...(student.group_id ? [el('span', { class: 'mark is-group' }, groupOf(student.group_id)?.code ?? ''), ' '] : []),
         el('span', { class: 'student-user' }, student.username),
         ...(student.deactivated_at && list.state === 'all' ? [el('span', { class: 'mark' }, 'baja')] : [])),
     el('td', { class: 'col-rank', title: student.rank_name }, student.rank_name),
@@ -63,25 +68,40 @@ function renderList() {
     number(student.active_packs, 'total'))));
     markSelected($('#student-rows'), list.id);
 
-    $('.student-table').hidden = !students.length;
+    $('.student-table', view()).hidden = !students.length;
     const empty = $('#students-empty');
     empty.hidden = !list.loaded || students.length > 0;
     empty.textContent = list.query.trim() ? `Nadie coincide con «${list.query.trim()}».`
-        : list.state === 'inactive' ? 'No hay alumnos dados de baja.'
+        : list.group !== 'all' ? `No hay alumnos ${list.group === 'none' ? 'sin grupo' : `en ${groupOf(list.group)?.code}`} con este filtro.`
+            : list.state === 'inactive' ? 'No hay alumnos dados de baja.'
             : 'Todavía no hay alumnos. Crea el primero con «+ Nuevo alumno».';
     $('#student-count').textContent = plural(students.length, 'alumno');
     showSplit(view(), { open: list.creating || Boolean(list.id), editing: list.editing });
+}
+
+/** El filtro por grupo: los archivados van aparte, al final. */
+function paintGroupFilter() {
+    const options = (groups) => groups.map((group) => el('option', { value: group.id }, group.code));
+    const archived = list.groups.filter((group) => group.is_archived);
+    // el grupo elegido ya no existe
+    if (!['all', 'none'].includes(list.group) && !groupOf(list.group)) list.group = 'all';
+    const filter = $('#student-group');
+    filter.replaceChildren(el('option', { value: 'all' }, 'Todos los grupos'), el('option', { value: 'none' }, 'Sin grupo'),
+        ...options(list.groups.filter((group) => !group.is_archived)),
+        ...(archived.length ? [el('optgroup', { label: 'Archivados' }, ...options(archived))] : []));
+    filter.value = list.group;
 }
 
 /** Se vuelve a pedir en cada visita: los premios cambian mientras los alumnos estudian. */
 export async function showStudents() {
     if (!list.loaded) sayList('Cargando alumnos…');
     try {
-        const loaded = await Promise.all([getStudents(), getSettings()]);
+        const loaded = await Promise.all([getStudents(), getSettings(), getGroups()]);
         // se mira antes de cambiar los datos: después todo parecería editado
         const clean = !detail?.isDirty();
-        [list.students, settings] = loaded;
+        [list.students, settings, list.groups] = loaded;
         list.loaded = true;
+        paintGroupFilter();
         sayList('');
         if (list.id && !current()) closeDetail();
         renderList();
@@ -97,7 +117,7 @@ async function reloadStudent(id) {
     if (!fresh) return;
     const known = list.students.some((student) => student.id === id);
     list.students = known ? list.students.map((student) => (student.id === id ? fresh : student)) : [...list.students, fresh];
-    list.students.sort((a, b) => a.display_name.localeCompare(b.display_name, 'es') || a.username.localeCompare(b.username));
+    list.students.sort(byName);
     renderList();
     if (list.id === id) detail?.paintHead(fresh);
 }
@@ -203,6 +223,8 @@ async function openNewStudent() {
         detail = null;
         list.creating = false;
         if (list.state === 'inactive') setState('active');
+        // recién creado no tiene grupo: con otro filtro no se vería en la lista
+        if (!['all', 'none'].includes(list.group)) $('#student-group').value = list.group = 'all';
         await reloadStudent(student.id);
         await selectStudent(student.id);
         detail.say(`Alumno creado. Entra con «${student.username}» y la contraseña que pusiste. Ahora asígnale un mazo.`);
@@ -222,33 +244,8 @@ function cancelNew() {
 
 /* ================= Detalle ================= */
 
-/** Qué secciones están cerradas (los logros y el bestiario, de entrada): vale para todos los alumnos. */
-const closed = new Set(['achievements', 'bestiary', 'sandbox']);
-
-/** Sección plegable. build(body, say, rename) la llena y devuelve, si hace falta, cómo refrescarla. */
-function section(key, title, build) {
-    const id = `student-${key}`;
-    const body = el('div', { class: 'section-body', id });
-    const line = statusLine();
-    const toggle = el('button', { type: 'button', class: 'section-toggle', 'aria-controls': id }, title);
-    const node = el('section', { class: 'section' }, el('h3', { class: 'section-head' }, toggle), body, line.node);
-    const paint = () => {
-        node.classList.toggle('is-collapsed', closed.has(key));
-        toggle.setAttribute('aria-expanded', String(!closed.has(key)));
-    };
-    toggle.addEventListener('click', () => {
-        if (closed.has(key)) closed.delete(key);
-        else closed.add(key);
-        paint();
-    });
-    paint();
-    const refresh = build(body, (message, isError) => {
-        // un solo aviso a la vez: el de la acción anterior ya no aplica
-        if (message) document.querySelectorAll('#student-detail .status').forEach((other) => status(other, ''));
-        line.say(message, isError);
-    }, (text) => { toggle.textContent = text; });
-    return { node, refresh };
-}
+/** Los logros, el bestiario y las pruebas, cerrados de entrada. */
+const section = createSections('student', new Set(['achievements', 'bestiary', 'sandbox']));
 
 function openDetail(student) {
     const line = statusLine();
@@ -281,13 +278,16 @@ function openDetail(student) {
     // una prueba cambia además los puntos y el historial
     const tried = () => Promise.all([changed(), rewards.refresh(), shop.refresh()]);
     const profile = section('profile', 'Cuenta y perfil', (body, say) => profileSection(body, say, student));
+    const companions = section('group', 'Grupo y compañeros', (body, say) => groupSection(body, say, student, () => assignments.refresh()));
+    const assignments = section('assignments', 'Asignaciones', (body, say) => assignmentsSection(body, say, student, content));
     const rewards = section('rewards', 'Premios y tarjetita física', (body, say) => rewardsSection(body, say, student, rewarded));
     const shop = section('shop', 'Tienda y canjes (Polvo Estelar)', (body, say, rename) => shopSection(body, say, student, () => reloadStudent(student.id), rename));
     const achievements = section('achievements', 'Logros', (body, say, rename) => achievementsSection(body, student, rename));
     const bestiary = section('bestiary', 'Bestiario', (body, say, rename) => bestiarySection(body, student, rename));
     const parts = [
         profile,
-        section('assignments', 'Asignaciones', (body, say) => assignmentsSection(body, say, student, content)),
+        companions,
+        assignments,
         rewards,
         shop,
         section('packs', 'Paquetes de 8 clases', (body, say) => packsSection(body, say, student, () => settings, changed)),
@@ -296,12 +296,19 @@ function openDetail(student) {
         section('sandbox', 'Pruebas / Vista previa', (body, say) => sandboxSection(body, say, student, tried)),
     ];
     detail = {
-        paintHead,
+        paintHead(row) {
+            paintHead(row);
+            // su nombre corto sale del nombre visible
+            companions.refresh();
+        },
         say: line.say,
-        isDirty: () => profile.refresh.isDirty(),
+        isDirty: () => profile.refresh.isDirty() || companions.refresh.isDirty(),
         /** Al volver a la pestaña: lo que el alumno pudo cambiar mientras tanto. */
         refresh(clean) {
-            if (clean) profile.refresh.fill();
+            if (clean) {
+                profile.refresh.fill();
+                companions.refresh.fill();
+            }
             paintHead(current());
             paintPhoto(current().avatar_path);
             for (const part of parts.slice(1)) part.refresh();
@@ -416,6 +423,86 @@ function profileSection(body, say, { id }) {
     return { isDirty, fill };
 }
 
+/* ---------- Grupo y compañeros ---------- */
+
+function groupSection(body, say, { id }, moved) {
+    const student = () => list.students.find((row) => row.id === id);
+    const push = saver(say, () => refresh());
+
+    const groups = el('select', {});
+    const groupNote = el('p', { class: 'section-hint' });
+    groups.addEventListener('change', () => {
+        const to = groups.value || null;
+        push(async () => {
+            const from = groupOf(student().group_id);
+            await setStudentGroup(id, to);
+            student().group_id = to;
+            renderList();
+            moved();
+            say(!to ? `Quedó sin grupo${from ? `: ya no ve a ${from.code} ni recibe sus mazos` : ''}. Conserva todo su historial.`
+                : `Ahora está en ${groupOf(to).code}. Conserva todo su historial.`);
+        });
+    });
+
+    const hidden = el('div', { class: 'switch-line' });
+    const hide = () => push(async () => {
+        const next = !student().hide_from_classmates;
+        // lo que se esté escribiendo en el nombre corto se guarda con su propio botón
+        await setClassmateProfile(id, { hidden: next, shortName: student().display_name_short });
+        student().hide_from_classmates = next;
+        say(next ? 'Ya no aparece ante sus compañeros. Su cuenta sí ve a los demás.' : 'Sus compañeros ya lo ven.');
+    });
+
+    const short = nameInput(student().display_name_short ?? '');
+    const preview = el('small', { 'aria-live': 'polite' });
+    const paintPreview = () => {
+        const row = student();
+        const shown = classmateName({ ...row, display_name_short: cleanName(short) || null });
+        preview.textContent = `Sus compañeros verán: ${shown}`;
+    };
+    short.addEventListener('input', paintPreview);
+    const form = el('form', { class: 'form form-line', novalidate: true },
+        field('Nombre corto (vacío = automático)', short, { hint: preview }),
+        el('button', { type: 'submit', class: 'btn btn-solid' }, 'Guardar nombre corto'));
+    onSubmit(form, say, async () => {
+        const written = cleanName(short) || null;
+        const shown = await setClassmateProfile(id, { hidden: student().hide_from_classmates, shortName: written });
+        student().display_name_short = written;
+        fill();
+        say(`Listo: sus compañeros verán «${shown}».`);
+    });
+
+    function fill() {
+        short.value = student().display_name_short ?? '';
+        paintPreview();
+    }
+    function refresh() {
+        const row = student();
+        if (!row) return;
+        const mine = groupOf(row.group_id);
+        // el suyo sale también si está archivado; a uno archivado ya no se puede entrar
+        const options = list.groups.filter((group) => !group.is_archived || group === mine);
+        groups.replaceChildren(el('option', { value: '' }, 'Sin grupo'), ...options.map((group) => el('option', {
+            value: group.id, selected: group === mine,
+        }, `${group.code}, ${group.name}${group.is_archived ? ' (archivado)' : ''}`)));
+        groupNote.textContent = !mine ? 'Sin grupo no ve compañeros, solo ve los videos de todos y solo recibe los mazos que le asignes aquí.'
+            : mine.is_archived ? `${mine.code} está archivado: ya no le da mazos.`
+                : `Ve a sus compañeros, los videos y los mazos de ${mine.code}. Cambiarlo de grupo no borra nada suyo.`;
+        const focused = hidden.contains(document.activeElement);
+        hidden.replaceChildren(switchButton({
+            label: 'Ocultar de Compañeros', checked: row.hide_from_classmates, text: 'Ocultar de Compañeros', key: 'hide', onclick: hide,
+        }), el('p', { class: 'section-hint' }, row.hide_from_classmates
+            ? 'Está oculto: nadie de su grupo lo ve, pero su cuenta sí ve a los demás.'
+            : 'Para tu cuenta de prueba o por privacidad: deja de aparecer ante su grupo.'));
+        if (focused) $('.switch', hidden).focus({ preventScroll: true });
+        paintPreview();
+    }
+    body.append(el('div', { class: 'form' }, field('Grupo', groups)), groupNote, form, hidden);
+    fill();
+    refresh();
+    return Object.assign(refresh, { fill, isDirty: () => Boolean(student()) && cleanName(short) !== (student().display_name_short ?? '') });
+}
+
 /* ================= Arranque ================= */
 
 function setState(state) {
@@ -428,6 +515,10 @@ export const studentsAreDirty = () => Boolean(detail?.isDirty());
 export function initStudents() {
     $('#student-search').addEventListener('input', (event) => {
         list.query = event.target.value;
+        renderList();
+    });
+    $('#student-group').addEventListener('change', (event) => {
+        list.group = event.target.value;
         renderList();
     });
     $('#student-state').addEventListener('change', (event) => {
