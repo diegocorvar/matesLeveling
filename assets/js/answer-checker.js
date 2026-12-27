@@ -5,7 +5,7 @@
  */
 
 import {
-    parse, evaluate, valueKey, valueInfo, valueTex, rational, squareRoot, multiply, approximate, toNumber,
+    SIGNS, parse, evaluate, valueKey, valueInfo, valueTex, rational, squareRoot, multiply, approximate, toNumber,
 } from './math-engine.js';
 
 export const CORRECT = 'correct';
@@ -141,6 +141,33 @@ export function checkAnswer(raw, expected, { requireSimplified = true } = {}) {
     return reason ? { status: ALMOST, reason, message: HINTS[reason] } : { status: CORRECT };
 }
 
+/* ---------- Doble casilla: numerador y denominador ---------- */
+
+/**
+ * Lo mismo que checkAnswer() para una fracción escrita en dos casillas. Lo que falta o no se puede
+ * leer viene con invalid y «box», la casilla que hay que corregir; lo demás, con «response» (7/3).
+ */
+export function checkFraction({ top, bottom }, expected, { requireSimplified = true } = {}) {
+    const [n, d] = [top, bottom].map((raw) => String(raw ?? '').replace(/\s+/g, '').replace(/−/g, '-'));
+    const ask = (box, message) => ({ status: INCORRECT, invalid: true, box, message });
+    if (!n && !d) return ask('top', 'Escribe el numerador y el denominador.');
+    if (!n || n === '-') return ask('top', 'Falta el numerador.');
+    if (!d) return ask('bottom', 'Falta el denominador.');
+    if (!/^-?\d+$/.test(n)) return ask('top', 'El numerador lleva solo un número entero.');
+    if (/^-\d+$/.test(d)) return ask('bottom', 'Pon el signo menos en el numerador.');
+    if (!/^\d+$/.test(d)) return ask('bottom', 'El denominador lleva solo un número entero.');
+
+    const [a, b] = [BigInt(n), BigInt(d)];
+    if (b === 0n) return ask('bottom', 'El denominador no puede ser 0.');
+    const response = `${a}/${b}`;
+    const goal = valueInfo(expected);
+    if (a * goal.d !== goal.n * b) return { status: INCORRECT, response };
+    if (requireSimplified && gcd(a < 0n ? -a : a, b) !== 1n) {
+        return { status: ALMOST, reason: 'fraction', message: 'Equivalente, pero simplifícala.', response };
+    }
+    return { status: CORRECT, response };
+}
+
 /* ---------- Qué modo usa cada tarjeta ---------- */
 
 const keyOfParts = (parts) => parts.map((part) => part.tex ?? part.text.trim()).join('').replace(/\s+/g, '');
@@ -248,9 +275,24 @@ export function buildOptions(instance, rng = Math.random) {
     return chosen.length === 4 ? shuffle(chosen, rng) : null;
 }
 
+/** De 2 a 4 opciones, tal como las escribió el autor. Si todas son signos, van en su orden natural. */
+function authorOptions(options, rng) {
+    const seen = new Set();
+    const list = options
+        .map(({ source, parts }, i) => ({ source, parts, correct: i === 0 }))
+        .filter(({ source }) => !seen.has(source) && seen.add(source))
+        .slice(0, 4);
+    if (list.length < 2) return null;
+    if (list.every(({ source }) => SIGNS.includes(source))) return list.sort((a, b) => SIGNS.indexOf(a.source) - SIGNS.indexOf(b.source));
+    return shuffle(list, rng);
+}
+
 /**
  * Decide cómo se responde una instancia. Si el modo pedido no es posible cae al
  * siguiente: input → multiple_choice → self_grade.
+ *
+ * «mode» es lo que se registra; «widget», cómo se contesta cuando tiene su propio control: una
+ * comparación cuenta como opción múltiple y una fracción en dos casillas, como teclado.
  */
 export function resolveAnswer(template, instance, rng = Math.random) {
     const wanted = template.answerMode ?? 'auto';
@@ -258,6 +300,17 @@ export function resolveAnswer(template, instance, rng = Math.random) {
     if (wanted === 'self_grade' || (wanted === 'auto' && template.type === 'static')) return self;
 
     const { solution } = instance;
+    if (solution.kind === 'comparison') {
+        const options = SIGNS.map((sign) => ({ source: sign, parts: [{ tex: sign }], correct: sign === solution.sign }));
+        return { mode: 'multiple_choice', widget: 'comparison', options };
+    }
+    if (instance.options) {
+        const options = authorOptions(instance.options, rng);
+        return options ? { mode: 'multiple_choice', options } : self;
+    }
+    if (wanted === 'fraction') {
+        return { mode: 'input', widget: 'fraction', value: solution.value, requireSimplified: template.requireSimplified !== false };
+    }
     const exact = solution.kind === 'number' && !solution.other && Boolean(solution.value.q);
     // en «Automático» las raíces no exactas van a opción múltiple; el teclado explícito sí las admite
     const typeable = exact && (wanted === 'input' || (wanted === 'auto' && valueInfo(solution.value).rad === 1n));

@@ -7,10 +7,14 @@
  * fracciones exactas y simplify() sobre expresiones que este módulo reconstruye.
  */
 
+import { fractionFromTex } from './fractions.js';
+
 const MAX_ATTEMPTS = 100;
 const MAX_SOURCE = 2000;
 const MAX_DIGITS = 30;
-const FUNCTIONS = { sqrt: 1, abs: 1, root: 2, frac: 2 };
+const FUNCTIONS = { sqrt: 1, abs: 1, root: 2, frac: 2, mixed: 3 };
+/** El hueco de una comparación, 5 _ 1, con cuántas rayas se quiera. */
+const BLANK = '_';
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,11}$/;
 
 /** Error del autor (sintaxis o definición): no se arregla reintentando. */
@@ -65,6 +69,9 @@ export function tokenize(src, mode) {
             }
             push(Object.hasOwn(FUNCTIONS, word) ? 'func' : 'id', word, i, i + word.length);
             i += word.length;
+        } else if ((m = /^_+/.exec(rest))) {
+            push('op', BLANK, i, i + m[0].length);
+            i += m[0].length;
         } else {
             const found = SYMBOLS.find(([text]) => rest.startsWith(text));
             if (!found) throw new TemplateError(`Símbolo no permitido: «${rest[0]}».`);
@@ -106,7 +113,7 @@ export function parse(src, mode = 'math') {
 
     function relation() {
         let node = additive();
-        while (isOp('=', '==', '!=', '<', '>', '<=', '>=')) {
+        while (isOp('=', '==', '!=', '<', '>', '<=', '>=', BLANK)) {
             const op = next().value;
             node = { t: 'rel', op, l: node, r: additive() };
         }
@@ -168,10 +175,19 @@ export function parse(src, mode = 'math') {
         return node;
     }
 
+    /** «2 1/3»: un entero, un espacio y una fracción. Devuelve null si lo que sigue no es eso. */
+    function mixedAfter(whole) {
+        const [n, bar, d] = tokens.slice(pos, pos + 3);
+        const digits = (token) => token?.type === 'num' && !token.value.includes('.');
+        if (!digits(whole) || !digits(n) || !digits(d) || bar.type !== 'op' || bar.value !== '/') return null;
+        pos += 3;
+        return { t: 'call', fn: 'mixed', args: [whole, n, d].map((token) => ({ t: 'num', v: token.value })) };
+    }
+
     function primary() {
         const t = next();
         if (!t) throw new TemplateError('La expresión está incompleta: falta un valor.');
-        if (t.type === 'num') return { t: 'num', v: t.value };
+        if (t.type === 'num') return mixedAfter(t) ?? { t: 'num', v: t.value };
         if (t.type === 'var') return { t: 'var', name: t.value };
         if (t.type === 'calc') return { t: 'calc', body: parse(t.value, 'names') };
         if (t.type === 'id') return mode === 'names' ? { t: 'var', name: t.value } : { t: 'sym', name: t.value };
@@ -347,6 +363,17 @@ function parseNumber(text) {
     return exact(fraction(BigInt(whole + decimals), 10n ** BigInt(decimals.length)), 1n, decimals.length > 0);
 }
 
+/** Entero y fracción propia. El signo del entero es de toda la mixta: −2 1/3 = −(2 + 1/3) = −7/3. */
+function mixedNumber(whole, n, d) {
+    if (![whole, n, d].every(isInteger)) throw new MathError('Una fracción mixta lleva solo números enteros.');
+    if (isZero(whole)) throw new MathError('La parte entera de una fracción mixta no puede ser 0.');
+    if (isZero(n) || isNegative(n) || compare(n, d) >= 0) {
+        throw new MathError('En una fracción mixta, el numerador va de 1 hasta uno menos que el denominador.');
+    }
+    const part = div(n, d);
+    return add(whole, isNegative(whole) ? neg(part) : part);
+}
+
 /* ---------- Evaluación ---------- */
 
 function lookup(env, name) {
@@ -387,6 +414,7 @@ function fold(node, env, ctx = { sign: 1 }) {
             if (node.fn === 'sqrt') return nthRoot(a, 2);
             if (node.fn === 'root') return nthRoot(b, isInteger(a) ? toNumber(a) : NaN);
             if (node.fn === 'frac') return div(a, b);
+            if (node.fn === 'mixed') return mixedNumber(...args);
             return isNegative(a) ? neg(a) : a;
         }
         case 'bin': {
@@ -418,7 +446,7 @@ function fold(node, env, ctx = { sign: 1 }) {
 function holds(node, env) {
     if (node.t === 'and') return holds(node.l, env) && holds(node.r, env);
     if (node.t === 'or') return holds(node.l, env) || holds(node.r, env);
-    if (node.t !== 'rel') throw new TemplateError('Cada restricción debe comparar algo, por ejemplo a != b.');
+    if (node.t !== 'rel' || node.op === BLANK) throw new TemplateError('Cada restricción debe comparar algo, por ejemplo a != b.');
     const l = fold(node.l, env);
     const r = fold(node.r, env);
     if (!l || !r) throw new TemplateError('Las restricciones solo pueden usar números y bloques.');
@@ -526,7 +554,7 @@ function render(node, env, ctx) {
         case 'pm': return `\\pm ${go(node.x, { lead: true })}`;
         case 'pow': {
             const base = node.l.t === 'group' ? go(node.l) : go(node.l, { strict: true });
-            const needsGroup = node.l.t === 'pow' || (node.l.t === 'call' && node.l.fn === 'frac')
+            const needsGroup = node.l.t === 'pow' || (node.l.t === 'call' && ['frac', 'mixed'].includes(node.l.fn))
                 || (node.l.t === 'bin');
             const tex = `{${needsGroup ? paren(base) : base}}^{${go(unwrap(node.r))}}`;
             return tex;
@@ -536,10 +564,14 @@ function render(node, env, ctx) {
             if (node.fn === 'sqrt') return `\\sqrt{${go(a)}}`;
             if (node.fn === 'root') return `\\sqrt[${go(a)}]{${go(b)}}`;
             if (node.fn === 'abs') return `\\left|${go(a)}\\right|`;
+            if (node.fn === 'mixed') {
+                const tex = `${go(a)}\\frac{${go(b)}}{${go(unwrap(node.args[2]))}}`;
+                return tex.startsWith('-') && (ctx.lead || ctx.strict) ? paren(tex) : tex;
+            }
             return `\\frac{${go(a)}}{${go(b)}}`;
         }
         case 'rel': {
-            const op = { '==': '=', '!=': '\\neq', '<=': '\\le', '>=': '\\ge' }[node.op] ?? node.op;
+            const op = { '==': '=', '!=': '\\neq', '<=': '\\le', '>=': '\\ge', [BLANK]: '\\square' }[node.op] ?? node.op;
             return `${go(node.l)} ${op} ${go(node.r)}`;
         }
         case 'bin': return renderBin(node, env, ctx, go, paren);
@@ -596,22 +628,25 @@ function renderBin(node, env, ctx, go, paren) {
 /** Sin signos $, ¿todo el campo es una operación? Solo se admite x como letra suelta. */
 export function looksLikeMath(src) {
     if (!/\{\{|\d/.test(src)) return false;
-    const rest = src.replace(/\{\{[\s\S]*?\}\}/g, '0').replace(/\b(sqrt|root|abs|frac)\b/g, '');
+    const rest = src.replace(/\{\{[\s\S]*?\}\}/g, '0').replace(/\b(sqrt|root|abs|frac|mixed)\b/g, '');
     return /^[0-9x\s+\-−*/^()|=.,%<>!×÷±·√²³≤≥≠]*$/.test(rest);
 }
 
+/** ¿Todo el campo es una comparación con hueco, como «5 _ 1»? */
+export const looksLikeComparison = (src) => /_/.test(src) && looksLikeMath(src.replace(/(\{\{[\s\S]*?\}\})|_+/g, (all, block) => block ?? '='));
+
 /** Divide un campo en texto y matemáticas ($…$). «\$» es un signo de pesos literal. */
-export function splitField(src) {
+export function splitField(src, isMath = looksLikeMath) {
     const pieces = src.split(/(?<!\\)\$/);
-    if (pieces.length === 1) return [{ math: looksLikeMath(src), src }];
+    if (pieces.length === 1) return [{ math: isMath(src), src }];
     if (pieces.length % 2 === 0) throw new TemplateError('Falta cerrar un signo «$».');
     return pieces
         .map((text, i) => ({ math: i % 2 === 1, src: text }))
         .filter((piece) => piece.src !== '');
 }
 
-function compileField(src, isStatic) {
-    return splitField(src).map(({ math, src: piece }) => {
+function compileField(src, isStatic, isMath) {
+    return splitField(src, isMath).map(({ math, src: piece }) => {
         if (math) return { math: true, src: piece, tree: parse(piece, 'math') };
         const chunks = [];
         let last = 0;
@@ -628,13 +663,24 @@ function compileField(src, isStatic) {
     });
 }
 
-function buildField(compiled, env) {
+const isMixed = (node) => (node.t === 'neg' ? isMixed(node.x) : node.t === 'call' && node.fn === 'mixed');
+
+/** La parte, con su fracción aparte si el TeX es solo eso: así se puede dibujar en HTML. */
+export function withFraction(tex) {
+    const fraction = fractionFromTex(tex);
+    return fraction ? { tex, fraction } : { tex };
+}
+
+/** «drawn» sustituye a las operaciones cuando ya se dibujaron aparte. */
+function buildField(compiled, env, drawn = null) {
     const output = [];
     for (const segment of compiled) {
         if (segment.math) {
             fold(segment.tree, env);
             const algebra = hasSymbol(segment.tree);
-            output.push({ tex: render(segment.tree, env, { algebra }) });
+            const tex = render(segment.tree, env, { algebra });
+            // una mixta sola se dibuja en HTML; dentro de una operación, con lo demás
+            output.push(drawn ?? (isMixed(segment.tree) ? withFraction(tex) : { tex }));
             continue;
         }
         for (const chunk of segment.chunks) {
@@ -667,6 +713,7 @@ function toMathjs(node, env) {
             const args = node.args.map(go);
             if (node.fn === 'frac') return `((${args[0]})/(${args[1]}))`;
             if (node.fn === 'root') return `nthRoot(${args[1]}, ${args[0]})`;
+            if (node.fn === 'mixed') break;
             return `${node.fn}(${args[0]})`;
         }
         case 'bin': {
@@ -710,8 +757,52 @@ function autoAnswer(compiledFront, env, hint) {
                 : `${tex} \\quad\\text{o}\\quad ${answerTex(other, hint)}`;
         }
     }
+    if (isMixed(ungroup(tree))) tex = improperSteps(ungroup(tree), env, tex);
     return { parts: [{ tex }], value, other };
 }
+
+/** De mixta a impropia, a la vista: (2 × 3 + 1) / 3 = 7/3. */
+function improperSteps(tree, env, result) {
+    let node = tree;
+    let minus = false;
+    while (node.t === 'neg') {
+        minus = !minus;
+        node = node.x;
+    }
+    const [whole, n, d] = node.args.map((arg) => fold(arg, env));
+    if (isNegative(whole)) minus = !minus;
+    const size = isNegative(whole) ? neg(whole) : whole;
+    const sign = minus ? '-' : '';
+    const [w, top, bottom, total] = [size, n, d, add(mul(size, d), n)].map(valueTex);
+    const direct = `${sign}\\frac{${total}}{${bottom}}`;
+    const end = result.startsWith(direct) ? result : `${direct} = ${result}`;
+    return `${sign}\\frac{${w} \\times ${bottom} + ${top}}{${bottom}} = ${end}`;
+}
+
+/* ---------- Comparación: 5 _ 1 ---------- */
+
+/** Los signos, siempre en su orden natural. */
+export const SIGNS = ['<', '=', '>'];
+
+/** El signo que va en el hueco del Anverso y los dos lados ya dibujados. */
+function solveComparison(front, env) {
+    const maths = front.filter((segment) => segment.math);
+    const tree = maths.length === 1 ? maths[0].tree : null;
+    if (tree?.t !== 'rel' || tree.op !== BLANK || isRelation(tree.l) || isRelation(tree.r)) {
+        throw new TemplateError('Una comparación lleva un solo hueco «_» entre dos valores: $5 _ 1$.');
+    }
+    const [l, r] = [tree.l, tree.r].map((side) => fold(side, env));
+    if (!l || !r) throw new TemplateError('Una comparación solo admite números, sin letras como x.');
+    const side = (node) => withFraction(render(node, env, {}));
+    const sign = SIGNS[compare(l, r) + 1];
+    const sides = { left: side(tree.l), right: side(tree.r) };
+    return { kind: 'comparison', sign, sides, tex: `${sides.left.tex} ${sign} ${sides.right.tex}` };
+}
+
+/** La comparación como parte de la tarjeta; sin signo, con el hueco. */
+export const comparisonPart = ({ sides, tex }, sign = null) => (
+    { tex: sign ? tex : `${sides.left.tex} \\;\\square\\; ${sides.right.tex}`, comparison: { ...sides, sign } }
+);
 
 /* ---------- Respuesta a validar ---------- */
 
@@ -887,8 +978,17 @@ const fractionParts = (node) => {
 /** Resultados de errores habituales al hacer la operación del Anverso. */
 function commonSlips(tree, env) {
     const root = ungroup(tree);
-    if (root.t !== 'bin') return [];
     const attempts = [];
+    if (isMixed(root)) {
+        const minus = root.t === 'neg';
+        const node = minus ? root.x : root;
+        if (node.t !== 'call') return [];
+        const [w, n, d] = node.args.map((arg) => fold(arg, env));
+        // sumar el entero al numerador, o equivocar el signo de la parte fraccionaria
+        return [add(w, n), add(mul(w, d), neg(n)), add(mul(w, d), n)]
+            .map((top) => div(minus ? neg(top) : top, d));
+    }
+    if (root.t !== 'bin') return [];
     const l = () => fold(root.l, env);
     const r = () => fold(root.r, env);
     const left = fractionParts(root.l);
@@ -1018,8 +1118,35 @@ export function seededRandom(seed) {
     };
 }
 
+/** Las opciones equivocadas que escribió el autor. */
+const wrongOptions = (tpl) => (tpl.choices?.length ? tpl.choices : splitList(tpl.distractors ?? ''));
+
+/** Una opción de tarjeta estática, tal cual se escribió. Lo que no es una operación es texto. */
+function literalOption(source, src = source) {
+    try {
+        return { source, parts: buildField(compileField(src, true), () => null) };
+    } catch (error) {
+        if (src.includes('$')) throw error;
+        return { source, parts: [{ text: src }] };
+    }
+}
+
+/** Opción múltiple estática: la correcta es el «Valor a validar» y las demás, las que hay. */
+function literalOptions(tpl) {
+    const wrong = wrongOptions(tpl);
+    const source = tpl.answerValue.trim();
+    // «x = 4» frente a 3, 5 y 7: la igualdad delataría cuál es
+    const bare = wrong.some((text) => text.includes('=')) ? source : source.replace(/^\$?\s*[A-Za-z]\s*=\s*(?=[^=\s])(.*?)\$?$/, '$1');
+    return [literalOption(source, bare), ...wrong.map((text) => literalOption(text))];
+}
+
+/** Modos donde una estática puede quedarse sin Reverso: la respuesta sale de otra parte. */
+const SELF_EXPLAINED = ['comparison', 'fraction', 'multiple_choice'];
+
 function compileTemplate(tpl) {
     const isStatic = tpl.type === 'static';
+    const mode = tpl.answerMode ?? 'auto';
+    const literal = isStatic && mode === 'multiple_choice' && Boolean(tpl.answerValue?.trim()) && wrongOptions(tpl).length > 0;
     const variables = isStatic ? [] : tpl.variables ?? [];
     const samplers = new Map();
     for (const v of variables) {
@@ -1038,25 +1165,44 @@ function compileTemplate(tpl) {
     const constraints = isStatic
         ? []
         : splitList(tpl.constraints ?? '').map((src) => ({ src, tree: parse(src, 'names') }));
-    const front = compileField(tpl.front ?? '', isStatic);
-    const manual = isStatic || tpl.backMode === 'manual';
+    const front = compileField(tpl.front ?? '', isStatic, mode === 'comparison' ? looksLikeComparison : undefined);
+    const manual = isStatic ? !SELF_EXPLAINED.includes(mode) || Boolean(tpl.back?.trim()) : tpl.backMode === 'manual';
     const back = manual ? compileField(tpl.back ?? '', isStatic) : [];
 
     // en «Automático», las estáticas son de autoevaluación: no hay nada que validar
-    const mode = tpl.answerMode ?? 'auto';
-    const graded = mode !== 'self_grade' && !(isStatic && mode === 'auto');
+    const graded = !literal && !['self_grade', 'comparison'].includes(mode) && !(isStatic && mode === 'auto');
     const answer = graded ? prefixed('Valor a validar', () => compileValue(tpl.answerValue ?? '')) : null;
     const distractors = graded
-        ? prefixed('Distractores', () => splitList(tpl.distractors ?? '').map((src) => ({
+        ? prefixed('Distractores', () => wrongOptions(tpl).map((src) => ({
             field: compileField(src, isStatic),
             tree: src.includes('{{') || looksLikeMath(src) ? compileValue(src) : null,
         })))
         : [];
-    return { isStatic, manual, samplers, constraints, front, back, answer, distractors };
+    const options = literal ? prefixed('Opciones', () => literalOptions(tpl)) : null;
+    return { isStatic, mode, manual, samplers, constraints, front, back, answer, distractors, options };
+}
+
+/** El resultado de la única operación del Anverso; null si no hay una sola o no es un número. */
+function frontSolution(front, env) {
+    const maths = front.filter((segment) => segment.math);
+    if (maths.length !== 1 || isRelation(maths[0].tree)) return null;
+    const value = fold(maths[0].tree, env);
+    return value && numberSolution(value);
+}
+
+/** La doble casilla solo sirve para un resultado que se escriba como fracción. */
+function fractionSolution({ kind, value, other, explicit }, isStatic) {
+    const info = kind === 'number' && !other ? valueInfo(value) : null;
+    if (!info || info.rad !== 1n) {
+        throw new TemplateError('«Fracción» necesita un resultado que sea una fracción: escribe la operación entre $…$ o el «Valor a validar».');
+    }
+    if (info.d !== 1n) return { ...numberSolution({ ...value, dec: false }), explicit };
+    if (isStatic) throw new TemplateError(`El resultado es ${info.n}, un entero: usa «Teclado matemático».`);
+    throw new MathError('El resultado sale entero, y se pide una fracción.');
 }
 
 function instantiate(tpl, compiled, rng) {
-    const { samplers, constraints, front, back, manual } = compiled;
+    const { samplers, constraints, front, back, manual, mode } = compiled;
     const values = new Map();
 
     // los sorteados primero, para que el resultado no dependa del orden de uso
@@ -1084,7 +1230,8 @@ function instantiate(tpl, compiled, rng) {
         if (!holds(c.tree, env)) return { rejected: `no se cumple la restricción «${c.src}»` };
     }
 
-    const frontParts = buildField(front, env);
+    const comparison = mode === 'comparison' ? solveComparison(front, env) : null;
+    const frontParts = buildField(front, env, comparison && comparisonPart(comparison));
     let backParts;
     let results = [];
     let solution = null;
@@ -1099,6 +1246,10 @@ function instantiate(tpl, compiled, rng) {
         };
         back.forEach((segment) => (segment.math ? collect(segment.tree)
             : segment.chunks.forEach((chunk) => collect(chunk.tree))));
+    } else if (comparison) {
+        backParts = [comparisonPart(comparison, comparison.sign)];
+    } else if (compiled.options) {
+        backParts = compiled.options[0].parts;
     } else {
         const answer = autoAnswer(front, env, tpl.showDecimalHint);
         backParts = answer.parts;
@@ -1115,7 +1266,12 @@ function instantiate(tpl, compiled, rng) {
     if (compiled.answer) {
         solution = { ...prefixed('Valor a validar', () => solve(compiled.answer, env)), explicit: true };
     }
+    if (comparison) solution = comparison;
+    if (compiled.options) solution = { kind: 'choice' };
+    // con un Reverso que explica, la fracción sigue siendo la del Anverso
+    if (mode === 'fraction') solution ??= frontSolution(front, env);
     solution ??= compiled.manual ? manualSolution(back, env) : { kind: 'none' };
+    if (mode === 'fraction') solution = fractionSolution(solution, compiled.isStatic);
 
     const distractors = compiled.distractors.map(({ field, tree }) => prefixed('Distractores', () => ({
         parts: buildField(field, env),
@@ -1129,6 +1285,7 @@ function instantiate(tpl, compiled, rng) {
         solution,
         slips,
         distractors,
+        options: compiled.options,
         values: [...samplers.keys()].map((name) => ({ name, tex: env(name).tex })),
         signature: random.map((name) => `${name}=${env(name).tex}`).join('|'),
     };
@@ -1150,7 +1307,8 @@ export function generate(tpl, { seed = Date.now(), avoidSignature = null } = {})
         try {
             instance = instantiate(tpl, compiled, rng);
         } catch (error) {
-            if (!(error instanceof MathError)) throw error;
+            // sin nada que sortear, repetirlo no lo arregla
+            if (!(error instanceof MathError) || compiled.isStatic) throw error;
             instance = { rejected: error.message, math: true };
         }
         if (instance.rejected) {
