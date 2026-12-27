@@ -88,5 +88,5 @@ const cardsText = (count) => `${count} ${count === 1 ? 'tarjeta' : 'tarjetas'}`;
 /** Lo que reparte un mazo, sin decir «0 tarjetas» cuando las tiene en sus sub-mazos. */
 export function deckCountText({ own, below }) {
     if (!below) return cardsText(own);
-    return own ? `${own} propias · ${below} en sub-mazos` : `${cardsText(below)} en sub-mazos`;
+    return own ? `${own} ${own === 1 ? 'propia' : 'propias'} · ${below} en sub-mazos` : `${cardsText(below)} en sub-mazos`;
 }

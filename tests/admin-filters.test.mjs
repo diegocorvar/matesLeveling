@@ -47,6 +47,7 @@ test('un mazo cuenta lo suyo y lo de sus sub-mazos, sin lo archivado', () => {
     assert.deepEqual(deckCounts(TREE, CARDS, 'fr'), { own: 2, below: 0 });
     assert.equal(deckCountText({ own: 0, below: 93 }), '93 tarjetas en sub-mazos');
     assert.equal(deckCountText({ own: 12, below: 93 }), '12 propias · 93 en sub-mazos');
+    assert.equal(deckCountText({ own: 1, below: 5 }), '1 propia · 5 en sub-mazos');
     assert.equal(deckCountText({ own: 1, below: 0 }), '1 tarjeta');
     assert.equal(deckCountText({ own: 0, below: 0 }), '0 tarjetas');
 });
