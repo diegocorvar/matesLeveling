@@ -1,0 +1,80 @@
+/*
+ * Fracciones apiladas y el hueco de las comparaciones, para el estudio y para la vista previa del panel.
+ * Usan la letra de KaTeX, así que se ven igual que el resto de las fórmulas.
+ */
+
+.fraction {
+    display: inline-flex;
+    align-items: center;
+    font-family: KaTeX_Main, 'Times New Roman', serif;
+    font-size: 1.21em;
+    font-variant-numeric: lining-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.fraction-sign {
+    margin-right: 0.14em;
+}
+
+.fraction-whole {
+    margin-right: 0.12em;
+}
+
+.fraction-stack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+}
+
+.fraction-top {
+    padding-inline: 0.16em;
+    border-bottom: max(1px, 0.055em) solid currentColor;
+}
+
+.fraction-bottom {
+    padding-inline: 0.16em;
+}
+
+/* izquierda, hueco y derecha; si no caben, el renglón se parte junto al hueco */
+.comparison {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3em 0.5em;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.comparison-slot {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.5em;
+    height: 1.5em;
+    border: 2px dashed #8f8f8f;
+    border-radius: 0.3em;
+    font-family: KaTeX_Main, 'Times New Roman', serif;
+    font-size: 1.21em;
+    line-height: 1;
+}
+
+.comparison-slot.is-filled {
+    border-style: solid;
+    border-color: var(--color-points);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .comparison-slot.is-filled > span {
+        animation: slot-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+}
+
+@keyframes slot-in {
+    from {
+        transform: translateY(0.35em);
+    }
+}

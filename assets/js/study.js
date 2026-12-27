@@ -13,7 +13,9 @@ import { createOutbox } from './outbox.js';
 import {
     AGAIN, SRS_DEFAULTS, describeDelay, mexicoDay, nextInstance, pickNext, previewDelays, stepsLeft,
 } from './srs.js';
-import { ALMOST, CORRECT, checkAnswer, resolveAnswer } from './answer-checker.js';
+import { ALMOST, CORRECT, checkAnswer, checkFraction, resolveAnswer } from './answer-checker.js';
+import { SIGNS, comparisonPart, withFraction } from './math-engine.js';
+import { fillSlot, mathSpan, paint, speak } from './math-view.js';
 import { weekHint, weekView } from './gamification.js';
 import { sound } from './audio.js';
 import { applyTheme, emblemSvg, setPalettes } from './ranks-theme.js';
@@ -52,40 +54,11 @@ const outbox = createOutbox(submitAnswer);
 
 /* ---------- Pintado ---------- */
 
-function mathSpan(tex) {
-    const span = document.createElement('span');
-    span.className = 'math';
-    // \displaystyle: fracciones a tamaño completo, legibles en el móvil
-    globalThis.katex.render(`\\displaystyle ${tex}`, span, { throwOnError: false });
-    return span;
-}
-
-function paint(container, parts) {
-    container.replaceChildren(...parts.map((part) => {
-        if (part.tex !== undefined) return mathSpan(part.tex);
-        const text = document.createElement('span');
-        text.className = 'text';
-        text.textContent = part.text;
-        return text;
-    }));
-}
-
 /** Una fórmula más ancha que la pantalla se puede desplazar también con teclado. */
 function makeScrollable(container) {
     for (const span of container.querySelectorAll('.math')) {
         if (span.scrollWidth > span.clientWidth + 1) span.tabIndex = 0;
     }
-}
-
-/** Texto para el lector de pantalla a partir del TeX de una opción. */
-function speak(parts) {
-    return parts.map((part) => part.text ?? part.tex
-        .replace(/\\sqrt\{([^{}]*)\}/g, ' raíz de $1 ')
-        .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '$1/$2')
-        .replace(/\\pm/g, 'más menos ')
-        .replace(/\\(times|cdot)/g, ' por ')
-        .replace(/\\(left|right|quad|text)/g, ' ')
-        .replace(/[{}]/g, '')).join(' ').replace(/\s+/g, ' ').trim();
 }
 
 function announce(message) {
@@ -172,13 +145,16 @@ function render() {
     $('#reverse').hidden = true;
     $('#reverse').replaceChildren();
     for (const id of ['#card', '#dock', '#count', '#progress']) $(id).hidden = false;
-    $('#input-form').hidden = plan.mode !== 'input';
+    $('#input-form').hidden = plan.mode !== 'input' || plan.widget === 'fraction';
+    $('#fraction-form').hidden = plan.widget !== 'fraction';
     $('#choice-form').hidden = plan.mode !== 'multiple_choice';
     $('#self-box').hidden = plan.mode !== 'self_grade';
     $('#feedback').hidden = true;
     makeScrollable($('#question'));
 
-    if (plan.mode === 'input') {
+    if (plan.widget === 'fraction') {
+        resetFraction();
+    } else if (plan.mode === 'input') {
         input.value = '';
         input.readOnly = false;
         input.className = 'answer-input';
@@ -187,7 +163,7 @@ function render() {
         renderPreview();
         input.focus({ preventScroll: true });
     } else if (plan.mode === 'multiple_choice') {
-        renderOptions(plan.options);
+        renderOptions(plan);
         $('#question').focus({ preventScroll: true });
     } else {
         $('#reveal').hidden = false;
@@ -251,16 +227,14 @@ function comeback({ dueAt }) {
 
 /** Lo que se muestra al fallar: el valor validado y, si aporta algo, el reverso. */
 function paintSolution() {
-    const { instance, plan } = card;
+    const { instance } = card;
     const box = $('#solution');
     const value = document.createElement('div');
     value.className = 'solution-value';
     const steps = document.createElement('div');
-    const { solution, back } = instance;
+    const { back } = instance;
 
-    if (plan.mode === 'multiple_choice') paint(value, plan.options.find((o) => o.correct).parts);
-    else if (solution.explicit) paint(value, [{ tex: solution.tex }]);
-    else paint(value, back);
+    paint(value, solutionParts());
 
     const shown = value.textContent;
     paint(steps, back);
@@ -268,6 +242,13 @@ function paintSolution() {
     box.replaceChildren(value, ...(back.length && steps.textContent !== shown ? [steps] : []));
     box.hidden = false;
     makeScrollable(box);
+}
+
+/** «Casi»: se anota y deja corregir. Si no llega ahora, saldrá antes que la siguiente respuesta. */
+function noteAlmost(response, reason) {
+    record('almost', { response });
+    outbox.flush().catch(() => {});
+    sound.almost(reason);
 }
 
 /** El veredicto se ve al momento; «Siguiente» espera a que la respuesta esté guardada. */
@@ -310,6 +291,9 @@ function settleFeedback(earned) {
 
 function solutionParts() {
     const { instance, plan } = card;
+    // el Reverso puede ser una explicación: la comparación completa se arma aparte
+    if (plan.widget === 'comparison') return [comparisonPart(instance.solution, instance.solution.sign)];
+    if (plan.widget === 'fraction') return [withFraction(instance.solution.tex)];
     if (plan.mode === 'multiple_choice') return plan.options.find((o) => o.correct).parts;
     return instance.solution.explicit ? [{ tex: instance.solution.tex }] : instance.back;
 }
@@ -418,12 +402,7 @@ $('#input-form').addEventListener('submit', (event) => {
 
     if (result.invalid || result.status === ALMOST) {
         // lo que no se entiende no cuenta como fallo; «casi» deja corregir sin ver la solución
-        if (result.status === ALMOST) {
-            record('almost', { response: input.value });
-            // si no llega ahora, saldrá antes que la siguiente respuesta
-            outbox.flush().catch(() => {});
-            sound.almost(result.reason);
-        }
+        if (result.status === ALMOST) noteAlmost(input.value, result.reason);
         input.classList.add('is-almost');
         $('#hint').textContent = result.message;
         announce(result.message);
@@ -438,6 +417,92 @@ $('#input-form').addEventListener('submit', (event) => {
     input.className = `answer-input ${correct ? 'is-correct' : 'is-wrong'}`;
     $('#keypad').hidden = true;
     $('#hint').textContent = '';
+    showFeedback(correct);
+});
+
+/* ---------- Fracción en dos casillas ---------- */
+
+const boxes = { top: $('#fraction-top'), bottom: $('#fraction-bottom') };
+
+function resetFraction() {
+    for (const box of Object.values(boxes)) {
+        box.value = '';
+        box.readOnly = false;
+    }
+    $('#fraction-sign').disabled = false;
+    $('#fraction-check').hidden = false;
+    markFraction('');
+    boxes.top.focus({ preventScroll: true });
+}
+
+/** Aviso bajo las casillas y color de las dos; «box» es la que hay que corregir. */
+function markFraction(state, message = '', box = null) {
+    $('#fraction-entry').className = `fraction-entry${state ? ` is-${state}` : ''}`;
+    $('#fraction-hint').textContent = message;
+    for (const [key, field] of Object.entries(boxes)) field.setAttribute('aria-invalid', String(key === box));
+    $('#fraction-sign').setAttribute('aria-pressed', String(boxes.top.value.startsWith('-')));
+}
+
+/** Solo cifras; el signo, únicamente al principio del numerador. */
+function cleanBox(field) {
+    const clean = (text) => {
+        const digits = text.replace(/\D/g, '');
+        return field === boxes.top && /^\s*[-−]/.test(text) ? `-${digits}` : digits;
+    };
+    const caret = clean(field.value.slice(0, field.selectionStart)).length;
+    field.value = clean(field.value);
+    field.setSelectionRange(caret, caret);
+}
+
+for (const field of Object.values(boxes)) {
+    field.addEventListener('input', () => {
+        cleanBox(field);
+        markFraction('');
+    });
+}
+
+boxes.top.addEventListener('keydown', (event) => {
+    // «/» y Enter bajan al denominador, como se escribe a mano
+    if (event.key !== '/' && !(event.key === 'Enter' && !boxes.bottom.value)) return;
+    event.preventDefault();
+    boxes.bottom.focus();
+});
+boxes.bottom.addEventListener('keydown', (event) => {
+    if (event.key === 'Backspace' && !boxes.bottom.value) {
+        event.preventDefault();
+        boxes.top.focus();
+    }
+});
+
+// en el teclado numérico del iPhone no hay signo menos
+$('#fraction-sign').addEventListener('pointerdown', (event) => event.preventDefault());
+$('#fraction-sign').addEventListener('click', () => {
+    if (!card || card.done) return;
+    const { value } = boxes.top;
+    boxes.top.value = value.startsWith('-') ? value.slice(1) : `-${value}`;
+    markFraction('');
+    if (document.activeElement !== boxes.bottom) boxes.top.focus({ preventScroll: true });
+});
+
+$('#fraction-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!card || card.done) return;
+    const { value, requireSimplified } = card.plan;
+    const result = checkFraction({ top: boxes.top.value, bottom: boxes.bottom.value }, value, { requireSimplified });
+    if (result.invalid || result.status === ALMOST) {
+        if (result.status === ALMOST) noteAlmost(result.response, result.reason);
+        markFraction('almost', result.message, result.box);
+        announce(result.message);
+        boxes[result.box ?? 'top'].focus({ preventScroll: true });
+        return;
+    }
+    const correct = result.status === CORRECT;
+    const before = grade(!correct, { response: result.response }, settleFeedback);
+    sound.verdict(!correct, before);
+    markFraction(correct ? 'correct' : 'wrong');
+    for (const field of Object.values(boxes)) field.readOnly = true;
+    $('#fraction-sign').disabled = true;
+    $('#fraction-check').hidden = true;
     showFeedback(correct);
 });
 
@@ -465,9 +530,12 @@ function needsFullWidth(label) {
     return width > room || words.length > 24;
 }
 
-function renderOptions(options) {
+function renderOptions({ options, widget }) {
     const list = $('#options');
-    list.classList.remove('is-list');
+    const signs = options.every((option) => SIGNS.includes(option.source));
+    list.className = `options${signs ? ' is-signs' : ''}`;
+    list.style.setProperty('--columns', options.length);
+    $('#options-legend').textContent = widget === 'comparison' ? 'Elige el signo que va en el hueco' : 'Elige una respuesta';
     list.replaceChildren(...options.map((option, index) => {
         const label = document.createElement('label');
         label.className = 'option';
@@ -482,12 +550,28 @@ function renderOptions(options) {
         label.append(radio, content);
         return label;
     }));
-    list.classList.toggle('is-list', [...list.children].some(needsFullWidth));
+    // tres opciones en dos columnas dejarían un hueco
+    if (!signs) list.classList.toggle('is-list', options.length === 3 || [...list.children].some(needsFullWidth));
     $('#choice-check').hidden = false;
     $('#choice-check').disabled = true;
 }
 
-$('#options').addEventListener('change', () => { $('#choice-check').disabled = false; });
+/** Con una opción elegida ya se puede comprobar; en una comparación, el signo se ve en su hueco. */
+function chose() {
+    $('#choice-check').disabled = false;
+    const slot = $('#question .comparison-slot');
+    if (card.plan.widget === 'comparison' && slot) fillSlot(slot, card.plan.options[$('#options input:checked').value].source);
+}
+
+$('#options').addEventListener('change', chose);
+
+function chooseByKey(index) {
+    const radio = $('#options').querySelectorAll('input')[index];
+    if (!radio) return;
+    radio.checked = true;
+    radio.focus();
+    chose();
+}
 
 $('#choice-form').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -496,9 +580,10 @@ $('#choice-form').addEventListener('submit', (event) => {
     const { options } = card.plan;
     const index = Number(chosen.value);
     const correct = options[index].correct;
-    const before = grade(!correct, { response: speak(options[index].parts) }, settleFeedback);
+    const before = grade(!correct, { response: options[index].source ?? speak(options[index].parts) }, settleFeedback);
     sound.verdict(!correct, before);
 
+    if (card.plan.widget === 'comparison') $('#question .comparison-slot')?.classList.add(correct ? 'is-correct' : 'is-wrong');
     const labels = [...$('#options').children];
     mark(labels[options.findIndex((o) => o.correct)], 'correct');
     if (!correct) mark(labels[index], 'wrong');
@@ -560,7 +645,9 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && event.repeat) return event.preventDefault();
     if (card.done) return;
 
-    if (card.plan.mode === 'input' && event.target !== input) {
+    if (card.plan.widget === 'fraction') {
+        if (/^[\d-]$/.test(event.key) && !Object.values(boxes).includes(event.target)) boxes.top.focus();
+    } else if (card.plan.mode === 'input' && event.target !== input) {
         const key = event.key === ',' ? '.' : event.key;
         if (key.length === 1 && !key.match(ALLOWED)) {
             typeKey(key);
@@ -572,10 +659,10 @@ document.addEventListener('keydown', (event) => {
             event.preventDefault();
         }
     } else if (card.plan.mode === 'multiple_choice' && /^[1-4]$/.test(event.key)) {
-        const radio = $('#options').querySelectorAll('input')[Number(event.key) - 1];
-        radio.checked = true;
-        radio.focus();
-        $('#choice-check').disabled = false;
+        chooseByKey(Number(event.key) - 1);
+    } else if (card.plan.mode === 'multiple_choice' && SIGNS.includes(event.key)) {
+        const index = card.plan.options.findIndex((option) => option.source === event.key);
+        if (index >= 0) chooseByKey(index);
     } else if (card.plan.mode === 'self_grade' && !$('#ratings').hidden && /^[1-4]$/.test(event.key)) {
         $('#ratings').querySelectorAll('[data-rate]')[Number(event.key) - 1].click();
     }

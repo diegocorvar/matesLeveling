@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
         integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
     <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/fractions.css">
     <link rel="stylesheet" href="./assets/css/study.css">
     <link rel="stylesheet" href="./assets/css/ranks.css">
     <link rel="stylesheet" href="./assets/css/sprites.css">
@@ -90,9 +91,24 @@
                 </div>
             </form>
 
+            <form id="fraction-form" autocomplete="off" hidden>
+                <div class="fraction-entry" id="fraction-entry" role="group" aria-label="Tu respuesta como fracción" aria-describedby="question">
+                    <button type="button" class="fraction-sign-key" id="fraction-sign" aria-label="Signo menos" aria-pressed="false">±</button>
+                    <div class="fraction-boxes">
+                        <input id="fraction-top" type="text" inputmode="numeric" maxlength="8" autocomplete="off" spellcheck="false"
+                            enterkeyhint="next" aria-label="Numerador" aria-describedby="fraction-hint">
+                        <span class="fraction-bar" aria-hidden="true"></span>
+                        <input id="fraction-bottom" type="text" inputmode="numeric" maxlength="7" autocomplete="off" spellcheck="false"
+                            enterkeyhint="done" aria-label="Denominador" aria-describedby="fraction-hint">
+                    </div>
+                </div>
+                <p class="hint" id="fraction-hint"></p>
+                <button type="submit" class="primary" id="fraction-check">Comprobar</button>
+            </form>
+
             <form id="choice-form" hidden>
                 <fieldset>
-                    <legend class="sr-only">Elige una respuesta</legend>
+                    <legend class="sr-only" id="options-legend">Elige una respuesta</legend>
                     <div class="options" id="options"></div>
                 </fieldset>
                 <button type="submit" class="primary" id="choice-check">Comprobar</button>
