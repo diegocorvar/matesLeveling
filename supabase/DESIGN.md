@@ -18,6 +18,7 @@ La semilla y las migraciones hasta la de la Tienda **ya están aplicadas en el p
 | `migrations/20261227120000_admin_sandbox.sql` | Herramientas de prueba del panel |
 | `migrations/20261228120000_tienda_polvo_estelar.sql` | Tienda: Polvo Estelar, canje por bloques de 10 estrellas, compras y su catálogo. |
 | `migrations/20261229120000_grupos_y_companeros.sql` | Grupos con sus mazos y sus temas de video, y Compañeros. **Sin aplicar todavía en el proyecto real** |
+| `migrations/20261230120000_companeros_avatares.sql` | La foto de cada quien en Compañeros. Va después de la anterior. **Sin aplicar todavía en el proyecto real** |
 | `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. Los catálogos de logros, del Bestiario y de la Tienda van en sus migraciones |
 | `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
 | `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
@@ -639,13 +640,18 @@ Al reactivarlo todo vuelve: cada tarjeta toca según la fecha que ya tenía.
 `get_classmates()` es lo único que un alumno puede saber de otro. RLS sigue igual de cerrada: nadie lee la fila, las criaturas ni
 los puntos de alguien más.
 
-- **Devuelve** `group` (`code`, `name`, `is_archived`, o `null`) y `members`. De cada quien: `display_name`, `is_self`, `rank_name`,
+- **Devuelve** `group` (`code`, `name`, `is_archived`, o `null`) y `members`. De cada quien: `display_name`, `is_self`, `avatar_path`, `rank_name`,
   `theme_key` (qué emblema dibujar), `level` y `equipped_pet` (`species_key`, `species_name`, `stage`, `stage_name`, `rarity`,
   `description`, o `null`).
-- **Nunca**: puntos, estrellas, Perfects, rachas, esencia, Polvo Estelar, cofres, experiencia, usuario, nombre completo, correo, foto ni
-  `id`. `groups_classmates` revisa la lista de llaves.
+- **Nunca**: puntos, estrellas, Perfects, rachas, esencia, Polvo Estelar, cofres, experiencia, usuario, nombre completo ni correo.
+  `groups_classmates` revisa la lista de llaves.
+- **La foto** es la vigente, o `null`. Quién puede leer el archivo está en «Fotos».
+- **`avatar_path` lleva dentro el `id` de su dueño** (`<id>/<uuid>.webp`), y el enlace firmado también. Es el único identificador que sale,
+  y hace falta para pedir el enlace. Con él no se abre nada: ninguna función del alumno acepta un id, RLS no deja leer ni escribir filas
+  ajenas, y no es el usuario ni el correo con que se entra. Sí es estable: reconocería a la misma persona aunque cambie de nombre. Los
+  demás campos siguen sin identificar a nadie.
 - **No es una tabla de posiciones**: el orden es alfabético en español (`es-x-icu`) y lo pone el servidor.
-- **Quién sale**: los activos de su mismo grupo. `hide_from_classmates` quita a alguien de lo que ven los demás, pero esa cuenta sí
+- **Quién sale** (`private.visible_classmates()`, la misma regla para la lista y para las fotos): los activos de su mismo grupo. `hide_from_classmates` quita a alguien de lo que ven los demás, pero esa cuenta sí
   ve al grupo y a sí misma: sirve para la de prueba. Sin grupo, la lista va vacía. Una cuenta dada de baja, o la del profesor,
   recibe `null`.
 - **Nombre corto**: `private.short_name()` toma la primera palabra y la inicial de la última: «Sofía Martínez» es «Sofía M.». Con dos
@@ -1198,7 +1204,7 @@ nombres de los rangos.
 | `admin_settle_star_redemption`, `admin_grant_stardust` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor. Nadie escribe directo en las tablas de la Tienda |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
 | `admin_grant_pets`, `admin_set_student_rank`, `admin_reset_student_bestiary` | RPC `SECURITY DEFINER` | Igual. Nadie escribe directo en las tablas del Bestiario, tampoco el profesor |
-| `get_classmates` | RPC `SECURITY DEFINER` | Lo único que se sabe de otro alumno. No acepta un id ni devuelve ninguno |
+| `get_classmates` | RPC `SECURITY DEFINER` | Lo único que se sabe de otro alumno. No acepta un id; el único que devuelve va dentro de la ruta de la foto |
 | `admin_save_group`, `admin_archive_group`, `admin_set_student_group`, `admin_set_classmate_profile`, `admin_set_group_deck`, `admin_set_group_topic` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor. Nadie escribe directo en las tablas de grupos |
 | Temas y videos de clase | Consulta directa | RLS: el alumno lee lo habilitado para él; el profesor, todo |
 | `reorder_lesson_topics`, `reorder_lesson_videos` | RPC normal | El orden completo o nada; decide RLS |
@@ -1305,6 +1311,13 @@ Bucket `avatars` **privado**, 200 KB como máximo, solo WebP y JPEG. Ruta
 todas. Se muestran con URL firmada de corta duración. Cambiarla es: subir archivo nuevo →
 `update_my_profile()` → borrar el anterior.
 
+**Entre compañeros** (`avatars_read_classmates`): un alumno lee además la foto **vigente** de quien le sale en «Compañeros», archivo por
+archivo y no por carpeta. Una foto anterior que quedó suelta no la ve nadie más. Quien se oculta, se da de baja o cambia de grupo deja de
+verse en la siguiente petición; un enlace ya entregado sirve hasta 5 minutos, y quien lo tenga puede abrirlo sin sesión. Subir y borrar no
+cambian. Cualquier foto que alguien pueda ver en pantalla se puede guardar: eso ningún permiso lo impide.
+
+El profesor tiene permiso de quitar una foto (vaciar `avatar_path` y borrar el archivo), pero el panel **todavía no trae el botón**.
+
 ### Lo que este diseño no impide
 
 **Un alumno con conocimientos técnicos puede hacer trampa en sus propias tarjetas.** Las
@@ -1401,6 +1414,7 @@ ahora.
   «Clases» del panel y `classmates.html` dicen que no pudieron cargar; el resto del alumno funciona y la tarjeta del inicio no sale.
 - Con la migración y la página anterior todo sigue igual, salvo una cosa: un tema creado desde el panel anterior nace para «solo grupos
   seleccionados», y ahí no hay cómo elegirlos. Se arregla en «Clases» al publicar.
+- Las fotos en Compañeros van en su propia migración, después de la de grupos. Sin ella la página funciona y todos salen con la silueta.
 - Nadie pierde nada al aplicarla: todos empiezan sin grupo, con sus asignaciones y los mismos temas a la vista.
 
 Aplicar las migraciones pendientes, desde la raíz del repositorio. Sin `--remote` la CLI trabaja
@@ -1447,7 +1461,7 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `celebrations` | Los seis tipos, agrupación y orden, marcas exactas y repetidas, dos alumnos, correcciones, rango que baja y vuelve, notas privadas, RLS y retroactividad | 75 |
 | `bestiary` | Qué cofre da cada sesión, pesos con el azar fijado, los dos seguros, repetidas y su esencia, saldo contra movimientos, experiencia, evolución, 15 logros, conexiones a la vez, RLS y retroactividad | 235 |
 | `formats` | Opción múltiple estática, comparaciones y fracciones: guardar, contestar, veredictos falsos y firmas inventadas, puntos, «casi», repaso, Perfect, `pentasello` y las tarjetas anteriores | 81 |
-| `groups_classmates` | Grupos: quién puede, códigos, unión de mazos con las reglas propias, archivar, mover y borrar sin perder historial, temas por grupo; Compañeros: aislamiento, cuenta oculta, bajas, llaves exactas de lo que sale, orden, nombre corto y nivel igual a `levels.js`; y la migración sobre datos previos | 172 |
+| `groups_classmates` | Grupos: quién puede, códigos, unión de mazos con las reglas propias, archivar, mover y borrar sin perder historial, temas por grupo; Compañeros: aislamiento, cuenta oculta, bajas, llaves exactas de lo que sale, quién puede leer cada foto, orden, nombre corto y nivel igual a `levels.js`; y la migración sobre datos previos | 195 |
 | `lessons` | Qué ve cada quien de temas y videos, cero escritura del alumno, `CHECK` del identificador y la duración, orden, borrado en cascada y mazo borrado | 45 |
 | `sandbox` | Las tres herramientas de prueba: quién puede, etapas sin bajar ninguna, cofres y esencia con su renglón, logros solo si se piden, rango arriba y abajo sin alimentar ni desbloquear, limpieza, seis llamadas a la vez y la migración sobre datos previos | 85 |
 | `shop` | Quién puede, cero escritura directa, bloques de 9, 10 y 25 estrellas, clase y ajustes, canjes del profesor, ganadas debajo de canjeadas, las dos elecciones, catálogo y precios, cobro repetido, saldos contra movimientos, el cofre comprado, seis conexiones a la vez, «Arca llena» y «Seis lunas» intactos, limpieza y la migración sobre datos previos | 169 |

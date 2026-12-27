@@ -47,7 +47,7 @@ grupos, asignaciones, premios, paquetes, clases en video y ajustes); el alumno e
 | `assets/js/notice.js` | Cuánto dura el aviso breve: uno solo a la vez (sin DOM) |
 | `assets/js/actions.js`, `odds.js` + `assets/css/odds.css` | Lo que comparten el Bestiario y la Tienda: aviso breve, una acción a la vez y el diálogo de probabilidades |
 | `lessons.html` + `assets/js/lessons.js` + `assets/css/lessons.css` | «Clases y repaso»: temas desplegables con sus videos |
-| `classmates.html` + `assets/js/classmates.js` + `assets/css/classmates.css` | «Compañeros»: la gente de su grupo, sin ranking, y la carta de su familiar de solo lectura |
+| `classmates.html` + `assets/js/classmates.js` + `assets/css/classmates.css` | «Compañeros»: la gente de su grupo con su foto, sin ranking, y la carta de su familiar de solo lectura |
 | `assets/js/groups.js` | Código de grupo, nombre corto, orden alfabético y el renglón del inicio (sin DOM) |
 | `assets/js/youtube.js` | Leer un enlace de YouTube y armar miniatura, reproductor y enlace (sin DOM) |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
@@ -426,8 +426,11 @@ de `supabase/DESIGN.md`.
   `private.effective_cards()`; no se copia nada por alumno. En el panel se lee «Incluido (grupo)» y «Como su grupo».
 - **Archivar pausa los mazos del grupo** y nada más: sus videos y sus compañeros se siguen viendo, con «Grupo finalizado». Cambiar de grupo,
   quitar un mazo o archivar **nunca borra historial**: al volver, cada tarjeta sigue donde iba.
-- **`get_classmates()` es lo único que se sabe de otro alumno**: nombre corto, rango, nivel y familiar. Nunca puntos, estrellas, rachas,
-  experiencia, usuario, foto ni `id`. Agregar un campo ahí es una decisión de privacidad, y la prueba revisa las llaves.
+- **`get_classmates()` es lo único que se sabe de otro alumno**: nombre corto, foto, rango, nivel y familiar. Nunca puntos, estrellas, rachas,
+  experiencia ni usuario. Agregar un campo ahí es una decisión de privacidad, y la prueba revisa las llaves.
+- **Foto**: el bucket sigue privado. Cada quien lee la foto vigente de quien le sale en la lista, y nada más; `avatar_path` lleva el `id` de su
+  dueño, así que no se muestra ni se guarda. Los enlaces se piden todos juntos (`getPhotoUrls()`) sin detener la página; si uno falla se pide otro
+  una vez y luego queda la silueta del inicio. Va **junto al nombre**, no sobre el hábitat: ahí taparía las patas de la criatura.
 - **Sin ranking**: orden alfabético, que pone el servidor. Prohibido numerar, coronar, ordenar o filtrar por nivel o rango, y los «me gusta».
 - **Nombre corto**: «Sofía Martínez» es «Sofía M.» (la inicial es la de la última palabra). El profesor puede escribir otro.
 - **`Ocultar de Compañeros`** es para la cuenta de prueba: no le sale a nadie, pero ella sí ve al grupo.
@@ -636,7 +639,8 @@ con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vi
 `.impeccable/capturas/fullart-desbloqueo-nivel/` (la carta al salir de un cofre y la subida de nivel); con `inicio-escritorio`, en
 `.impeccable/capturas/inicio-escritorio/` (el inicio a 360, 390, 768, 1024, 1280 y 1440 px: composición, orden de Tab, hábitats a 3×
 y las demás páginas a 1280); con `grupos-companeros`, en `.impeccable/capturas/grupos-companeros/` (el profesor arma los grupos en el
-panel y entran un alumno de cada uno, otro sin grupo, el de un grupo archivado y la cuenta oculta). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
+panel y entran un alumno de cada uno, otro sin grupo, el de un grupo archivado y la cuenta oculta); con `companeros-avatares`, en `.impeccable/capturas/companeros-avatares/` (fotos cuadradas,
+panorámicas y verticales, sin foto, la que falla y la carta). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
 alumno los usa.
 YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
@@ -673,8 +677,9 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
 - El profesor confirmó el 27 de diciembre de 2026 que ya aplicó en el proyecto real todas las migraciones, hasta
   `20261228120000_tienda_polvo_estelar.sql`.
   `migration list --remote` lo dice con certeza.
-- **Falta aplicar** `20261229120000_grupos_y_companeros.sql`, y va **antes** de publicar la página: sin ella, «Grupos», «Alumnos» y «Clases» del
-  panel no cargan.
+- **Faltan por aplicar**, en este orden y **antes** de publicar la página, `20261229120000_grupos_y_companeros.sql` (sin ella, «Grupos»,
+  «Alumnos» y «Clases» del panel no cargan) y `20261230120000_companeros_avatares.sql` (sin ella, Compañeros sale sin fotos).
+- El panel no tiene cómo quitar la foto de un alumno; la base sí se lo permite al profesor.
 - Una variable de tipo «Fracción» con denominador mínimo negativo hace fallar la tarjeta («Invalid argument»). Es anterior a
   los formatos nuevos.
 - `node --test` cubre los formatos de tarjeta, los niveles, las cuentas de la Tienda, los códigos de grupo y nombres cortos, el aviso breve, la inclinación de la carta, los enlaces de YouTube, el repaso, la elección de voz, la
