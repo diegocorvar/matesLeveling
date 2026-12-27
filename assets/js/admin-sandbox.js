@@ -1,13 +1,15 @@
 /*
- * «Pruebas / Vista previa» de un alumno: darle criaturas, cofres y esencia, ponerle un rango y limpiar su
- * bestiario, para ver cómo queda la app. Cambia datos de verdad: es para una cuenta de prueba.
+ * «Pruebas / Vista previa» de un alumno: darle criaturas, cofres, esencia y Polvo Estelar, ponerle un rango y
+ * limpiar su bestiario, para ver cómo queda la app. Cambia datos de verdad: es para una cuenta de prueba.
  */
 
-import { getRankChoices, grantPets, resetBestiary, setStudentRank } from './admin-students-api.js';
+import { getRankChoices, grantPets, grantStardust, resetBestiary, setStudentRank } from './admin-students-api.js';
 import { busy, confirmClick, el, plural } from './admin-ui.js';
 import { field, loader, onSubmit, select } from './admin-forms.js';
 
 const MOST_ESSENCE = 10000;
+/** Lo que da una tarjeta de 10 estrellas. */
+const SOME_STARDUST = 100;
 const points = (amount) => plural(amount, 'punto');
 
 /** changed() vuelve a pedir lo que se ve del alumno. Devuelve cómo refrescar la sección. */
@@ -52,6 +54,10 @@ export function sandboxSection(body, say, student, changed) {
         say('');
         return apply(() => grantPets(student.id, { chests: true }), () => 'Tiene 4 cofres más por abrir. Los verá en su inicio y en su Bestiario.');
     }));
+    const stardust = button(`+${SOME_STARDUST} Polvo Estelar`, (node) => busy(node, say, () => {
+        say('');
+        return apply(() => grantStardust(student.id, SOME_STARDUST), (balance) => `+${SOME_STARDUST} de Polvo Estelar. Ahora tiene ${balance}.`);
+    }));
     onSubmit(essence, say, async () => {
         const value = Number(amount.value);
         if (!Number.isInteger(value) || value < 1 || value > MOST_ESSENCE) {
@@ -85,12 +91,12 @@ export function sandboxSection(body, say, student, changed) {
     const content = el('div', { hidden: true },
         el('h4', {}, 'Bestiario'), beasts,
         el('p', { class: 'section-hint' }, 'Aunque no evalúes los logros ahora, los que cumpla se desbloquean la próxima vez que se revisen: al terminar una sesión o al recibir un premio.'),
-        essence, el('div', { class: 'form-actions' }, chests),
+        essence, el('div', { class: 'form-actions' }, chests, stardust),
         el('h4', {}, 'Rango'),
         el('p', { class: 'section-hint' }, 'Deja sus puntos en el mínimo de ese rango con un ajuste, que se ve en su historial. No alimenta al familiar.'),
         rankForm,
         el('h4', {}, 'Restablecer'),
-        el('p', { class: 'section-hint' }, 'Borra sus criaturas, cofres y esencia. No borra los logros que ya tenga ni sus puntos.'),
+        el('p', { class: 'section-hint' }, 'Borra sus criaturas, cofres y esencia. No borra los logros que ya tenga, sus puntos ni su Polvo Estelar.'),
         clean);
     body.append(
         el('p', { class: 'notice' }, 'Esto cambia los datos reales de este alumno. Conviene usarlo en una cuenta de prueba.'),

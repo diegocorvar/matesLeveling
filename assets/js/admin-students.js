@@ -12,6 +12,7 @@ import { field, onSubmit, select, statusLine } from './admin-forms.js';
 import { normalizeUsername } from './auth.js';
 import { assignmentsSection } from './admin-assignments.js';
 import { rewardsSection } from './admin-rewards.js';
+import { shopSection } from './admin-shop.js';
 import { packsSection } from './admin-packs.js';
 import { achievementsSection } from './admin-achievements.js';
 import { bestiarySection } from './admin-bestiary.js';
@@ -50,10 +51,14 @@ function renderList() {
     },
     el('td', { class: 'col-student' },
         el('span', { class: 'student-name' }, student.display_name), ' ',
+        // antes del usuario: en el teléfono se corta lo último
+        ...(student.pending_redemptions ? [el('span', { class: 'mark is-owed', title: 'Tarjetas de 10 estrellas por atender en clase' },
+            plural(student.pending_redemptions, 'canje')), ' '] : []),
         el('span', { class: 'student-user' }, student.username),
         ...(student.deactivated_at && list.state === 'all' ? [el('span', { class: 'mark' }, 'baja')] : [])),
     el('td', { class: 'col-rank', title: student.rank_name }, student.rank_name),
-    number(student.on_card, 'star'),
+    // en negativo mientras canjee en la app estrellas que aún no tiene en papel
+    number(Math.max(0, student.on_card), 'star'),
     number(student.pending_delivery, 'pending'),
     number(student.active_packs, 'total'))));
     markSelected($('#student-rows'), list.id);
@@ -271,16 +276,20 @@ function openDetail(student) {
 
     // un premio o una clase sellada pueden desbloquear un logro al instante, y los puntos alimentan al familiar
     const changed = () => Promise.all([reloadStudent(student.id), achievements.refresh(), bestiary.refresh()]);
+    // las estrellas mueven también lo que se puede canjear en la Tienda
+    const rewarded = () => Promise.all([changed(), shop.refresh()]);
     // una prueba cambia además los puntos y el historial
-    const tried = () => Promise.all([changed(), rewards.refresh()]);
+    const tried = () => Promise.all([changed(), rewards.refresh(), shop.refresh()]);
     const profile = section('profile', 'Cuenta y perfil', (body, say) => profileSection(body, say, student));
-    const rewards = section('rewards', 'Premios y tarjetita física', (body, say) => rewardsSection(body, say, student, changed));
+    const rewards = section('rewards', 'Premios y tarjetita física', (body, say) => rewardsSection(body, say, student, rewarded));
+    const shop = section('shop', 'Tienda y canjes (Polvo Estelar)', (body, say, rename) => shopSection(body, say, student, () => reloadStudent(student.id), rename));
     const achievements = section('achievements', 'Logros', (body, say, rename) => achievementsSection(body, student, rename));
     const bestiary = section('bestiary', 'Bestiario', (body, say, rename) => bestiarySection(body, student, rename));
     const parts = [
         profile,
         section('assignments', 'Asignaciones', (body, say) => assignmentsSection(body, say, student, content)),
         rewards,
+        shop,
         section('packs', 'Paquetes de 8 clases', (body, say) => packsSection(body, say, student, () => settings, changed)),
         achievements,
         bestiary,
