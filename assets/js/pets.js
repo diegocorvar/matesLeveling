@@ -7,7 +7,9 @@ import { leaveIfSignedOut, requireStudentSession } from './auth.js';
 import { acknowledgeCelebrations, equipPet, evolvePet, getBestiary, investEssence, openChest } from './student-api.js';
 import { toApiError } from './supabase-client.js';
 import { loadPage } from './load-state.js';
-import { LAST_STAGE, PET_RARITIES, chestSprite, guaranteedIn, nextStage, petSprite, rankSpan } from './bestiary.js';
+import {
+    LAST_STAGE, PET_RARITIES, chestSprite, emptyCollection, experience, guaranteedIn, habitat, nextRarity, nextStage, petSprite, rankSpan, rarityLabel,
+} from './bestiary.js';
 import { MUTE_ICON, VOICE_FOLDERS, celebrate, soundsOf, withAchievements } from './celebrations.js';
 import { unlockedDay } from './achievement-emblems.js';
 import { cheer, initGestures, initPetMotion } from './pet-motion.js';
@@ -301,19 +303,21 @@ function renderCollection() {
         return cell;
     }));
     $('#collection-none').hidden = visible.length > 0;
-    $('#collection-none').textContent = filters.state === 'owned' ? 'Todavía no tienes ninguna aquí.' : '¡Ya las descubriste todas!';
+    $('#collection-none-text').textContent = emptyCollection(filters);
     return visible.length;
 }
 
-for (const [id, name] of [['#filter-rarity', 'rarity'], ['#filter-state', 'state']]) {
-    $(id).addEventListener('click', ({ target }) => {
-        const button = target.closest('button');
-        if (!button || !book) return;
-        filters[name] = button.dataset[name];
-        for (const other of $(id).children) other.setAttribute('aria-pressed', other === button);
-        const shown = renderCollection();
-        $('#collection-status').textContent = shown ? count(shown, 'especie', 'especies') : $('#collection-none').textContent;
-    });
+/** Cambia los filtros, repinta los controles y la colección, y dice cuántas quedan. */
+function filterBy(change) {
+    Object.assign(filters, change);
+    const { rarity, state } = filters;
+    const cycle = $('#filter-rarity');
+    cycle.className = `rarity-cycle${rarity === 'all' ? '' : ` is-on rarity-${rarity}`}`;
+    cycle.setAttribute('aria-label', `Filtrar por rareza: ${rarityLabel(rarity)}. Pulsa para cambiar a ${rarityLabel(nextRarity(rarity))}.`);
+    $('#filter-rarity-name').textContent = rarityLabel(rarity);
+    for (const button of $('#filter-state').children) button.setAttribute('aria-pressed', button.dataset.state === state);
+    const shown = renderCollection();
+    $('#collection-status').textContent = `Rareza: ${rarityLabel(rarity)}. ${shown ? `${count(shown, 'especie', 'especies')}.` : emptyCollection(filters)}`;
 }
 
 /** Equipa y deja el foco en la misma criatura. */
@@ -335,6 +339,16 @@ $('#pet-grid').addEventListener('click', ({ target }) => {
         const pet = book.species.find((one) => one.key === key);
         openSheet(pet);
         // salta la de la ficha: la de la colección ya quedó detrás
+$('#filter-rarity').addEventListener('click', () => { if (book) filterBy({ rarity: nextRarity(filters.rarity) }); });
+$('#filter-state').addEventListener('click', ({ target }) => {
+    const button = target.closest('button');
+    if (button && book) filterBy({ state: button.dataset.state });
+});
+$('#collection-reset').addEventListener('click', () => {
+    filterBy({ rarity: 'all', state: 'all' });
+    $('#filter-rarity').focus();
+});
+
         cry($(`#pet-dialog-stages [data-stage="${pet.stage}"]`), key, pet.stage);
     }
 });

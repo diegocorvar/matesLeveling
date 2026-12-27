@@ -249,25 +249,79 @@
 
 .pets-filters {
     display: grid;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
 }
 
-/* cinco rarezas en 312 px: cada botón toma el ancho de su palabra */
+/* el título y la rareza comparten línea; el estado va debajo, a todo lo ancho */
 .pets-filters .filter {
     grid-auto-columns: auto;
 }
 
-.pets-filters button {
-    padding-inline: var(--space-1);
+.pets-filters .filter button {
     font-size: 0.875rem;
+    grid-column: 1 / -1;
     white-space: nowrap;
 }
 
 .collection-none {
-    margin-top: var(--space-5);
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-6);
     color: var(--color-text-muted);
     text-align: center;
+}
+
+/* un solo botón que recorre las rarezas. El ancho es fijo: cambiar de palabra no mueve nada */
+.rarity-cycle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 8rem;
+    min-height: 2.75rem;
+    padding-inline: var(--space-3);
+    border: 2px solid #6f6f6f;
+    border-radius: 0.75rem;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 800;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.rarity-cycle.is-on {
+    border-color: var(--rarity);
+    background: var(--color-surface);
+}
+
+.rarity-cycle svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-left: auto;
+    fill: none;
+    stroke: var(--color-text-muted);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* sin elegir, un aro vacío: no es ninguna rareza */
+.rarity-dot {
+    flex: none;
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 2px solid var(--rarity, var(--color-text-muted));
+    border-radius: 50%;
+}
+
+.is-on .rarity-dot {
+    background: var(--rarity);
 }
 
 .pet-grid {
@@ -276,6 +330,10 @@
     gap: var(--space-5) var(--space-3);
     margin-top: var(--space-4);
     list-style: none;
+.collection-none[hidden] {
+    display: none;
+}
+
 }
 
 .pet {
@@ -555,7 +613,10 @@ button.pet-face {
     }
 
     .pets-filters {
-        grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
-        gap: var(--space-4);
+        grid-template-columns: minmax(0, 1fr) auto 23rem;
+    }
+
+    .pets-filters .filter {
+        grid-column: auto;
     }
 }

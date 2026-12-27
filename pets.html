@@ -80,15 +80,13 @@
         </div>
 
         <section class="collection" aria-labelledby="collection-title">
-            <h2 id="collection-title">Colección</h2>
             <div class="pets-filters">
-                <div class="filter" id="filter-rarity" role="group" aria-label="Rareza">
-                    <button type="button" data-rarity="all" aria-pressed="true">Todas</button>
-                    <button type="button" data-rarity="common" aria-pressed="false">Común</button>
-                    <button type="button" data-rarity="rare" aria-pressed="false">Rara</button>
-                    <button type="button" data-rarity="epic" aria-pressed="false">Épica</button>
-                    <button type="button" data-rarity="mythic" aria-pressed="false">Mítica</button>
-                </div>
+                <h2 id="collection-title">Colección</h2>
+                <button type="button" class="rarity-cycle" id="filter-rarity" aria-label="Filtrar por rareza: Todas. Pulsa para cambiar a Común.">
+                    <span class="rarity-dot"></span>
+                    <span id="filter-rarity-name">Todas</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.300-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.300 4L20 15M20 20v-5h-5"/></svg>
+                </button>
                 <div class="filter" id="filter-state" role="group" aria-label="Estado">
                     <button type="button" data-state="all" aria-pressed="true">Todas</button>
                     <button type="button" data-state="owned" aria-pressed="false">Obtenidas</button>
@@ -96,7 +94,10 @@
                 </div>
             </div>
             <p class="sr-only" id="collection-status" role="status"></p>
-            <p class="collection-none" id="collection-none" hidden></p>
+            <div class="collection-none" id="collection-none" hidden>
+                <p id="collection-none-text"></p>
+                <button type="button" class="button-secondary" id="collection-reset">Ver todas</button>
+            </div>
             <ul class="pet-grid" id="pet-grid"></ul>
         </section>
     </main>
