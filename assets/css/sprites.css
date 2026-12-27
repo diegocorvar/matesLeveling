@@ -74,6 +74,52 @@
         drop-shadow(0 1px 0 #6a6a6a) drop-shadow(0 -1px 0 #6a6a6a);
 }
 
+/* ---------- Hábitat ---------- */
+
+/*
+ * .scene es lo que contiene a la criatura y su fondo. El fondo va a la misma escala que ella (--u) y pegado
+ * abajo: con 4 píxeles del dibujo de aire bajo el sprite, pisa el suelo pintado. Lo que no cabe se recorta
+ * por arriba y por los lados. Solo se recorta el fondo: los símbolos de los gestos pueden salirse.
+ */
+.scene {
+    --air: calc(var(--u, 2px) * 4);
+    position: relative;
+    isolation: isolate;
+}
+
+.habitat {
+    position: absolute;
+    z-index: -1;
+    bottom: 0;
+    left: 50%;
+    width: min(100%, var(--u, 2px) * 160);
+    height: min(100%, var(--u, 2px) * 96);
+    overflow: hidden;
+    border-radius: inherit;
+    translate: -50% 0;
+}
+
+.habitat img {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: calc(var(--u, 2px) * 160);
+    max-width: none;
+    height: calc(var(--u, 2px) * 96);
+    object-fit: cover;
+    object-position: center bottom;
+    image-rendering: pixelated;
+    translate: -50% 0;
+}
+
+/* las orillas se funden con lo que haya detrás (--fade) */
+.scene.is-faded .habitat::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 1.25rem 0.625rem var(--fade, var(--color-bg));
+}
+
 /* ---------- Cofre ---------- */
 
 .is-chest:is([data-state='cracked'], [data-state='opening']) { --at: 1; }
@@ -138,7 +184,7 @@
 
 .pet-emote,
 .pet-spark {
-    /* en la ficha las criaturas van a 1×, y un símbolo así no se vería */
+    /* a 1× un símbolo no se vería */
     --e: max(var(--u, 2px), 2px);
     color: var(--rarity, var(--color-star));
 }

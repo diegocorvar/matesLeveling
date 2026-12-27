@@ -47,6 +47,13 @@ export function petSprite(key, stage, { unknown = false } = {}) {
         + `<span class="pixels" style="background-image: url('${sheet(`pets/${key}_s${stage}`)}')"></span></span>`;
 }
 
+/**
+ * El lugar donde vive esa especie: un fondo de 160×96 que va detrás de la criatura, dentro de un .scene
+ * (sprites.css). Es decorativo. De una especie sin descubrir no se enseña.
+ */
+export const habitat = (key) => (
+    `<span class="habitat" aria-hidden="true"><img src="${sheet(`habitats/${key}`)}" alt="" width="160" height="96" decoding="async" draggable="false"></span>`);
+
 /** state: 'closed', 'opening' o 'open'. */
 export const chestSprite = (type, state = 'closed') => (
     `<span class="sprite is-chest" aria-hidden="true" data-state="${state}">`
@@ -65,6 +72,47 @@ export function nextStage({ stage, xp }, rules) {
     const goal = stage === 1 ? rules.stage2_xp : rules.stage3_xp;
     return { stage: stage + 1, goal, missing: Math.max(0, goal - xp), progress: Math.min(1, xp / goal), ready: xp >= goal };
 }
+
+/**
+ * La barra de experiencia de una criatura, igual en la colección, en la ficha y con el familiar: la cifra y
+ * el porcentaje son el total acumulado sobre la meta de su etapa (350 de 700 es 50 %).
+ * label va bajo la barra de la colección; detail, en la ficha; spoken es lo que se lee en voz alta.
+ */
+export function experience(pet, rules) {
+    const next = nextStage(pet, rules);
+    if (!next) {
+        const goal = rules.stage3_xp;
+        return { now: goal, goal, progress: 1, percent: 100, state: 'max', label: 'Etapa máx.', detail: 'Etapa máxima', spoken: 'Etapa máxima' };
+    }
+    const { goal, missing, progress, ready } = next;
+    const total = `${pet.xp} / ${goal} XP`;
+    const left = `${missing === 1 ? 'Falta' : 'Faltan'} ${missing} XP`;
+    // sin redondear hacia arriba: 100 % solo cuando ya puede evolucionar
+    const percent = Math.floor(progress * 100);
+    return {
+        now: Math.min(pet.xp, goal), goal, progress, percent,
+        state: ready ? 'ready' : 'growing',
+        label: ready ? '¡Evoluciona!' : left,
+        detail: ready ? `${total} · ¡Ya puede evolucionar!` : `${total} · ${left} para evolucionar`,
+        spoken: `${pet.xp} de ${goal} de experiencia, ${percent} %`,
+    };
+}
+
+/* ---------- Filtros de la colección ---------- */
+
+/** Lo que recorre el botón de rareza, en orden y en círculo. */
+export const RARITY_CYCLE = ['all', ...Object.keys(PET_RARITIES)];
+
+export const nextRarity = (current) => RARITY_CYCLE[(RARITY_CYCLE.indexOf(current) + 1) % RARITY_CYCLE.length];
+
+export const rarityLabel = (rarity) => PET_RARITIES[rarity] ?? 'Todas';
+
+const SPECIES_OF = { all: '', common: ' comunes', rare: ' raras', epic: ' épicas', mythic: ' míticas' };
+
+/** Qué decir cuando ninguna especie pasa los filtros. */
+export const emptyCollection = ({ rarity, state }) => (state === 'unknown'
+    ? `¡Ya descubriste todas las especies${SPECIES_OF[rarity]}!`
+    : `Aún no tienes especies${SPECIES_OF[rarity]}.`);
 
 /** En cuántos cofres, como mucho, sale una épica o mejor, y una mítica. */
 export const guaranteedIn = (book) => ({
