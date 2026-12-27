@@ -1432,6 +1432,15 @@ button.twisty:hover {
     font-size: 0.75rem;
 }
 
+/* algo espera en clase: borde y palabra, no solo color */
+.mark.is-owed {
+    padding-inline: 0.375rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: #ffb27a;
+    white-space: nowrap;
+}
+
 /* ---------- Alumnos: lista ---------- */
 
 .list-status:not(:empty) {
@@ -1798,6 +1807,46 @@ button.assign-name:hover .cut {
     padding-inline: 0;
 }
 
+.figures .is-stardust dd {
+    color: #d3b8ff;
+}
+
+/* Tienda: cada tarjeta por atender, con su nota y su botón */
+.tasks li:not(.auto-note) {
+    display: block;
+    padding-block: 0.625rem;
+}
+
+.task-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.625rem;
+}
+
+.badge {
+    padding: 0.0625rem 0.5rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.badge.is-prize {
+    color: #ffb27a;
+}
+
+.badge.is-stardust {
+    color: #d3b8ff;
+}
+
+.past summary {
+    min-height: var(--row);
+    padding-block: 0.375rem;
+    color: var(--muted);
+    cursor: pointer;
+}
+
 .form + .lines:not(:empty) {
     margin-top: 0.75rem;
     border-top: 1px solid var(--line);
@@ -1997,13 +2046,13 @@ button.assign-name:hover .cut {
 
 @container (max-width: 30rem) {
     /* el botón a la derecha y el dato debajo de su renglón */
-    .student-detail .lines li:has(.btn) {
+    .student-detail .lines li:has(> .btn) {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         padding-block: 0.25rem;
     }
 
-    .student-detail .lines li:has(.btn) > .btn {
+    .student-detail .lines li:has(> .btn) > .btn {
         grid-area: 1 / 2 / span 2;
     }
 

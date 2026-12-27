@@ -6,7 +6,7 @@ Estudio entre semana, tipo Anki pero dinámico, para un taller de matemáticas. 
 12 a 14 años, **mobile-first**. El profesor administra todo en `admin.html` (mazos, tarjetas, alumnos,
 asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 `login.html`, ve su inicio en `index.html`, repasa en `study.html`, colecciona logros en
-`achievements.html` y criaturas en `pets.html`, mira sus estrellas y paquetes de clases en `cards.html`, y ve los videos de clase en `lessons.html`.
+`achievements.html` y criaturas en `pets.html`, cambia estrellas y compra cofres en `shop.html`, mira sus estrellas y paquetes de clases en `cards.html`, y ve los videos de clase en `lessons.html`.
 
 ## Stack
 
@@ -40,6 +40,9 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `assets/pets/`, `assets/chests/` | Sprites del bestiario y los cofres. Los escribe `generate_bestiary.py`: no se editan a mano |
 | `assets/habitats/` | El fondo de cada especie. Los escribe `generate_habitats.py`: no se editan a mano |
 | `assets/js/celebrations.js` + `assets/css/celebrations.css` | Diálogo de celebraciones, paso a paso, y el aviso del inicio. Lo que arma las tarjetas son funciones puras |
+| `shop.html` + `assets/js/shop.js` + `assets/css/shop.css` | «Tienda»: canje de cada 10 estrellas, cofres y esencia con Polvo Estelar |
+| `assets/js/stardust.js` | Icono del Polvo Estelar, cuentas de las tarjetas de 10 y textos de cada canje (sin DOM) |
+| `assets/js/actions.js`, `odds.js` + `assets/css/odds.css` | Lo que comparten el Bestiario y la Tienda: aviso breve, una acción a la vez y el diálogo de probabilidades |
 | `lessons.html` + `assets/js/lessons.js` + `assets/css/lessons.css` | «Clases y repaso»: temas desplegables con sus videos |
 | `assets/js/youtube.js` | Leer un enlace de YouTube y armar miniatura, reproductor y enlace (sin DOM) |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
@@ -48,7 +51,8 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `assets/js/admin-students.js` | Alumnos: lista, alta, detalle y su cuenta |
 | `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Otras tres secciones del detalle |
 | `assets/js/admin-achievements.js`, `admin-bestiary.js` | Las secciones «Logros» y «Bestiario» del detalle del alumno, de solo lectura |
-| `assets/js/admin-sandbox.js` | «Pruebas / Vista previa» del detalle: criaturas, cofres, esencia, rango y limpiar |
+| `assets/js/admin-shop.js` | «Tienda y canjes (Polvo Estelar)» del detalle: lo que falta entregar o tachar, y las compras |
+| `assets/js/admin-sandbox.js` | «Pruebas / Vista previa» del detalle: criaturas, cofres, esencia, Polvo Estelar, rango y limpiar |
 | `assets/js/admin-lessons.js` | «Clases»: temas y videos, su orden y qué está habilitado |
 | `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes, repetición espaciada y clase cancelada |
 | `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas y formularios |
@@ -90,7 +94,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js`,
-`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js`, `levels.js` y `youtube.js` no tocan DOM ni almacenamiento.
+`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js`, `levels.js`, `stardust.js` y `youtube.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -148,7 +152,9 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
 - **Clases**: temas y videos nacen ocultos y se encienden con su interruptor. Un tema oculto esconde también sus videos, y
   se avisa. «Subir» y «Bajar» guardan el orden completo. Se pega cualquier enlace de YouTube y solo se guarda su identificador.
   Hay un único formulario abierto a la vez, para no perder lo escrito.
-- **Pruebas / Vista previa** (última sección del detalle, cerrada de entrada): da las 15 bestias en una etapa, 4 cofres o esencia,
+- **Tienda y canjes**: «Premio real por entregar» se cierra con «Marcar entregado»; «Canjeada en la app — tachar tarjeta física»,
+  con «Tarjeta tachada». La nota es opcional y **el alumno la ve**. En la lista, «1 canje» sale solo si hay algo pendiente.
+- **Pruebas / Vista previa** (última sección del detalle, cerrada de entrada): da las 15 bestias en una etapa, 4 cofres, esencia o Polvo Estelar,
   pone un rango y limpia el bestiario. Cambia datos de verdad: es para una cuenta de prueba. No evalúa logros si no se pide, pero
   los que cumpla se desbloquean en la siguiente evaluación. Reglas en «Herramientas de prueba» de `supabase/DESIGN.md`.
 - **Ajustes, «Repetición espaciada (Anki)»**: pasos, intervalos, facilidad, orden de las nuevas y
@@ -518,6 +524,21 @@ Micro-gestos al azar sobre los mismos sprites, con `Element.animate()` y solo `t
 - Las hojas de contacto quedan en `.impeccable/capturas/bestiario-refs/`. `node tests/screenshots-bestiario.mjs`
   revisa la galería con axe y deja ahí sus capturas; no necesita base de datos.
 
+## Tienda y Polvo Estelar
+
+Cada 10 estrellas se cambian por 100 de Polvo Estelar o por un premio en clase. **No da puntos ni estrellas** ni toca el
+repaso, las probabilidades o las evoluciones. Las reglas están en «Tienda y Polvo Estelar» de `supabase/DESIGN.md`.
+
+- **Tres cifras distintas**: «Estrellas totales» son todas las ganadas y no baja nunca; «en tu tarjeta» resta las que están por entregar y las
+  canjeadas (con el profesor o en la app); lo disponible en la Tienda sí incluye las que están por entregar. Todo se recorta a 0.
+- El servidor hace las cuentas (`private.star_blocks()`); `starBlocks()` solo las explica.
+- **Se entra** desde la tarjeta «Tienda» del inicio y el enlace del Bestiario, junto a «Probabilidades». Arriba siguen siendo tres pestañas.
+- **El saldo** se queda fijo arriba a la derecha. Violeta y dorado es solo del Polvo Estelar; el celeste, de la Esencia.
+- **Confirmar** es en el mismo sitio, en dos pasos, sin diálogos: Polvo y premio real pesan lo mismo, ninguno se recomienda.
+- Lo que no alcanza dice «Te faltan 15», con `aria-disabled` para que se pueda leer con el teclado.
+- **Un cofre comprado** se abre ahí mismo con el diálogo y los sonidos de siempre, o se deja en el Bestiario.
+- Precios y textos de los artículos vienen de `shop_items`.
+
 ## Capturas
 
 `npm install` una vez en `tests/arnes` y en `supabase/tests`; después `node tests/screenshots-recorrido.mjs [filtro]` desde
@@ -527,7 +548,8 @@ filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con
 con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vivo-sandbox`, en
 `.impeccable/capturas/bestiario-vivo-sandbox/`; con `tarjetas-clases`, en
 `.impeccable/capturas/tarjetas-clases/`; con `bestiario-habitats`, en
-`.impeccable/capturas/bestiario-habitats/`; con `inicio-familiar-niveles`, en
+`.impeccable/capturas/bestiario-habitats/`; con `tienda-polvo-estelar`, en
+`.impeccable/capturas/tienda-polvo-estelar/`; con `inicio-familiar-niveles`, en
 `.impeccable/capturas/inicio-familiar-niveles/` (mide en los píxeles que ningún hábitat deje ver su orilla). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
 alumno los usa.
 YouTube es imitado en todas las capturas.
@@ -547,7 +569,7 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
 - Al tocar interfaz usar las skills `frontend-design`, `impeccable` (modo herramienta) y
   `design:accessibility-review`.
 - Verificar en **360 px, 390 px y 1280 px** y auditar con axe: **0 infracciones WCAG 2.2 AA**
-  en `login.html`, `index.html`, `study.html`, `cards.html`, `achievements.html`, `pets.html`, `lessons.html` y `admin.html`,
+  en `login.html`, `index.html`, `study.html`, `cards.html`, `achievements.html`, `pets.html`, `shop.html`, `lessons.html` y `admin.html`,
   sin errores propios en consola.
 - **No añadir enlaces visibles a `admin.html` desde las páginas del alumno.**
 - No dejar usuarios ni filas de prueba en el proyecto real de Supabase.
@@ -563,9 +585,10 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
 - Al publicar en otro dominio hay que sumarlo al secreto `ALLOWED_ORIGINS` de `admin-students`; si no,
   el panel no puede crear, dar de baja ni borrar alumnos.
 - El profesor confirmó el 26 de diciembre de 2026 que ya aplicó en el proyecto real las migraciones hasta
-  `20261227120000_admin_sandbox.sql`. `migration list --remote` lo dice con certeza.
+  `20261227120000_admin_sandbox.sql`. Falta `20261228120000_tienda_polvo_estelar.sql`, que va **antes** de publicar la Tienda.
+  `migration list --remote` lo dice con certeza.
 - Una variable de tipo «Fracción» con denominador mínimo negativo hace fallar la tarjeta («Invalid argument»). Es anterior a
   los formatos nuevos.
-- `node --test` cubre los formatos de tarjeta, los niveles, los enlaces de YouTube, el repaso, la elección de voz, la
+- `node --test` cubre los formatos de tarjeta, los niveles, las cuentas de la Tienda, los enlaces de YouTube, el repaso, la elección de voz, la
   regla de usuario, los errores, los datos del alumno, la cola de envíos y lo que el panel calcula
   (mazos, reglas, tarjetas). De la interfaz contra Supabase solo quedan en el repositorio las capturas.

@@ -96,7 +96,7 @@ export function rewardsSection(body, say, student, changed) {
         if (dateProblem(redeemDate)) return say(dateProblem(redeemDate), true);
         if (stars > card.on_card) {
             const owed = card.pending_delivery ? ` Antes marca como entregadas las ${card.pending_delivery} pendientes.` : '';
-            return say(`En la tarjetita hay ${plural(card.on_card, 'estrella')}: no alcanza.${owed}`, true);
+            return say(`En la tarjetita hay ${plural(Math.max(0, card.on_card), 'estrella')}: no alcanza.${owed}`, true);
         }
         const data = { prize: prize.value.trim(), stars, date: redeemDate.value };
         const left = await redeemPrize(attempt.id({ redeem: data }), student.id, data);
@@ -170,7 +170,7 @@ export function rewardsSection(body, say, student, changed) {
         const { totals } = data;
         card = data.card;
         figures.replaceChildren(...[
-            ['Disponibles', card.on_card, 'is-main'], ['Por entregar', card.pending_delivery], ['Canjeadas', card.spent],
+            ['Disponibles', Math.max(0, card.on_card), 'is-main'], ['Por entregar', card.pending_delivery], ['Canjeadas', card.spent],
             ['Estrellas históricas', totals.stars], ['Perfects de la app', totals.app_perfects], ['Perfects de clase', totals.manual_perfects],
             ['Puntos totales', totals.points],
         ].map(([name, value, main]) => el('div', { class: main ?? '' }, el('dt', {}, name), el('dd', {}, String(value)))));

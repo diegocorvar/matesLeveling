@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="./assets/css/sprites.css">
     <link rel="stylesheet" href="./assets/css/celebrations.css">
     <link rel="stylesheet" href="./assets/css/pets.css">
+    <link rel="stylesheet" href="./assets/css/odds.css">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
         integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
     <script type="module" src="./assets/js/pets.js"></script>
@@ -74,7 +75,10 @@
                     <h2 id="vault-title">Esencia</h2>
                     <p class="vault-essence"><svg class="essence-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="essence-body" d="M12 1.500 20 9l-8 13.500L4 9Z"/><path class="essence-cut" d="M4 9h16M12 1.500 8.500 9 12 22.500 15.500 9Z"/></svg> <span id="essence" data-load></span></p>
                     <p class="vault-pity" id="pity" data-load></p>
-                    <button type="button" class="button-secondary" id="odds-open" aria-haspopup="dialog">Probabilidades</button>
+                    <div class="vault-actions">
+                        <a class="button-secondary" id="shop-link" href="./shop.html">Tienda</a>
+                        <button type="button" class="button-secondary" id="odds-open" aria-haspopup="dialog">Probabilidades</button>
+                    </div>
                 </section>
             </div>
         </div>
@@ -125,17 +129,6 @@
             <button type="button" class="button-secondary" data-close>Cerrar</button>
             <button type="button" class="button-save" id="pet-dialog-equip">Equipar</button>
         </div>
-    </dialog>
-
-    <dialog class="profile-dialog odds-dialog" id="odds-dialog" aria-labelledby="odds-title">
-        <h2 id="odds-title">Probabilidades</h2>
-        <table class="odds">
-            <caption class="sr-only">Qué tan probable es cada rareza según el cofre</caption>
-            <thead><tr id="odds-head"></tr></thead>
-            <tbody id="odds-body"></tbody>
-        </table>
-        <div class="odds-rules" id="odds-rules"></div>
-        <button type="button" class="button-secondary" data-close>Cerrar</button>
     </dialog>
 </body>
 </html>

@@ -13,16 +13,17 @@ const FUNCTION_TIMEOUT_MS = 30000;
 
 /* ---------- Lista ---------- */
 
-/** Todos los alumnos (o solo uno) con su rango, su nivel, su tarjetita y cuántos paquetes tienen activos. */
+/** Todos los alumnos (o solo uno) con su rango, su nivel, su tarjetita, sus paquetes activos y sus canjes por atender. */
 export async function getStudents(id = null) {
     const only = (request, column) => (id ? request.eq(column, id) : request);
-    const [students, ranks, [top], cards, packs] = await Promise.all([
+    const [students, ranks, [top], cards, packs, owed] = await Promise.all([
         all(() => only(db().from('students').select(STUDENT), 'id').order('id')),
         all(() => only(db().from('student_ranks').select('student_id, rank_name, theme_key, points'), 'student_id').order('student_id')),
         // lo que pide el último rango: con eso se calcula el nivel
         query(db().from('ranks').select('min_points').order('min_points', { ascending: false }).limit(1)),
         all(() => only(db().from('star_cards').select('student_id, pending_delivery, on_card'), 'student_id').order('student_id')),
         all(() => only(db().from('class_pack_status').select('pack_id, student_id').eq('status', 'activa'), 'student_id').order('pack_id')),
+        all(() => only(db().from('star_redemptions').select('id, student_id').eq('status', 'pending'), 'student_id').order('id')),
     ]);
     const rankOf = new Map(ranks.map((row) => [row.student_id, row]));
     const cardOf = new Map(cards.map((row) => [row.student_id, row]));
@@ -34,6 +35,8 @@ export async function getStudents(id = null) {
         on_card: cardOf.get(student.id)?.on_card ?? 0,
         pending_delivery: cardOf.get(student.id)?.pending_delivery ?? 0,
         active_packs: packs.filter((pack) => pack.student_id === student.id).length,
+        // tarjetas de 10 estrellas canjeadas en la app que esperan algo en clase
+        pending_redemptions: owed.filter((row) => row.student_id === student.id).length,
     })).sort((a, b) => a.display_name.localeCompare(b.display_name, 'es') || a.username.localeCompare(b.username));
 }
 
@@ -138,6 +141,32 @@ export const redeemPrize = (redemptionId, studentId, { prize, stars, date }) => 
 });
 
 export const deleteRedemption = (redemptionId) => query(db().from('prize_redemptions').delete().eq('id', redemptionId));
+
+/* ---------- Tienda ---------- */
+
+/** Su Polvo Estelar, sus estrellas, las tarjetas que canjeó en la app (la última primero) y sus últimas compras. */
+export async function getShopDetail(id) {
+    const mine = (table, columns) => db().from(table).select(columns).eq('student_id', id);
+    const [[state], card, redemptions, purchases] = await Promise.all([
+        query(mine('student_bestiary_state', 'stardust_balance')),
+        query(mine('star_cards', 'earned, spent').single()),
+        all(() => mine('star_redemptions', 'id, block_number, stars_spent, choice, stardust_granted, status, note, created_at, settled_at')
+            .order('block_number', { ascending: false })),
+        query(mine('shop_purchases', 'id, price_stardust, created_at, shop_items(title)')
+            .order('created_at', { ascending: false }).order('id').limit(10)),
+    ]);
+    return {
+        stardust: state?.stardust_balance ?? 0,
+        card,
+        redemptions,
+        purchases: purchases.map(({ shop_items: item, ...row }) => ({ ...row, title: item.title })),
+    };
+}
+
+/** Premio entregado o tarjeta de papel tachada, con una nota opcional que el alumno ve. */
+export const settleRedemption = (redemptionId, note) => rpc('admin_settle_star_redemption', {
+    p_redemption_id: redemptionId, p_note: note || null,
+});
 
 /* ---------- Paquetes de 8 clases ---------- */
 
@@ -246,6 +275,9 @@ export const grantPets = (studentId, { stage = null, chests = false, essence = 0
 
 /** { previous, current, delta }, con id, nombre y puntos de cada rango. */
 export const setStudentRank = (studentId, rankId) => rpc('admin_set_student_rank', { p_student_id: studentId, p_rank_id: rankId });
+
+/** Polvo Estelar sin gastar estrellas. Devuelve el saldo. */
+export const grantStardust = (studentId, amount) => rpc('admin_grant_stardust', { p_student_id: studentId, p_amount: amount });
 
 /** { pets, chests }: cuántos borró. */
 export const resetBestiary = (studentId) => rpc('admin_reset_student_bestiary', { p_student_id: studentId });

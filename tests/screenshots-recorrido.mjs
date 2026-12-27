@@ -12,6 +12,7 @@
  *     node tests/screenshots-recorrido.mjs bestiario-vivo-sandbox   gestos y herramientas de prueba, en .impeccable/capturas/bestiario-vivo-sandbox/
  *     node tests/screenshots-recorrido.mjs bestiario-habitats   hábitats, ficha, experiencia y filtro, en .impeccable/capturas/bestiario-habitats/
  *     node tests/screenshots-recorrido.mjs inicio-familiar-niveles   familiar sin caja, Bestiario y niveles, en .impeccable/capturas/inicio-familiar-niveles/
+ *     node tests/screenshots-recorrido.mjs tienda-polvo-estelar   Tienda, canjes de 10 estrellas y panel, en .impeccable/capturas/tienda-polvo-estelar/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -32,7 +33,7 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -2904,6 +2905,347 @@ scene(NIVELES, 'de-1-a-100', ALL_SIZES, 'Con las herramientas de prueba, el prof
     return page;
 });
 
+// ---------- Tienda, Polvo Estelar y tarjetas de 10 estrellas ----------
+const TIENDA = 'tienda-polvo-estelar';
+/** Cuenta con esas estrellas de clase, Polvo Estelar regalado y tarjetas ya canjeadas, en orden. */
+async function shopper(username, { stars = 0, dust = 0, blocks = [], name = 'Sara', beasts = null } = {}) {
+    const id = await student(username, name, { gender: 'female' });
+    await assignDeck(id, ALGEBRA);
+    if (beasts) await bestiary(id, beasts);
+    if (stars) await reward(id, 'stars', stars);
+    if (dust) await asProfessor('select admin_grant_stardust($1, $2)', id, dust);
+    for (const [choice, note] of blocks) {
+        const [{ r }] = await asUser(id, 'select redeem_star_block($1) as r', choice);
+        if (note !== undefined) await asProfessor('select admin_settle_star_redemption($1, $2)', r.id, note);
+    }
+    return id;
+}
+const shopReady = (page) => page.waitForSelector('#shop[aria-busy=false]');
+async function shopPage(username, size, options) {
+    const page = await home(username, size, options);
+    await page.goto(`${BASE}/shop.html`);
+    await shopReady(page);
+    return page;
+}
+const tap = (page, name, root = '#shop') => page.locator(root).getByRole('button', { name, exact: true }).click();
+const toasted = (page, text) => page.waitForFunction((wanted) => document.querySelector('#toast').textContent === wanted, text)
+    .catch(async () => fail(`el aviso dice «${await page.locator('#toast').innerText()}», no «${text}»`));
+const balance = async (page, amount) => {
+    await expectText(page, '#stardust-balance', `${amount} de Polvo Estelar`);
+    // el saldo, arriba a la derecha: entero, sin tocar el título ni salirse
+    const [pill, title] = await page.evaluate(() => ['#stardust-balance', '#shop-title'].map((id) => document.querySelector(id).getBoundingClientRect().toJSON()));
+    const width = page.viewportSize().width;
+    if (pill.left < title.right + 8 || pill.right > width || pill.height > 52 || pill.top < 0) fail(`el saldo se encima: ${JSON.stringify([pill, title])}`);
+};
+const focused = (page) => page.evaluate(() => document.activeElement.textContent.trim());
+const perSize = async (name, options) => { for (const size of ALL_SIZES) await shopper(`${name}.${size}`, options); };
+
+await shopper('tienda.nueva', { stars: 7 });
+scene(TIENDA, 'inicio', ALL_SIZES, 'Inicio de quien lleva 7 estrellas: la tarjeta «Tienda» con su saldo, sin aviso.', async (size) => {
+    const page = await home('tienda.nueva', size);
+    await expectText(page, '#shop-card', 'Tienda 0 de Polvo Estelar');
+    await expectText(page, '#stars-hint', '7 en tu tarjeta');
+    if (await page.locator('.site-nav a').count() !== 3) fail('hay otra pestaña');
+    return page;
+});
+await shopper('tienda.lista', { stars: 12, dust: 35 });
+scene(TIENDA, 'inicio-listo', ALL_SIZES, 'Inicio con 12 estrellas: «¡Tienes 10 estrellas listas! Elige tu premio», y el toque lleva a la Tienda.', async (size) => {
+    const page = await home('tienda.lista', size);
+    await expectText(page, '#shop-ready', '¡Tienes 10 estrellas listas! Elige tu premio');
+    await page.click('#shop-card');
+    await shopReady(page);
+    if (!await visible(page, '#ready')) fail('la Tienda no ofrece la tarjeta');
+    await page.goBack();
+    await homeReady(page);
+    return page;
+});
+await shopper('tienda.historia', { stars: 34, blocks: [['physical_reward', 'Paleta y calcomanía'], ['stardust', null], ['stardust']] });
+scene(TIENDA, 'inicio-canjeadas', ALL_SIZES, 'Inicio de quien ya canjeó 3 tarjetas: «Estrellas totales» sigue en 34 y el detalle dice cuántas canjeó.', async (size) => {
+    const page = await home('tienda.historia', size);
+    await expectText(page, '#stars-amount', '34');
+    await expectText(page, '#stars-hint', '4 en tu tarjeta, 30 canjeadas');
+    return page;
+});
+scene(TIENDA, 'sin-saldo', ALL_SIZES, 'La Tienda sin Polvo: 7 de 10 estrellas, y cada botón dice cuánto falta.', async (size) => {
+    const page = await shopPage('tienda.nueva', size);
+    await balance(page, 0);
+    await expectText(page, '.growing-figure', 'Tarjeta #1 7 / 10 estrellas');
+    await expectText(page, '#growing-note', 'Te faltan 3 estrellas para elegir entre 100 de Polvo Estelar y un premio en clase.');
+    same(await page.locator('.purchase button').evaluateAll((all) => all.map((one) => `${one.firstChild.textContent}:${one.getAttribute('aria-disabled')}`)),
+        [25, 40, 60, 100, 5, 25, 100].map((price) => `Te faltan ${price}:true`));
+    await page.locator('#buy-chest_mitico').click({ force: true });
+    if (await page.locator('.is-asking').count()) fail('un botón apagado pregunta');
+    return page;
+});
+scene(TIENDA, 'tarjeta-lista', ALL_SIZES, '12 estrellas: la tarjeta #1 completa con sus dos opciones, y la #2 empezada.', async (size) => {
+    const page = await shopPage('tienda.lista', size);
+    await balance(page, 35);
+    await expectText(page, '#ready h3', '¡Juntaste 10 estrellas! (Tarjeta #1)');
+    await expectText(page, '.growing-figure', 'Tarjeta #2 2 / 10 estrellas');
+    return page;
+});
+for (const [key, name, question, detail] of [
+    ['polvo', 'Convertir en 100 Polvo Estelar', '¿Convertir la tarjeta #1 en 100 de Polvo Estelar?', 'Al convertirla, esta tarjeta física #1 ya no vale por premio en clase.'],
+    ['premio', 'Pedir premio real', '¿Pedir el premio real de la tarjeta #1?', 'Tu profesor verá tu solicitud para entregarte el premio en clase.'],
+]) {
+    scene(TIENDA, `confirmar-${key}`, ALL_SIZES, `«${name}» pide confirmar ahí mismo. «Cancelar» devuelve el foco a la opción.`, async (size) => {
+        const page = await shopPage('tienda.lista', size);
+        await tap(page, name);
+        await expectText(page, '#ready .confirm-question', question);
+        await expectText(page, '#ready .shop-note', detail);
+        await tap(page, 'Cancelar');
+        same(await focused(page), name);
+        await tap(page, name);
+        return page;
+    });
+}
+await perSize('tienda.polvo', { stars: 10 });
+const converted = async (size) => {
+    const page = await shopPage(`tienda.polvo.${size}`, size, { reducedMotion: 'no-preference' });
+    if (await visible(page, '#ready')) {
+        await tap(page, 'Convertir en 100 Polvo Estelar');
+        // doble toque: una sola tarjeta
+        await page.locator('#ready-yes').dblclick();
+        await toasted(page, '+100 de Polvo Estelar. Tu profe tachará la tarjeta #1.');
+    }
+    await balance(page, 100);
+    return page;
+};
+scene(TIENDA, 'convertida', ALL_SIZES, 'Con 10 estrellas y doble toque en «Sí, convertir»: 100 de Polvo Estelar arriba a la derecha, una sola tarjeta, por tachar en clase.', async (size) => {
+    const page = await converted(size);
+    await expectText(page, '#redeemed-list li', 'Tarjeta #1 100 de Polvo Estelar Canjeada en la app — tachar tarjeta');
+    await expectText(page, '.growing-figure', 'Tarjeta #2 0 / 10 estrellas');
+    return page;
+});
+await shopper('tienda.cien', { dust: 100, beasts: { pets: [['zorro_grafito', 1, 60]], equipped: 'zorro_grafito', essence: 40 } });
+scene(TIENDA, 'confirmar-mitico', ALL_SIZES, 'Comprar el Cofre Mítico pregunta en su lugar antes de gastar los 100.', async (size) => {
+    const page = await shopPage('tienda.cien', size);
+    await tap(page, 'Comprar Cofre Mítico');
+    await expectText(page, '.is-asking .confirm-question', '¿Gastar 100 de Polvo Estelar?');
+    same(await focused(page), 'Sí, comprar');
+    return page;
+});
+scene(TIENDA, 'confirmar-esencia', ALL_SIZES, 'Lo mismo con la esencia: la pregunta baja a su renglón.', async (size) => {
+    const page = await shopPage('tienda.cien', size);
+    await tap(page, 'Comprar 150 de Esencia');
+    await expectText(page, '.is-asking .confirm-question', '¿Gastar 100 de Polvo Estelar?');
+    return page;
+});
+scene(TIENDA, 'probabilidades', ALL_SIZES, '«Ver probabilidades»: la misma tabla que en el Bestiario, letra por letra.', async (size) => {
+    const page = await home('tienda.cien', size);
+    await page.goto(`${BASE}/pets.html`);
+    await petsReady(page);
+    await page.click('#odds-open');
+    const there = await page.locator('.odds-dialog').innerText();
+    await page.goto(`${BASE}/shop.html`);
+    await shopReady(page);
+    await page.click('#odds-open');
+    await page.waitForSelector('.odds-dialog[open]');
+    if (await page.locator('.odds-dialog').innerText() !== there) fail('no dice lo mismo');
+    return page;
+});
+await perSize('tienda.compra', { stars: 10 });
+scene(TIENDA, 'comprado', ALL_SIZES, 'Recién comprado el Cofre Astral: «Abrir ahora» o «Dejar para después». El saldo baja a 40.', async (size) => {
+    const page = await shopPage(`tienda.compra.${size}`, size);
+    await tap(page, 'Convertir en 100 Polvo Estelar');
+    await tap(page, 'Sí, convertir');
+    await balance(page, 0).catch(() => {});
+    await toasted(page, '+100 de Polvo Estelar. Tu profe tachará la tarjeta #1.');
+    await tap(page, 'Comprar Cofre Astral');
+    await tap(page, 'Sí, comprar');
+    await expectText(page, '#bought', '¡Ya es tuyo!');
+    await balance(page, 40);
+    same(await focused(page), 'Abrir ahora');
+    return page;
+});
+await perSize('tienda.abre', { stars: 10, blocks: [['stardust']] });
+scene(TIENDA, 'recorrido', ALL_SIZES, 'Compra Astral y Cuarzo con sus 100: abre el Astral tocándolo, con sus sonidos, y deja el de Cuarzo en el Bestiario. Se comprueba en la base.', async (size) => {
+    const who = `tienda.abre.${size}`;
+    const page = await shopPage(who, size, MOVING);
+    await tap(page, 'Comprar Cofre de Cuarzo');
+    await tap(page, 'Sí, comprar');
+    await expectText(page, '#bought', '¡Ya es tuyo!');
+    await tap(page, 'Dejar para después');
+    await toasted(page, 'Tu cofre te espera en el Bestiario.');
+    await tap(page, 'Comprar Cofre Astral');
+    await tap(page, 'Sí, comprar');
+    await expectText(page, '#bought', '¡Ya es tuyo!');
+    await balance(page, 0);
+    await listen(page);
+    await tap(page, 'Abrir ahora');
+    await page.waitForSelector(CELEBRATION);
+    await expectText(page, '#celebration-title', 'Tu cofre está listo');
+    await page.click('.chest-button');
+    await page.waitForSelector('.celebration-step.is-found');
+    await quiet(page);
+    const sounds = await played(page);
+    const [found] = await sql(`select c.result_species_key as key, s.rarity from student_chests c join students t on t.id = c.student_id
+        join pet_species s on s.key = c.result_species_key where t.username = $1`, who);
+    same(sounds.slice(0, 3), ['sfx/chest/shake_astral', `sfx/chest/reveal_${found.rarity}`, `sfx/pets/${found.key}@1`]);
+    const rows = await sql('select c.chest_type, c.source::text, c.opened_at is not null as opened from student_chests c join students t on t.id = c.student_id where t.username = $1 order by 1', who);
+    same(rows.map((row) => `${row.chest_type}:${row.source}:${row.opened}`), ['astral:shop:true', 'cuarzo:shop:false']);
+    return page;
+});
+await perSize('tienda.esencia', { dust: 130 });
+scene(TIENDA, 'esencia', ALL_SIZES, 'Compra 30 de Esencia por 25: el saldo de Esencia del título y el de Polvo cambian al momento.', async (size) => {
+    const page = await shopPage(`tienda.esencia.${size}`, size);
+    await tap(page, 'Comprar 30 de Esencia');
+    await tap(page, 'Sí, comprar');
+    await toasted(page, '+30 de Esencia. Ahora tienes 30.');
+    await balance(page, 105);
+    await expectText(page, '#essence-owned', 'Tienes 30 de Esencia');
+    return page;
+});
+await perSize('tienda.teclado', { stars: 10, dust: 25 });
+scene(TIENDA, 'teclado', ALL_SIZES, 'Todo con el teclado: pedir el premio real, comprar un cofre y llegar a «Abrir ahora», con el foco siempre a la vista bajo el encabezado.', async (size) => {
+    const page = await shopPage(`tienda.teclado.${size}`, size);
+    await page.focus('#choice-physical_reward');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await toasted(page, 'Listo: pediste el premio de la tarjeta #1. Te lo dan en clase.');
+    await page.focus('#buy-chest_pergamino');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expectText(page, '#bought', '¡Ya es tuyo!');
+    same(await focused(page), 'Abrir ahora');
+    // al recorrerla al revés, el encabezado fijo no tapa lo enfocado
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    for (let i = 0; i < 12; i++) {
+        await page.keyboard.press('Shift+Tab');
+        const hidden = await page.evaluate(() => {
+            const [box, head] = [document.activeElement, document.querySelector('.shop-head')].map((node) => node.getBoundingClientRect());
+            return document.activeElement.closest('.shop') && box.top < head.bottom - 1 && box.bottom > 0;
+        });
+        if (hidden) fail(`el encabezado tapa «${await focused(page)}»`);
+    }
+    await page.focus('#open-now');
+    return page;
+});
+await perSize('tienda.corte', { dust: 60 });
+scene(TIENDA, 'sin-conexion', ALL_SIZES, 'Se corta la respuesta justo al comprar: lo dice, y repetir no cobra dos veces.', async (size) => {
+    const who = `tienda.corte.${size}`;
+    const page = await shopPage(who, size);
+    let lost = 0;
+    await page.route('**/rpc/buy_shop_item', async (route) => {
+        if (lost++) return route.continue();
+        await route.fetch(); // llegó al servidor, pero la respuesta no volvió
+        return route.abort('internetdisconnected');
+    });
+    await tap(page, 'Comprar 30 de Esencia');
+    await tap(page, 'Sí, comprar');
+    await page.waitForSelector('#toast.is-error:not(:empty)');
+    await page.waitForFunction(() => !document.querySelector('#buy-yes').hasAttribute('aria-disabled'));
+    await tap(page, 'Sí, comprar');
+    await toasted(page, '+30 de Esencia. Ahora tienes 30.');
+    await balance(page, 35);
+    const [{ n }] = await sql('select count(*)::int as n from shop_purchases p join students t on t.id = p.student_id where t.username = $1', who);
+    same(n, 1);
+    page.problems = page.problems.filter((text) => !text.includes('ERR_INTERNET_DISCONNECTED'));
+    return page;
+});
+await shopper('tienda.mucho', { stars: 25, dust: 10000 });
+scene(TIENDA, 'saldo-grande', ALL_SIZES, 'Con 10000 de Polvo y dos tarjetas listas: el saldo cabe entero junto al título.', async (size) => {
+    const page = await shopPage('tienda.mucho', size);
+    await balance(page, 10000);
+    await expectText(page, '#ready .shop-note', 'Tienes 2 tarjetas completas. Se canjean de una en una.');
+    return page;
+});
+scene(TIENDA, 'historial', ALL_SIZES, 'Tres tarjetas canjeadas: entregada con la nota del profe, tachada, y una por tachar.', async (size) => {
+    const page = await shopPage('tienda.historia', size);
+    same(await page.locator('.redeemed-state').allTextContents(), ['Canjeada en la app — tachar tarjeta', 'Tarjeta tachada', 'Entregado']);
+    return page;
+});
+scene(TIENDA, 'bestiario', ALL_SIZES, 'El Bestiario, con la entrada a la Tienda junto a la Esencia y las probabilidades.', async (size) => {
+    const page = await petsPage('tienda.cien', size);
+    await page.click('#shop-link');
+    await shopReady(page);
+    await page.goBack();
+    await petsReady(page);
+    return page;
+});
+scene(TIENDA, 'mis-tarjetas', ALL_SIZES, '«Mis tarjetas» con las canjeadas en la app dentro de su historial.', async (size) => {
+    const page = await cardsPage('tienda.historia', size);
+    same(await page.locator('#redemptions .redemption-prize').allTextContents(), ['Tarjeta #3: 100 de Polvo Estelar', 'Tarjeta #2: 100 de Polvo Estelar', 'Tarjeta #1: Premio real']);
+    return page;
+});
+scene(TIENDA, 'mis-tarjetas-lista', 360, '«Mis tarjetas» con una completa: lleva a la Tienda a elegir.', async (size) => {
+    const page = await cardsPage('tienda.lista', size);
+    if (!await visible(page, '#star-shop')) fail('no ofrece la Tienda');
+    return page;
+});
+
+const openShopSection = async (username, size) => {
+    const page = await admin(size, 'alumnos', size === 1280 ? 900 : 1100);
+    await openStudent(page, username);
+    await onlySection(page, 'shop');
+    return page;
+};
+await shopper('canjes.dos', { stars: 27, name: 'Tomás', blocks: [['physical_reward'], ['stardust']] });
+scene(TIENDA, 'panel-pendientes', ALL_SIZES, 'Panel: un premio real por entregar y una tarjeta por tachar, cada uno con su etiqueta y su botón.', async (size) => {
+    const page = await openShopSection('canjes.dos', size);
+    same(await page.locator('#student-shop .badge').allTextContents(), ['Premio real por entregar', 'Canjeada en la app — tachar tarjeta física']);
+    same(await page.locator('#student-shop .tasks button').allTextContents(), ['Marcar entregado', 'Tarjeta tachada']);
+    await expectText(page, '[aria-controls=student-shop]', 'Tienda y canjes (Polvo Estelar): 2 por atender');
+    const figures = (await page.locator('#student-shop .figures').textContent());
+    for (const part of ['Polvo Estelar100', 'Estrellas históricas27', 'Canjeadas en la app20', 'Tarjetas listas0', 'Para la siguiente7 / 10', 'Por atender2']) if (!figures.includes(part)) fail(`falta «${part}»: ${figures}`);
+    return page;
+});
+await perSize('canjes.cierra', { stars: 10 });
+scene(TIENDA, 'panel-atendidos', ALL_SIZES, 'De punta a punta: el alumno pide su premio real, el profesor lo ve, lo marca entregado con una nota, tacha otra tarjeta, y el alumno lo lee en su Tienda.', async (size) => {
+    const who = `canjes.cierra.${size}`;
+    const [{ id }] = await sql('select id from students where username = $1', who);
+    const pupil = await shopPage(who, size);
+    await tap(pupil, 'Pedir premio real');
+    await tap(pupil, 'Sí, pedirlo');
+    await toasted(pupil, 'Listo: pediste el premio de la tarjeta #1. Te lo dan en clase.');
+    await balance(pupil, 0);
+    await reward(id, 'stars', 10);
+    await pupil.reload();
+    await shopReady(pupil);
+    await tap(pupil, 'Convertir en 100 Polvo Estelar');
+    await tap(pupil, 'Sí, convertir');
+    await balance(pupil, 0).catch(() => {});
+    await toasted(pupil, '+100 de Polvo Estelar. Tu profe tachará la tarjeta #2.');
+
+    const page = await openShopSection(who, size);
+    await page.locator('.tasks input').first().fill('Audífonos');
+    await page.getByRole('button', { name: 'Marcar entregado: tarjeta #1' }).click();
+    await said(page, 'Premio de la tarjeta #1 entregado.');
+    await page.getByRole('button', { name: 'Tarjeta tachada: tarjeta #2' }).click();
+    await said(page, 'Tarjeta #2 tachada.');
+    await expectText(page, '[aria-controls=student-shop]', 'Tienda y canjes (Polvo Estelar)');
+    if (await page.locator('#student-rows tr.is-selected .is-owed, #student-rows [aria-selected=true] .is-owed').count()) fail('la lista sigue avisando');
+    await page.locator('.past summary').click();
+
+    await pupil.reload();
+    await shopReady(pupil);
+    await balance(pupil, 100);
+    await pupil.locator('#redeemed summary').click();
+    same(await pupil.locator('.redeemed-state').allTextContents(), ['Tarjeta tachada', 'Entregado']);
+    await expectText(pupil, '.redeemed-note', 'Nota del profe: Audífonos');
+    if (pupil.problems.length) fail(pupil.problems.join());
+    await pupil.context().close();
+    return page;
+});
+scene(TIENDA, 'panel-lista', ALL_SIZES, 'La lista de alumnos marca solo a quien tiene un canje por atender.', async (size) => {
+    const page = await admin(size, 'alumnos');
+    await page.fill('#student-search', 'tienda.histo');
+    await expectText(page, '#student-rows .is-owed', '1 canje');
+    await page.fill('#student-search', 'tienda.lista');
+    if (await page.locator('.is-owed').count()) fail('marca a quien no debe');
+    await page.fill('#student-search', 's.');
+    await page.waitForSelector('#student-rows .is-owed');
+    return page;
+});
+await perSize('tienda.regalo', {});
+scene(TIENDA, 'panel-prueba', ALL_SIZES, '«Pruebas / Vista previa»: +100 Polvo Estelar sin gastar estrellas.', async (size) => {
+    const page = await sandbox(`tienda.regalo.${size}`, size);
+    await press(page, '+100 Polvo Estelar');
+    await said(page, '+100 de Polvo Estelar. Ahora tiene 100.');
+    if (!(await page.locator('#student-shop .figures').textContent()).includes('Polvo Estelar100')) fail('la sección de la Tienda no se actualizó');
+    return page;
+});
+
 // en las demás pantallas las novedades no vienen al caso
 for (const { id } of await sql('select id from students where deactivated_at is null')) {
     if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
@@ -2977,6 +3319,7 @@ const TITLES = {
     'bestiario-vivo-sandbox': 'Bestiario vivo y herramientas de prueba',
     'bestiario-habitats': 'Hábitats, ficha, experiencia y filtro de rareza',
     'inicio-familiar-niveles': 'Familiar sin caja, botón al Bestiario y niveles',
+    'tienda-polvo-estelar': 'Tienda, Polvo Estelar y tarjetas de 10 estrellas',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {

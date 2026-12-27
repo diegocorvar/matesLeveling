@@ -3,12 +3,13 @@
  * el sorteo, la esencia y las evoluciones las decide el servidor (get_bestiary() y sus vecinas).
  */
 
-import { leaveIfSignedOut, requireStudentSession } from './auth.js';
+import { requireStudentSession } from './auth.js';
 import { acknowledgeCelebrations, equipPet, evolvePet, getBestiary, investEssence, openChest } from './student-api.js';
-import { toApiError } from './supabase-client.js';
+import { act, toast } from './actions.js';
 import { loadPage } from './load-state.js';
+import { showOdds } from './odds.js';
 import {
-    LAST_STAGE, PET_RARITIES, chestSprite, emptyCollection, experience, guaranteedIn, habitat, nextRarity, nextStage, petSprite, rankSpan, rarityLabel,
+    LAST_STAGE, PET_RARITIES, chestSprite, emptyCollection, experience, guaranteedIn, habitat, nextRarity, nextStage, petSprite, rarityLabel,
 } from './bestiary.js';
 import { MUTE_ICON, VOICE_FOLDERS, celebrate, soundsOf, withAchievements } from './celebrations.js';
 import { unlockedDay } from './achievement-emblems.js';
@@ -24,8 +25,6 @@ let book = null;
 const filters = { rarity: 'all', state: 'all' };
 /** Cuánta esencia se está por invertir, a la espera de confirmar. */
 let investing = null;
-/** Una acción a la vez: un doble toque no invierte ni evoluciona dos veces. */
-let working = false;
 
 const equipped = () => book.species.find((pet) => pet.is_equipped);
 const stageName = (pet) => pet.stages[pet.stage - 1];
@@ -35,34 +34,6 @@ function create(tag, className = '', text = '') {
     if (className) element.className = className;
     element.textContent = text;
     return element;
-}
-
-/* ---------- Avisos ---------- */
-
-let toastTimer = null;
-function toast(message, failed = false) {
-    clearTimeout(toastTimer);
-    $('#toast').textContent = message;
-    $('#toast').classList.toggle('is-error', failed);
-    toastTimer = setTimeout(() => { $('#toast').textContent = ''; }, 6000);
-}
-
-/** Ejecuta una acción del servidor con el botón ocupado. Si falla, lo dice y no cambia nada. */
-async function act(button, action) {
-    if (working) return;
-    working = true;
-    button.setAttribute('aria-disabled', 'true');
-    try {
-        await action();
-    } catch (error) {
-        const problem = toApiError(error);
-        await leaveIfSignedOut(problem);
-        console.warn(error);
-        toast(problem.message, true);
-    } finally {
-        working = false;
-        button.removeAttribute('aria-disabled');
-    }
 }
 
 /* ---------- Gritos ---------- */
@@ -227,33 +198,7 @@ function renderVault() {
     $('#pity').textContent = `Épica garantizada en ${count(epic, 'cofre', 'cofres')}, mítica en ${mythic}.`;
 }
 
-function renderOdds() {
-    const { odds, rarities, pity_epic_threshold: epic, pity_mythic_threshold: mythic } = book;
-    const heading = (text, scope, className = '') => {
-        const cell = create('th', className, text);
-        cell.scope = scope;
-        return cell;
-    };
-    $('#odds-head').replaceChildren(heading('Cofre', 'col'), ...rarities.map(({ key, name }) => heading(name, 'col', `rarity-${key}`)));
-    $('#odds-body').replaceChildren(...odds.map((chest, i) => {
-        const row = create('tr');
-        const name = heading(chest.name.replace(/^Cofre (de )?/, ''), 'row');
-        name.append(create('small', '', rankSpan(odds, i)));
-        row.append(name, ...rarities.map(({ key }) => create('td', '', `${chest.weights[key]} %`)));
-        return row;
-    }));
-    const essence = rarities.map(({ name, duplicate_essence: value }) => `${name.toLowerCase()} ${value}`).join(', ');
-    $('#odds-rules').replaceChildren(
-        create('h3', '', 'El seguro'),
-        create('p', '', `Si llevas ${epic - 1} cofres sin una épica o mítica, el siguiente trae al menos una épica. Y si llevas ${mythic - 1} sin una mítica, el siguiente la trae.`),
-        create('h3', '', 'Las repetidas'),
-        create('p', '', `Se vuelven esencia: ${essence}.`),
-        create('h3', '', 'Qué cofre te toca'),
-        create('p', '', 'La sesión diaria da el de tu rango, y con Perfect, uno mejor. «Seguir estudiando» da uno de Pergamino al día si aciertas 7 de cada 10 a la primera.'),
-    );
-}
-
-$('#odds-open').addEventListener('click', () => $('#odds-dialog').showModal());
+$('#odds-open').addEventListener('click', () => { if (book) showOdds(book); });
 
 /* ---------- Colección ---------- */
 
@@ -486,7 +431,6 @@ async function load() {
     renderMute();
     await requireStudentSession();
     await refresh();
-    renderOdds();
 }
 
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });

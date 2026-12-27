@@ -4,6 +4,7 @@ import { requireStudentSession } from './auth.js';
 import { getCardsPage } from './student-api.js';
 import { loadPage } from './load-state.js';
 import { mexicoDay } from './srs.js';
+import { redemptionGain, redemptionState } from './stardust.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -45,9 +46,10 @@ function renderStars({ earned, pending_delivery: pending, spent, on_card: availa
     let note = `Te ${STAR_SLOTS - filled === 1 ? 'falta' : 'faltan'} ${STAR_SLOTS - filled} para canjear un premio.`;
     if (full) {
         const spare = extra ? ` y ${count(extra, 'estrella', 'estrellas')} en la siguiente` : '';
-        note = `Tienes ${count(full, 'tarjeta completa', 'tarjetas completas')}${spare}. Pide tu premio en clase.`;
+        note = `Tienes ${count(full, 'tarjeta completa', 'tarjetas completas')}${spare}. Elige: Polvo Estelar para la Tienda o un premio en clase.`;
     }
     $('#star-note').textContent = note;
+    $('#star-shop').hidden = !full;
 
     const slots = $('#star-slots');
     slots.setAttribute('aria-label', `${filled} de ${STAR_SLOTS} casillas con estrella`);
@@ -67,14 +69,25 @@ function renderStars({ earned, pending_delivery: pending, spent, on_card: availa
     $('#stars-earned').textContent = earned;
 }
 
-function renderRedemptions(redemptions) {
-    const rows = redemptions.map((redemption) => {
+/** Los premios que anotó el profe y las tarjetas canjeadas en la Tienda, de reciente a antiguo. */
+function renderRedemptions(redemptions, blocks) {
+    const all = [
+        ...redemptions.map((row) => ({ ...row, day: row.redeemed_on })),
+        ...blocks.map((row) => ({
+            ...row,
+            day: mexicoDay(new Date(row.created_at)),
+            prize: `Tarjeta #${row.block_number}: ${redemptionGain(row)}`,
+            state: redemptionState(row),
+        })),
+    ].sort((a, b) => b.day.localeCompare(a.day));
+    const rows = all.map(({ prize, stars_spent: stars, day, state }) => {
         const row = create('li');
         row.append(
-            create('span', 'redemption-prize', redemption.prize),
-            create('span', 'redemption-cost', count(redemption.stars_spent, 'estrella', 'estrellas')),
-            dateOf(redemption.redeemed_on),
+            create('span', 'redemption-prize', prize),
+            create('span', 'redemption-cost', count(stars, 'estrella', 'estrellas')),
+            dateOf(day),
         );
+        if (state) row.append(create('span', 'redemption-state', state));
         return row;
     });
     $('#no-redemptions').hidden = rows.length > 0;
@@ -158,9 +171,9 @@ function renderPacks(packs) {
 
 async function load() {
     await requireStudentSession();
-    const { starCard, redemptions, packs } = await getCardsPage();
+    const { starCard, redemptions, blocks, packs } = await getCardsPage();
     renderStars(starCard);
-    renderRedemptions(redemptions);
+    renderRedemptions(redemptions, blocks);
     renderPacks(packs);
 }
 

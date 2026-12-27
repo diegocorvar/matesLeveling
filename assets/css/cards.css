@@ -162,8 +162,19 @@
     font-size: 0.875rem;
 }
 
-.redemptions time {
+.redemptions time,
+.redemption-state {
     grid-column: 1 / -1;
+}
+
+.redemption-state {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.star-shop {
+    width: 100%;
+    margin-top: var(--space-3);
 }
 
 .more-redemptions summary {

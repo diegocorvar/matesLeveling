@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#191919">
+    <title>Tienda</title>
+    <link rel="icon" href="./assets/icons/star.webp" type="image/webp">
+    <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/sprites.css">
+    <link rel="stylesheet" href="./assets/css/celebrations.css">
+    <link rel="stylesheet" href="./assets/css/odds.css">
+    <link rel="stylesheet" href="./assets/css/shop.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+        integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+    <script type="module" src="./assets/js/shop.js"></script>
+</head>
+<body class="student-page">
+    <nav class="site-nav" aria-label="Principal">
+        <a href="./index.html">Inicio</a>
+        <a href="./achievements.html">Logros</a>
+        <a href="./cards.html">Mis tarjetas</a>
+    </nav>
+
+    <main class="shop" id="shop" aria-busy="true">
+        <header class="shop-head">
+            <h1 id="shop-title" tabindex="-1">Tienda</h1>
+            <p class="stardust-balance" id="stardust-balance"><span id="stardust-icon"></span><span id="stardust" data-load></span><span class="sr-only"> de Polvo Estelar</span></p>
+        </header>
+
+        <section class="stars" id="stars" aria-labelledby="stars-title">
+            <h2 id="stars-title">Tus estrellas</h2>
+            <div class="ready" id="ready" hidden></div>
+            <div class="growing">
+                <p class="growing-figure"><span id="growing-name" data-load></span> <b id="growing-count" data-load></b></p>
+                <div class="star-bar" id="star-bar" role="progressbar" aria-label="Estrellas de tu tarjeta" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0"></div>
+                <p class="shop-note" id="growing-note" data-load></p>
+            </div>
+            <details class="redeemed" id="redeemed" hidden>
+                <summary id="redeemed-title"></summary>
+                <ul id="redeemed-list"></ul>
+            </details>
+        </section>
+
+        <section class="chest-shelf" aria-labelledby="chests-title">
+            <div class="shelf-head">
+                <h2 id="chests-title">Cofres</h2>
+                <button type="button" class="link-button" id="odds-open" aria-haspopup="dialog">Ver probabilidades</button>
+            </div>
+            <ul class="chest-grid" id="chest-grid"></ul>
+        </section>
+
+        <section class="essence-shelf" aria-labelledby="essence-title">
+            <div class="shelf-head">
+                <h2 id="essence-title">Esencia</h2>
+                <p class="essence-owned" id="essence-owned" data-load></p>
+            </div>
+            <p class="shop-note">Hace crecer a tus criaturas en el <a href="./pets.html">Bestiario</a>: cada una es 1 XP.</p>
+            <ul class="essence-list" id="essence-list"></ul>
+        </section>
+    </main>
+
+    <p class="toast" id="toast" role="status"></p>
+
+    <main class="load-error" id="load-error" hidden>
+        <h1>No se pudo cargar</h1>
+        <p id="load-error-text" role="alert"></p>
+        <button type="button" class="big-button" id="load-retry">Reintentar</button>
+    </main>
+</body>
+</html>

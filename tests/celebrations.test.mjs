@@ -88,6 +88,9 @@ test('un cofre se sacude al tocarlo y al abrirse suena su rareza y después lo q
 test('un cofre cerrado dice de dónde salió; abierto, qué traía', () => {
     assert.equal(describe(chest(1)).name, 'Cofre de Pergamino');
     assert.match(describe(chest(1, 'perfect_upgrade')).text, /Perfect/);
+    // el de la Tienda se compró: no se «gana»
+    assert.match(describe(chest(1, 'shop')).title, /listo/);
+    assert.match(describe(chest(1, 'shop')).text, /Polvo Estelar/);
     const fresh = describe({ ...chest(1), found: found() });
     assert.deepEqual([fresh.title, fresh.name, fresh.tag, fresh.essence], ['¡Nueva especie!', 'Zorro de Grafito', 'Común', undefined]);
     assert.match(describe({ ...chest(1), found: found({ is_equipped: true }) }).text, /familiar/);

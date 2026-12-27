@@ -85,6 +85,7 @@ const CHEST_ORIGIN = {
     extended: 'Por seguir estudiando con buena puntería.',
     perfect_upgrade: 'Tu Perfect lo subió de nivel.',
     admin_grant: 'Te lo dio el profe.',
+    shop: 'Lo compraste con tu Polvo Estelar.',
 };
 
 /** Lo que salió de un cofre: «found» es la respuesta de open_chest(). */
@@ -137,7 +138,9 @@ export function describe({ kind, source, amount, awarded_on: dates, title, descr
         };
     }
     if (kind === 'rank_up') return { title: '¡Subiste de rango!', name: title, text: 'Tu nuevo título en el Grimorio.' };
-    if (kind === 'chest') return found ? describeFind(found) : { title: '¡Ganaste un cofre!', name: title, text: CHEST_ORIGIN[source] };
+    if (kind === 'chest') return found ? describeFind(found) : {
+        title: source === 'shop' ? 'Tu cofre está listo' : '¡Ganaste un cofre!', name: title, text: CHEST_ORIGIN[source],
+    };
     if (kind === 'evolution') {
         return {
             title: '¡Evolucionó!',
