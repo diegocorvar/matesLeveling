@@ -13,6 +13,8 @@ import { CHIME, cryOf, sound } from './audio.js';
 import { RARITIES, badgeSvg } from './achievement-emblems.js';
 import { applyTheme, emblemSvg } from './ranks-theme.js';
 import { ESSENCE_ICON, LAST_STAGE, PET_RARITIES, chestSprite, petSprite } from './bestiary.js';
+import { createCard, preloadCard } from './pet-card.js';
+import { canAnimate, initGestures, initPetMotion } from './pet-motion.js';
 
 /** Con más logros que estos a la vez, van todos en una sola tarjeta. */
 export const MAX_SINGLE_ACHIEVEMENTS = 3;
@@ -88,22 +90,24 @@ const CHEST_ORIGIN = {
     shop: 'Lo compraste con tu Polvo Estelar.',
 };
 
-/** Lo que salió de un cofre: «found» es la respuesta de open_chest(). */
-export function describeFind({ species_name: name, rarity, is_duplicate: repeated, essence, pity, is_equipped: equipped }) {
+/** Lo que salió de un cofre: «found» es la respuesta de openChest(). Una nueva se enseña en su carta. */
+export function describeFind({ species_name: species, stage_name: name = species, description: lore = '', rarity, is_duplicate: repeated, essence, pity, is_equipped: equipped }) {
     const luck = pity ? `El seguro te garantizó una ${PET_RARITIES[pity].toLowerCase()}. ` : '';
     if (repeated) {
         return {
             title: 'Ya la conocías',
-            name,
+            name: species,
             tag: PET_RARITIES[rarity],
-            essence: `+${essence} esencia`,
+            essence: `+${essence} de Esencia`,
             text: `${luck}La repetida se volvió esencia.`,
         };
     }
     return {
         title: '¡Nueva especie!',
         name,
+        species,
         tag: PET_RARITIES[rarity],
+        lore,
         text: `${luck}${equipped ? 'Es tu familiar: tus puntos nuevos la harán crecer.' : 'Ya está en tu Bestiario.'}`,
     };
 }
@@ -255,6 +259,7 @@ const DIALOG = `
     <div class="celebration-head">
         <p class="celebration-count"></p>
         <button type="button" class="celebration-skip">Saltar</button>
+        <button type="button" class="pet-pause" aria-label="Pausar a las criaturas"></button>
         <button type="button" class="celebration-mute" aria-label="Silenciar voces">${MUTE_ICON}</button>
     </div>
     <div class="celebration-step"></div>
@@ -308,18 +313,42 @@ function badgeList(items) {
 const BURST_AT = { 2: 0.65, 3: 1.1 };
 const CHEST_HINT = 'Toca el cofre para abrirlo';
 
+/** ¿Es una especie nueva recién salida? Esa va en su carta, la misma del Bestiario. */
+const isNewSpecies = ({ found }) => Boolean(found && !found.is_duplicate);
+
+/** La carta de una especie nueva, con «¡Nueva especie!» donde la ficha dice la etapa, y sin nada que elegir. */
+function speciesCard({ found }, texts, animated) {
+    const card = createCard('found', () => animated && canAnimate());
+    card.show({ key: found.species_key, rarity: found.rarity, name: texts.species, description: texts.lore, stages: [texts.name] }, 1);
+    card.part('stage').id = 'celebration-title';
+    card.spot.querySelector('.pet-card-stage').textContent = texts.title;
+    card.part('title').classList.add('celebration-name');
+    card.part('species').textContent = `${texts.species}, etapa 1`;
+    card.foot.append(create('p', 'pet-card-note', texts.text));
+    return card;
+}
+
 /** Llena la zona central con una tarjeta y devuelve lo que hay que anunciar. */
 function paint(stage, step, animated) {
     const texts = describe(step);
+    const spoken = (...extra) => [texts.spoken ?? texts.title, texts.name, texts.species, texts.tag, texts.lore, texts.essence, texts.text, texts.note, ...extra]
+        .filter(Boolean).map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(' ');
     const heading = step.kind === 'points_class' ? pointsTitle(step, texts, animated) : create('h2', '', texts.title);
     heading.id = 'celebration-title';
     const rarity = step.found?.rarity ?? step.rarity;
-    stage.className = `celebration-step is-${step.kind.replaceAll('_', '-')}${step.found ? ' is-found' : ''}${rarity ? ` rarity-${rarity}` : ''}`;
+    stage.className = `celebration-step is-${step.kind.replaceAll('_', '-')}${step.found ? ' is-found' : ''}${isNewSpecies(step) ? ' is-card' : ''}${rarity ? ` rarity-${rarity}` : ''}`;
     stage.removeAttribute('style');
     if (step.kind === 'rank_up') applyTheme(stage, step.theme_key);
     else delete stage.dataset.rank;
     if (step.kind === 'evolution') stage.style.setProperty('--burst', `${BURST_AT[step.stage]}s`);
     const sealed = isSealed(step);
+    if (isNewSpecies(step)) {
+        const card = speciesCard(step, texts, animated);
+        stage.replaceChildren(card.spot);
+        makeScrollable(stage);
+        card.shine();
+        return spoken();
+    }
 
     const parts = [];
     if (ART[step.kind]) {
@@ -345,20 +374,32 @@ function paint(stage, step, animated) {
     parts.push(copy);
     if (step.items) parts.push(badgeList(step.items));
     stage.replaceChildren(...parts);
-    stage.scrollTop = 0;
-    // con la letra muy grande, o muchos logros, hay que poder desplazarlo con el teclado
-    if (stage.scrollHeight > stage.clientHeight + 1) stage.tabIndex = 0;
-    else stage.removeAttribute('tabindex');
+    makeScrollable(stage);
+    return spoken(step.items?.map((item) => item.title).join(', '), sealed && CHEST_HINT);
+}
 
-    const names = step.items?.map((item) => item.title).join(', ');
-    return [texts.spoken ?? texts.title, texts.name, texts.tag, texts.essence, texts.text, texts.note, names, sealed && CHEST_HINT]
-        .filter(Boolean).map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(' ');
+/** Con la letra muy grande, o muchos logros, hay que poder desplazarlo con el teclado. */
+function makeScrollable(stage) {
+    stage.scrollTop = 0;
+    const tall = stage.scrollHeight > stage.clientHeight + 1;
+    stage.classList.toggle('is-tall', tall);
+    if (tall) stage.tabIndex = 0;
+    else stage.removeAttribute('tabindex');
 }
 
 /** Lo mínimo que se sacude un cofre, aunque el servidor conteste antes, y lo que se ve abierto. */
 const SHAKE_MS = 700;
 const BURST_MS = 420;
 const isSealed = (step) => step.kind === 'chest' && !step.found;
+
+/** Los gestos de la criatura de una carta recién salida, en cualquier página. Se encienden la primera vez que hacen falta. */
+let lively = false;
+function enliven() {
+    if (lively) return;
+    lively = true;
+    initGestures({ hero: () => [...document.querySelectorAll('.celebration[data-motion="full"] .pet-card .sprite')] });
+}
+
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
@@ -382,7 +423,8 @@ export function celebrate(events, { chained = false, openChest = null, committed
     dialog.dataset.motion = animated ? 'full' : 'reduced';
     dialog.innerHTML = DIALOG;
     const $ = (selector) => dialog.querySelector(selector);
-    const [stage, next, skip, mute] = ['.celebration-step', '.celebration-next', '.celebration-skip', '.celebration-mute'].map($);
+    const [stage, next, skip, pause, mute] = ['.celebration-step', '.celebration-next', '.celebration-skip', '.pet-pause', '.celebration-mute'].map($);
+    const forgetPause = initPetMotion(pause);
     let index = 0;
     let opening = false;
     /** Un cofre recién comprado se abre ya: no hay «Saltar». Si falla al abrirse, sí, para no dejar a nadie encerrado. */
@@ -394,6 +436,8 @@ export function celebrate(events, { chained = false, openChest = null, committed
     function show() {
         const step = steps[index];
         const last = index === steps.length - 1;
+        // la carta es más alta: el diálogo crece antes de pintarla y se queda así, para que el botón no vuelva a moverse
+        if (isNewSpecies(step)) dialog.classList.add('has-card');
         const spoken = paint(stage, step, animated);
         const count = $('.celebration-count');
         count.replaceChildren();
@@ -402,6 +446,9 @@ export function celebrate(events, { chained = false, openChest = null, committed
             visible.setAttribute('aria-hidden', 'true');
             count.append(visible, create('span', 'sr-only', `Novedad ${index + 1} de ${steps.length}`));
         }
+        // una criatura se mueve sin parar: hay que poder detenerla
+        pause.hidden = !animated || !stage.querySelector('.is-pet');
+        if (isNewSpecies(step)) enliven();
         const sealed = isSealed(step);
         next.textContent = last ? 'Listo' : 'Siguiente';
         next.hidden = sealed;
@@ -435,6 +482,7 @@ export function celebrate(events, { chained = false, openChest = null, committed
         try {
             const request = openChest(step.refs[0].slice('chest:'.length)).then((found) => {
                 sound.prepare(...revealOf(found));
+                if (!found.is_duplicate) preloadCard(found.species_key, 1);
                 return found;
             });
             const [found] = await Promise.all([request, animated && wait(SHAKE_MS)]);
@@ -481,7 +529,7 @@ export function celebrate(events, { chained = false, openChest = null, committed
         // que un Enter mantenido no se salte las tarjetas
         if (event.key === 'Enter' && event.repeat) event.preventDefault();
         if (event.key !== 'Tab') return;
-        const stops = [...dialog.querySelectorAll('button:not([hidden]), [tabindex="0"]')];
+        const stops = [...dialog.querySelectorAll('button, [tabindex="0"]')].filter((node) => node.getClientRects().length);
         const edge = event.shiftKey ? stops[0] : stops.at(-1);
         if (document.activeElement !== edge) return;
         event.preventDefault();
@@ -493,6 +541,7 @@ export function celebrate(events, { chained = false, openChest = null, committed
             // al saltar se calla; con «Listo», la última voz termina
             if (dialog.returnValue !== 'done') sound.stop();
             dialog.remove();
+            forgetPause();
             resolve(steps.flatMap((step) => step.refs));
         }, { once: true });
         document.body.append(dialog);

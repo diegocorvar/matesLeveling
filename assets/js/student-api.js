@@ -136,8 +136,22 @@ const play = (name, args) => rpc(name, args).catch((error) => {
     throw new ApiError('server', { message: error.cause.message, code: error.code, cause: error.cause });
 });
 
-/** Abre un cofre y devuelve lo que salió. Repetirla no sortea otra vez: sirve para reintentar. */
-export const openChest = (id) => play('open_chest', { p_chest_id: id });
+/** Lo más que un cofre ya abierto espera por la leyenda de lo que salió. */
+const LORE_MS = 1500;
+
+/**
+ * Abre un cofre y devuelve lo que salió. Repetirla no sortea otra vez: sirve para reintentar. De una especie nueva
+ * trae también su leyenda (description), para su carta; si no llega pronto, null, y la carta sale sin ella.
+ */
+export async function openChest(id) {
+    const found = await play('open_chest', { p_chest_id: id });
+    if (found.is_duplicate) return found;
+    const lore = run(db().from('pet_species').select('description').eq('key', found.species_key).single())
+        .then((row) => row.description)
+        .catch((error) => console.warn(`Sin leyenda: ${error.message}`));
+    const late = new Promise((resolve) => { setTimeout(resolve, LORE_MS); });
+    return { ...found, description: (await Promise.race([lore, late])) ?? null };
+}
 
 export const equipPet = (key) => play('equip_pet', { p_species_key: key });
 

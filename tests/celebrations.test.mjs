@@ -94,8 +94,11 @@ test('un cofre cerrado dice de dónde salió; abierto, qué traía', () => {
     const fresh = describe({ ...chest(1), found: found() });
     assert.deepEqual([fresh.title, fresh.name, fresh.tag, fresh.essence], ['¡Nueva especie!', 'Zorro de Grafito', 'Común', undefined]);
     assert.match(describe({ ...chest(1), found: found({ is_equipped: true }) }).text, /familiar/);
+    // con lo que manda openChest(): el nombre de la cría, la especie y su leyenda
+    const card = describe({ ...chest(1), found: found({ stage_name: 'Zorrito de Mina', description: 'Deja un rastro.' }) });
+    assert.deepEqual([card.name, card.species, card.lore], ['Zorrito de Mina', 'Zorro de Grafito', 'Deja un rastro.']);
     const repeated = describe({ ...chest(1), found: found({ is_duplicate: true, essence: 10 }) });
-    assert.deepEqual([repeated.title, repeated.essence], ['Ya la conocías', '+10 esencia']);
+    assert.deepEqual([repeated.title, repeated.essence], ['Ya la conocías', '+10 de Esencia']);
     assert.match(describe({ ...chest(1), found: found({ rarity: 'mythic', pity: 'mythic' }) }).text, /^El seguro te garantizó una mítica\./);
 });
 

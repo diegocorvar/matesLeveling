@@ -18,15 +18,33 @@ const badge = (rarity, key, title, description) => ({ key, icon_key: key, rarity
 const FIRST_PACT = badge('common', 'primer_pacto', 'Primer pacto', 'Abre tu primer cofre.');
 const METAMORPHOSIS = badge('rare', 'metamorfosis', 'Metamorfosis', 'Evoluciona a una criatura por primera vez.');
 
+/** La leyenda de las que salen como nuevas (pet_species.description). */
+const LORE = {
+    zorro_grafito: 'Afila la cola contra los márgenes y siempre encuentra el atajo.',
+    tigre_cuarzo: 'Sus rayas son caras de un cristal: cambian según desde dónde lo mires.',
+    fenix_margen: 'Nace de las notas tachadas al margen y arde con cada error corregido.',
+    dragon_infinito: 'Nadie ha visto dónde termina. Hay quien dice que todavía se está dibujando.',
+    ajolote_tinta: 'Nada entre renglones y, si le borras una operación, la vuelve a escribir.',
+    serpiente_fractal: 'Cada escama guarda una serpiente igual, y cada una de esas, otra.',
+    golem_angulos: 'Lo levantaron con escuadra y transportador. Sus esquinas suman lo justo.',
+    quimera_grimorio: 'El Grimorio la soñó juntando a todas las demás en una misma página.',
+    buho_papiro: 'Se hizo de una página que nadie terminó de leer. Él ya se la sabe.',
+    can_tricefalo: 'Una cabeza lee, otra calcula y la tercera revisa el resultado.',
+    hipogrifo_runico: 'Lleva en las alas las runas de quienes resolvieron lo que parecía imposible.',
+    tortuga_abaco: 'Cuenta despacio con las cuentas de su caparazón. Nunca se ha equivocado.',
+    murcielago_astral: 'Se orienta con el eco de las estrellas y duerme colgado del signo menos.',
+    escarabajo_compas: 'Camina en círculos perfectos porque no conoce otra forma de caminar.',
+};
+
 let serial = 0;
 /** Lo que open_chest() respondería por cada cofre de ejemplo. */
 const inside = new Map();
 /** Un cofre con esa criatura. Los campos de más se suman a la respuesta. */
 function chest(type, key, { source = 'daily', failing = false, ...answer } = {}) {
     const id = `ejemplo-${++serial}`;
-    const [name, rarity] = SPECIES[key];
+    const [name, rarity, stageName] = SPECIES[key];
     const essence = answer.is_duplicate ? ESSENCE[rarity] : 0;
-    inside.set(id, { failing, found: { species_key: key, species_name: name, rarity, is_duplicate: false, essence, pity: null, is_equipped: false, new_achievements: [], ...answer } });
+    inside.set(id, { failing, found: { species_key: key, species_name: name, stage_name: stageName, description: LORE[key], rarity, is_duplicate: false, essence, pity: null, is_equipped: false, new_achievements: [], ...answer } });
     return { kind: 'chest', source, amount: 1, awarded_on: ['2026-12-24'], title: CHESTS[type], icon_key: type, refs: [`chest:${id}`] };
 }
 /** Tarda como una red normal. Con «failing», la primera vez no contesta. */
