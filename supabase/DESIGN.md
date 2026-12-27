@@ -2,7 +2,7 @@
 
 Esquema para Supabase (PostgreSQL 17) en tercera forma normal. Lo usan las páginas del alumno
 (`login.html`, `index.html`, `study.html`, `cards.html`,
-`achievements.html` y `pets.html`) y el panel del profesor (`admin.html`).
+`achievements.html`, `pets.html` y `lessons.html`) y el panel del profesor (`admin.html`).
 
 La migración inicial y la semilla **ya están aplicadas en el proyecto real**: un cambio de
 esquema va en una migración nueva, no editando la primera.
@@ -14,6 +14,7 @@ esquema va en una migración nueva, no editando la primera.
 | `migrations/20261223213000_logros_grimorio.sql` | Logros: catálogo, desbloqueos, evaluación y su historial previo. **Sin aplicar todavía en el proyecto real** |
 | `migrations/20261223230000_celebraciones_grimorio.sql` | Celebraciones: qué premios ya vio cada alumno y cuáles faltan. **Sin aplicar todavía en el proyecto real** |
 | `migrations/20261224120000_bestiario_cofres.sql` | Bestiario: especies, cofres, esencia, evoluciones y 15 logros más. **Sin aplicar todavía en el proyecto real** |
+| `migrations/20261226120000_tarjetas_y_clases.sql` | Comparaciones y fracciones, veredicto comprobado, temas y videos de clase. **Sin aplicar todavía en el proyecto real** |
 | `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. Los catálogos de logros y del Bestiario van en sus migraciones |
 | `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
 | `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
@@ -54,6 +55,9 @@ erDiagram
     cards ||--o{ card_distractors : "confunde con"
     cards ||--o{ card_tags : ""
     tags ||--o{ card_tags : ""
+
+    decks |o--o{ lesson_topics : "se practica con"
+    lesson_topics ||--o{ lesson_videos : "agrupa"
 
     students ||--o{ deck_assignments : "recibe"
     decks ||--o{ deck_assignments : ""
@@ -146,6 +150,28 @@ erDiagram
         numeric min_value
         numeric max_value
         text expression
+    }
+    lesson_topics {
+        uuid id PK
+        text title
+        text description
+        uuid deck_id FK "opcional"
+        int sort_order
+        boolean is_enabled "oculto de entrada"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    lesson_videos {
+        uuid id PK
+        uuid topic_id FK
+        text title
+        text description
+        text youtube_video_id "11 caracteres"
+        text duration_label "6:40"
+        int sort_order
+        boolean is_enabled "oculto de entrada"
+        timestamptz created_at
+        timestamptz updated_at
     }
     card_progress {
         uuid student_id PK, FK
@@ -357,9 +383,9 @@ erDiagram
 | `ranks` | `id` (`min_points` también) | Sí | Llave simple | Colores fuera (dependen del tema); sin columna de «nivel» (depende de los puntos) |
 | `rank_names` | rango + género | Un nombre por fila, no `nombre_m`, `nombre_f` | El nombre necesita rango **y** género | Una sola columna aparte de la llave |
 | `decks` | `id` | Sin la ruta `A::B::C`, que es una lista | Llave simple | La ruta se deduce de los padres |
-| `cards` | `id` | Variables, restricciones, distractores y etiquetas en sus tablas | Llave simple | Solo el `deck_id`, sin datos del mazo |
+| `cards` | `id` | Variables, restricciones, distractores y etiquetas en sus tablas | Llave simple | Solo el `deck_id`, sin datos del mazo. El signo de una comparación no está: se deduce del anverso |
 | `card_variables` | tarjeta + nombre | Una variable por fila | El rango es de *esa* variable en *esa* tarjeta | Las columnas que no son de su tipo quedan vacías, por `CHECK` |
-| `card_constraints`, `card_distractors` | tarjeta + posición | Uno por fila; antes era texto con comas | El texto necesita ambas | Una sola columna aparte de la llave |
+| `card_constraints`, `card_distractors` | tarjeta + posición | Uno por fila; antes era texto con comas. Las opciones equivocadas de una estática también van aquí | El texto necesita ambas | Una sola columna aparte de la llave |
 | `tags` / `card_tags` | `id` / tarjeta + etiqueta | Una etiqueta por fila | `card_tags` es solo llave | El nombre está una sola vez |
 | `deck_assignments`, `card_assignments` | alumno + mazo o tarjeta | Sí | El acceso es de *ese* alumno a *ese* contenido | Una sola columna aparte de la llave |
 | `card_progress` | alumno + tarjeta | Sí | El repaso necesita ambos | Ver excepciones 1 y 2 |
@@ -392,6 +418,8 @@ erDiagram
 | `student_bestiary_state` | alumno | Sí | Llave simple | Ver excepción 12 |
 | `student_chests` | `id` (`source_session_id` también, si hay) | Un cofre por fila | Llave simple | Ver excepción 13; sin la rareza que salió: es de la especie |
 | `essence_ledger` | `id` | Un movimiento por fila | Llave simple | Solo se agrega |
+| `lesson_topics` | `id` | Sin lista de videos | Llave simple | Solo la llave del mazo. Cuántos videos tiene se cuenta |
+| `lesson_videos` | `id` | Un video por fila | Llave simple | Solo el identificador de YouTube: la dirección y la miniatura se arman con él. Que no se vea por tener el tema oculto se deduce |
 | `app_settings` | `id` (una sola fila) | Los pasos son una lista: ver excepción 8 | Llave simple | Cada ajuste es independiente |
 
 ### Excepciones, y cómo sería la versión pura
@@ -468,6 +496,33 @@ Gana la regla más específica: **tarjeta > sub-mazo > mazo padre**. Sin regla, 
 - **Alguien faltó a clase**: se le excluye solo la tarjeta nueva. Los demás la reciben y él
   conserva el resto del mazo. Cuando se ponga al día, se borra la exclusión; si ya la había
   repasado, sigue donde iba.
+
+### Formatos de respuesta
+
+`cards.answer_mode` dice cómo se contesta. Lo que se registra (`used_answer_mode`) sigue teniendo tres
+valores, así que puntos, repaso, Perfect y logros (`pentasello` incluido) tratan a los nuevos como a los demás.
+
+| `answer_mode` | El alumno | Se registra como | La respuesta correcta está en |
+|---|---|---|---|
+| `multiple_choice`, dinámica | Elige una de 4 | `multiple_choice` | El cálculo, o `answer_value` |
+| `multiple_choice`, estática | Elige una de 2 a 4 | `multiple_choice` | `answer_value`; las equivocadas, en `card_distractors` |
+| `comparison` | Elige `<`, `=` o `>` | `multiple_choice` | Ninguna columna: se calcula con los dos lados del anverso |
+| `fraction` | Llena numerador y denominador | `input` (admite «casi») | El anverso, o `answer_value` |
+
+- **Por qué dos valores nuevos en el enum y no tablas**: son formas de contestar la misma tarjeta. Mazo, variables,
+  repaso y asignación no cambian. Un `CHECK` impide guardar el signo de una comparación.
+- **Opción múltiple estática**: antes la base la aceptaba, pero hacían falta exactamente 4 opciones y se
+  escribían separadas por comas. No hizo falta ninguna columna. Las opciones se barajan, salvo si todas son signos: esas
+  salen siempre como `<`, `=`, `>`.
+- **Reverso**: en una estática de estos tres formatos es opcional, y sirve de explicación.
+- **Notación**: `$2 1/3$` y `$-2 1/3$` (el signo es de toda la mixta: −7/3), `mixed({{w}}, {{n}}, {{d}})` con variables y `$5 _ 1$`
+  para el hueco. `mixed` queda reservado como nombre de variable.
+
+**El servidor comprueba el veredicto** (disparador `study_answers_verify`): con la firma de la instancia y lo que
+contestó el alumno, `private.expected_outcome()` rehace la cuenta. Si el navegador dijo otra cosa, o la firma trae
+números que la tarjeta no puede sortear, la respuesta se rechaza y no da puntos. Alcanza cuando cada lado es un número
+(entero, decimal, fracción o mixta, con variables o sin ellas). Si hay una operación, `{{= …}}` o una variable
+calculada, la base no la resuelve y manda el navegador, como en el resto de las tarjetas.
 
 ### Repetición espaciada
 
@@ -779,6 +834,20 @@ después una especie activa de esa rareza, todas con la misma probabilidad.
   servicio; el panel solo los lee). Una especie nueva necesita sus dibujos en `assets/pets/` y su sombra en
   `bestiary.js`.
 
+### Clases en video
+
+Temas con videos de YouTube, en `lessons.html`. **No dan puntos, estrellas, logros ni cofres**, y no se guarda quién vio qué.
+
+- **Se guarda solo el identificador** de 11 caracteres, con un `CHECK`. Nunca una dirección ni HTML: `youtube.js` lee el
+  enlace que pega el profesor y arma las tres direcciones que se usan (miniatura, reproductor y YouTube).
+- **Todo nace oculto** (`is_enabled = false`). Un alumno lee un video solo si están habilitados el video **y** su tema: lo
+  decide RLS, así que lo oculto no llega al navegador.
+- **Orden**: `sort_order`, y `created_at` si empatan. `reorder_lesson_topics()` y `reorder_lesson_videos()` lo guardan
+  completo en una sola operación. Corren con los permisos de quien llama: a un alumno RLS no le deja cambiar nada.
+- **Borrar** un tema borra sus videos (`on delete cascade`): sin él no se verían en ningún lado, y no hay historial que
+  perder. Borrar el mazo relacionado solo vacía `deck_id`.
+- El mazo se nombra en `lessons.html` solo si el alumno también lo tiene asignado (RLS de `decks`).
+
 ### Celebraciones
 
 Los puntos y premios de clase, los Perfects, las estrellas, la subida de rango, los cofres y los logros se
@@ -864,6 +933,8 @@ nombres de los rangos.
 | `get_study_queue`, `submit_answer`, `complete_session`, `update_my_profile` | RPC `SECURITY DEFINER` | El alumno no puede escribir tablas. Ninguna acepta un id de alumno: lo toman de la sesión |
 | `get_bestiary`, `open_chest`, `equip_pet`, `invest_essence`, `evolve_pet` | RPC `SECURITY DEFINER` | El sorteo y la esencia son del servidor. `get_bestiary()` no nombra las especies sin descubrir |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
+| Temas y videos de clase | Consulta directa | RLS: el alumno lee lo habilitado; el profesor, todo |
+| `reorder_lesson_topics`, `reorder_lesson_videos` | RPC normal | El orden completo o nada; decide RLS |
 | `extend_active_packs` | RPC `SECURITY DEFINER` | Comprueba que llama el profesor y bloquea los paquetes |
 | Marcar estrellas entregadas, borrar un canje | Consulta directa del profesor | RLS y permiso solo sobre esa columna |
 | `save_card` | RPC normal | Guarda la tarjeta completa o nada; decide RLS |
@@ -952,6 +1023,7 @@ la llave **pública** y la cuenta del profesor; crea un alumno de prueba y lo bo
 | Catálogo del Bestiario y probabilidades | — | Lee | Lee |
 | Criaturas, cofres, esencia y familiar | — | Lee lo suyo | Lee |
 | Marcas de celebraciones | — | — (solo por RPC) | — |
+| Temas y videos de clase | — | Lee los habilitados; un video, solo si su tema también lo está | Todo |
 
 Sin política, está prohibido. Los permisos se conceden uno por uno, porque los proyectos nuevos
 de Supabase ya no exponen las tablas por sí solos y los antiguos conceden de más.
@@ -971,6 +1043,10 @@ si acertó. El daño está acotado: solo tarjetas asignadas y pendientes, una ve
 nunca más de 2 estrellas por semana. El tope diario no lo frena, porque puede seguir con la
 extendida. Quedan guardados los números y lo que escribió, así que se
 puede revisar.
+
+En las comparaciones, las fracciones y la opción múltiple estática el servidor sí comprueba el veredicto (ver
+«Formatos de respuesta»): decir que acertó con otra respuesta no sirve. Aun así, el navegador recibe la tarjeta y con ella
+se puede deducir la solución.
 
 Para cerrarlo haría falta una Edge Function que genere el ejercicio y lo corrija con el mismo
 `math-engine.js`. Las tablas ya sirven para eso. Para un taller con trato directo no lo haría
@@ -1028,6 +1104,14 @@ ahora.
 - El catálogo de especies se puede leer con la API, también las que faltan por descubrir. Es un secreto de
   la pantalla, no de seguridad.
 
+**Formatos y clases**: el editor de tarjetas, el estudio, la pestaña «Clases» del panel, `lessons.html` y la tarjeta del inicio.
+
+- **Aplicar la migración y publicar la página seguido, en ese orden.** Con la página nueva sin la migración, la
+  tarjeta del inicio no sale, y «Clases» y `lessons.html` dicen que no pudieron cargar; las tarjetas de
+  siempre funcionan. Con la migración y la página anterior todo sigue igual mientras no se creen tarjetas de los formatos nuevos.
+- Las estáticas de opción múltiple que ya existían y tenían «Valor a validar» con 1 o 2 distractores antes se
+  autoevaluaban, y ahora se contestan eligiendo.
+
 Aplicar las migraciones pendientes, desde la raíz del repositorio. Sin `--remote` la CLI trabaja
 sobre la base **local**:
 
@@ -1071,6 +1155,8 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `achievements` | Los 17 primeros logros con sus casos negativos, disparadores del profesor, 12 conexiones a la vez, secreto, RLS y retroactividad sobre historial previo | 111 |
 | `celebrations` | Los seis tipos, agrupación y orden, marcas exactas y repetidas, dos alumnos, correcciones, rango que baja y vuelve, notas privadas, RLS y retroactividad | 75 |
 | `bestiary` | Qué cofre da cada sesión, pesos con el azar fijado, los dos seguros, repetidas y su esencia, saldo contra movimientos, experiencia, evolución, 15 logros, conexiones a la vez, RLS y retroactividad | 235 |
+| `formats` | Opción múltiple estática, comparaciones y fracciones: guardar, contestar, veredictos falsos y firmas inventadas, puntos, «casi», repaso, Perfect, `pentasello` y las tarjetas anteriores | 81 |
+| `lessons` | Qué ve cada quien de temas y videos, cero escritura del alumno, `CHECK` del identificador y la duración, orden, borrado en cascada y mazo borrado | 45 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
 | `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
 | `parity` | Alumnos simulados 4 semanas en `srs.js` y `gamification.js`, y en el SQL: intervalos, facilidad, cola, premios y rangos. 0 diferencias | miles |
@@ -1093,7 +1179,7 @@ de la función.
 ## 9. Decisiones confirmadas
 
 Confirmadas por el profesor: de la 1 a la 9 el 22 de diciembre de 2026; hasta la 14,
-el 23, y las demás, el 24.
+el 23, la 15, el 24, y la 16, el 26.
 
 1. Los Perfects de clase **no** cuentan para el atajo de 4 días: solo los de la app.
 2. Las tarjetas nuevas de un mazo asignado aparecen solas.
@@ -1115,3 +1201,4 @@ el 23, y las demás, el 24.
 14. Los logros son insignias: no dan puntos ni estrellas.
 15. Las sesiones anteriores al Bestiario no dan cofres, y el panel solo lo mira: el profesor no regala ni
     quita criaturas, cofres o esencia.
+16. Ver un video de clase no da puntos ni premios, y no se registra.

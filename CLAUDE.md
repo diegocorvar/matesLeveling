@@ -4,9 +4,9 @@
 
 Estudio entre semana, tipo Anki pero dinámico, para un taller de matemáticas. Alumnos de
 12 a 14 años, **mobile-first**. El profesor administra todo en `admin.html` (mazos, tarjetas, alumnos,
-asignaciones, premios, paquetes y ajustes); el alumno entra en
+asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 `login.html`, ve su inicio en `index.html`, repasa en `study.html`, colecciona logros en
-`achievements.html` y criaturas en `pets.html`, y mira sus estrellas y paquetes de clases en `cards.html`.
+`achievements.html` y criaturas en `pets.html`, mira sus estrellas y paquetes de clases en `cards.html`, y ve los videos de clase en `lessons.html`.
 
 ## Stack
 
@@ -38,12 +38,15 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `assets/js/pet-motion.js` | Botón que pausa a las criaturas |
 | `assets/pets/`, `assets/chests/` | Sprites del bestiario y los cofres. Los escribe `generate_bestiary.py`: no se editan a mano |
 | `assets/js/celebrations.js` + `assets/css/celebrations.css` | Diálogo de celebraciones, paso a paso, y el aviso del inicio. Lo que arma las tarjetas son funciones puras |
+| `lessons.html` + `assets/js/lessons.js` + `assets/css/lessons.css` | «Clases y repaso»: temas desplegables con sus videos |
+| `assets/js/youtube.js` | Leer un enlace de YouTube y armar miniatura, reproductor y enlace (sin DOM) |
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
 | `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Panel del profesor: acceso y pestañas |
 | `assets/js/admin-content.js` | Mazos, Agregar y Explorar |
 | `assets/js/admin-students.js` | Alumnos: lista, alta, detalle y su cuenta |
 | `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Otras tres secciones del detalle |
 | `assets/js/admin-achievements.js`, `admin-bestiary.js` | Las secciones «Logros» y «Bestiario» del detalle del alumno, de solo lectura |
+| `assets/js/admin-lessons.js` | «Clases»: temas y videos, su orden y qué está habilitado |
 | `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes, repetición espaciada y clase cancelada |
 | `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas y formularios |
 | `assets/js/admin-auth.js`, `admin-client.js` | Sesión del profesor; errores en español, listas largas y envíos sin repetir |
@@ -59,6 +62,8 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `assets/js/templates.js` | La tarjeta: valores por defecto, fila de la base ↔ plantilla, y los ejemplos |
 | `assets/js/assignments.js` | Qué tarjetas ve un alumno, igual que `private.effective_cards()` |
 | `assets/js/math-engine.js` | Parser, fracciones exactas, render a TeX, instancias, valor de la respuesta |
+| `assets/js/fractions.js` + `assets/css/fractions.css` | Fracción apilada en HTML con su nombre leído, y el hueco de las comparaciones (sin DOM) |
+| `assets/js/math-view.js` | Pinta las partes de una tarjeta, igual en el estudio y en la vista previa del panel |
 | `assets/js/answer-checker.js` | Validar respuestas, elegir el modo, generar las 4 opciones |
 | `assets/js/srs.js` | Reglas de Anki: orden de la cola, intervalos de los botones, instancia nueva y día de México. `parity` lo compara con el SQL |
 | `assets/js/gamification.js` | Semana para pintar y rangos de la vista previa; modelo de premios para `parity` |
@@ -80,7 +85,7 @@ asignaciones, premios, paquetes y ajustes); el alumno entra en
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js`,
-`bestiary.js` y `achievement-emblems.js` no tocan DOM ni almacenamiento.
+`bestiary.js`, `achievement-emblems.js`, `fractions.js` y `youtube.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -133,6 +138,11 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
   incluido o excluido). Volver a «Heredar» borra la regla.
 - Premios, canjes, paquetes y recorridos llevan un `id` que genera el panel (`createAttempt()`):
   repetir tras un corte no los duplica.
+- **Plantillas** (al lado de «Limpiar», en Agregar): cargan en el editor una dinámica de comparación o de mixta a impropia,
+  con o sin negativos. No se guarda nada hasta pulsar «Agregar».
+- **Clases**: temas y videos nacen ocultos y se encienden con su interruptor. Un tema oculto esconde también sus videos, y
+  se avisa. «Subir» y «Bajar» guardan el orden completo. Se pega cualquier enlace de YouTube y solo se guarda su identificador.
+  Hay un único formulario abierto a la vez, para no perder lo escrito.
 - **Ajustes, «Repetición espaciada (Anki)»**: pasos, intervalos, facilidad, orden de las nuevas y
   adelanto. Valen para todo el taller desde la siguiente respuesta. «Vista alumno» y «Cerrar sesión»
   están una sola vez: arriba en computadora, al final de Ajustes en el teléfono.
@@ -141,9 +151,10 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
 ### Plantilla (`templates.js`)
 
 `id, type ('dynamic'|'static'), deckId, front, backMode ('auto'|'manual'), back, showDecimalHint,
-variables, constraints, requireIntegerResult, answerMode ('auto'|'input'|'multiple_choice'|'self_grade'),
-answerValue, requireSimplified (true), distractors (texto separado por comas), tags, createdAt,
-archivedAt`. En la base, las listas son filas (`splitList`); se guarda con `save_card()`.
+variables, constraints, requireIntegerResult,
+answerMode ('auto'|'input'|'multiple_choice'|'comparison'|'fraction'|'self_grade'),
+answerValue, requireSimplified (true), distractors (texto separado por comas), choices (lista), tags, createdAt,
+archivedAt`. `choices` son las opciones equivocadas de una estática de opción múltiple, y su correcta es `answerValue`. En la base, las listas son filas (`splitList`); se guarda con `save_card()`.
 
 ## Datos en el navegador
 
@@ -172,6 +183,8 @@ archivedAt`. En la base, las listas son filas (`splitList`); se guarda con `save
 - `auto`: estática → autoevaluación. Entero, decimal, negativo o fracción exacta → teclado.
   Raíz no exacta, `±`, expresión algebraica → opción múltiple. Sin valor comprobable →
   autoevaluación.
+- `comparison` y `fraction` solo se usan si el profesor los elige. `resolveAnswer` devuelve además `widget`: la primera se
+  registra como `multiple_choice` y la segunda como `input`, así que puntos, repaso y logros no cambian.
 - Modo explícito imposible: teclado → opción múltiple → autoevaluación. El editor no deja
   guardar una tarjeta cuyo modo explícito no se pueda usar.
 - Valor que se valida: `answerValue` si existe (`{{= x}}`, `x`, `2/3`, `x = {{= x}}`); si
@@ -189,9 +202,30 @@ archivedAt`. En la base, las listas son filas (`splitList`); se guarda con `save
 - `incorrect`: otro valor. Si no se entiende (`3/`, `1/0`) viene con `invalid: true` y la
   interfaz pide corregir **sin contarlo como fallo**.
 
+### Notación de las fórmulas nuevas
+
+| Se escribe | Es |
+|---|---|
+| `$2 1/3$`, `$-2 1/3$` | Mixta: entero, espacio y fracción. El signo es de toda ella (−7/3, no −5/3) |
+| `$mixed({{w}}, {{n}}, {{d}})$` | Mixta con variables |
+| `$5 _ 1$` | Hueco para `<`, `=` o `>`. También con fracciones, operaciones y variables |
+
+### Comparación y fracción
+
+- **Comparación**: tres botones, siempre `<`, `=`, `>`; el elegido se ve en el hueco. Teclas `<`, `=`, `>` o 1 a 3, y Enter.
+  Acierto o fallo, sin «casi». El signo correcto se calcula: no se guarda.
+- **Fracción**: dos casillas (`checkFraction`) y un botón `±`, porque el teclado numérico del iPhone no trae el signo menos.
+  `14/6` por `7/3` es «casi» («Equivalente, pero simplifícala.»). Casilla vacía o denominador 0: aviso, sin contar.
+- Al fallar una mixta se ve el paso corto: `(2 × 3 + 1) / 3 = 7/3`.
+- **El servidor comprueba el veredicto** de estos dos modos y de la opción múltiple estática cuando los valores son
+  números sueltos (`study_answers_verify`). Con operaciones manda el navegador.
+
 ### Opción múltiple
 
-4 opciones únicas y barajadas: la correcta, distractores del autor, errores de la
+**Estática**: de 2 a 4 opciones que escribe el profesor (texto, números o signos), barajadas en cada presentación. Si todas son
+`<`, `=`, `>`, van siempre en ese orden. El Reverso es opcional.
+
+**Dinámica**: 4 opciones únicas y barajadas: la correcta, distractores del autor, errores de la
 operación (sumar numeradores y denominadores, operación contraria) y cercanos (signo,
 inversión, ±1, ±2). Con respuesta de texto hacen falta 3 distractores del autor.
 
@@ -317,6 +351,20 @@ paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en
 - La evolución usa el mismo diálogo, pero la arma `pets.js`: no es algo pendiente del servidor.
 - Movimiento reducido: mismas tarjetas, sin animación.
 
+## Clases y repaso (`lessons.html`)
+
+Videos de YouTube por tema, en desplegables (`<details>`). **No dan puntos ni premios** y no se registra quién los vio.
+
+- Se entra desde la tarjeta «Clases y repaso» del inicio, que dice cuántos temas hay. Arriba siguen siendo **tres pestañas**.
+- Lo oculto no llega al navegador: lo filtra RLS. Un tema sin videos habilitados se ve, y lo dice.
+- **Nada del reproductor se carga hasta tocar un video**: antes solo está la miniatura de `i.ytimg.com`. Al tocarla entra un
+  `<iframe>` de `www.youtube-nocookie.com` con `sandbox`. Nunca hay dos: abrir otro, plegar el tema o «Cerrar video» lo quita.
+- Si la miniatura falla queda el fondo con el botón, y el video se puede abrir igual.
+- YouTube responde 404 con una imagen gris de 120 px cuando no conoce un video: el panel la usa para avisar.
+- Algunos videos de música no se dejan insertar desde `127.0.0.1`; con `localhost` y con un dominio sí.
+- El sitio no tiene `vercel.json` ni CSP. Si se agrega una, hacen falta `img-src https://i.ytimg.com` y
+  `frame-src https://www.youtube-nocookie.com`.
+
 ## Voces (`assets/audio/`, `audio.js`)
 
 | Carpeta | Cuándo suena |
@@ -416,7 +464,9 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
 la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ruta). Con `logros` como
 filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con `celebraciones`, en
 `.impeccable/capturas/celebraciones/`; con `bestiario-sistema`, en `.impeccable/capturas/bestiario-sistema/`;
-con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`.
+con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `tarjetas-clases`, en
+`.impeccable/capturas/tarjetas-clases/`: ahí el profesor crea las tarjetas y los videos en el panel y un alumno los usa.
+YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
 
 - Levanta PostgreSQL, PostgREST y un Auth imitado en 127.0.0.1, con datos de ejemplo. Nunca toca el
@@ -433,7 +483,7 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
 - Al tocar interfaz usar las skills `frontend-design`, `impeccable` (modo herramienta) y
   `design:accessibility-review`.
 - Verificar en **360 px, 390 px y 1280 px** y auditar con axe: **0 infracciones WCAG 2.2 AA**
-  en `login.html`, `index.html`, `study.html`, `cards.html`, `achievements.html`, `pets.html` y `admin.html`,
+  en `login.html`, `index.html`, `study.html`, `cards.html`, `achievements.html`, `pets.html`, `lessons.html` y `admin.html`,
   sin errores propios en consola.
 - **No añadir enlaces visibles a `admin.html` desde las páginas del alumno.**
 - No dejar usuarios ni filas de prueba en el proyecto real de Supabase.
@@ -456,6 +506,10 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
   publicar: con la página anterior, la subida de rango se repetiría en cada cierre.
 - **Falta aplicar `20261224120000_bestiario_cofres.sql` en el proyecto real**, junto con las anteriores y justo antes
   de publicar.
-- `node --test` cubre el repaso, la elección de voz, la regla de usuario, los errores, los datos del alumno, la
-  cola de envíos y lo que el panel calcula (mazos, reglas, tarjetas). De la interfaz contra
-  Supabase solo quedan en el repositorio las capturas.
+- **Falta aplicar `20261226120000_tarjetas_y_clases.sql` en el proyecto real**, junto con las anteriores y justo antes de
+  publicar.
+- Una variable de tipo «Fracción» con denominador mínimo negativo hace fallar la tarjeta («Invalid argument»). Es anterior a
+  los formatos nuevos.
+- `node --test` cubre los formatos de tarjeta, los enlaces de YouTube, el repaso, la elección de voz, la
+  regla de usuario, los errores, los datos del alumno, la cola de envíos y lo que el panel calcula
+  (mazos, reglas, tarjetas). De la interfaz contra Supabase solo quedan en el repositorio las capturas.
