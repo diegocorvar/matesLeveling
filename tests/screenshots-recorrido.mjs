@@ -10,6 +10,7 @@
  *     node tests/screenshots-recorrido.mjs bestiario-sistema   cofres y criaturas, en .impeccable/capturas/bestiario-sistema/
  *     node tests/screenshots-recorrido.mjs tarjetas-clases   formatos de tarjeta y clases, en .impeccable/capturas/tarjetas-clases/
  *     node tests/screenshots-recorrido.mjs bestiario-vivo-sandbox   gestos y herramientas de prueba, en .impeccable/capturas/bestiario-vivo-sandbox/
+ *     node tests/screenshots-recorrido.mjs bestiario-habitats   hábitats, ficha, experiencia y filtro, en .impeccable/capturas/bestiario-habitats/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -30,7 +31,7 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -1144,6 +1145,12 @@ const collector = async (username, name, fields) => {
     await bestiary(id, { pets: SOME_PETS, equipped: 'dragon_infinito', essence: 60, pity: [4, 12], ...fields });
     return id;
 };
+/** Pulsa el botón de rareza hasta llegar a esa. */
+async function toRarity(page, name) {
+    const text = () => page.locator('#filter-rarity-name').innerText();
+    for (let i = 0; i < 5 && await text() !== name; i++) await page.click('#filter-rarity');
+    if (await text() !== name) fail(`el botón de rareza no llega a «${name}»`);
+}
 const SISTEMA = 'bestiario-sistema';
 const ALL_SIZES = [360, 390, 1280];
 
@@ -1184,17 +1191,17 @@ scene(SISTEMA, 'pets-coleccion', ALL_SIZES, 'Bestiario con 7 especies: familiar,
 });
 scene(SISTEMA, 'pets-filtros', [360, 1280], 'Filtros de rareza y estado combinados: raras por descubrir.', async (size) => {
     const page = await petsPage('bestia.coleccion', size);
-    await page.click('[data-rarity=rare]');
+    await toRarity(page, 'Rara');
     await page.click('#filter-state [data-state=unknown]');
-    await expectText(page, '#collection-status', '2 especies');
+    await expectText(page, '#collection-status', 'Rareza: Rara. 2 especies.');
     if (await page.locator('.pet').count() !== 2) fail('no filtra');
     return page;
 });
 scene(SISTEMA, 'pets-filtro-vacio', 360, 'Filtro sin resultados: míticas obtenidas, sin tener ninguna.', async (size) => {
     const page = await petsPage('bestia.lista', size);
-    await page.click('[data-rarity=mythic]');
+    await toRarity(page, 'Mítica');
     await page.click('#filter-state [data-state=owned]');
-    await expectText(page, '#collection-none', 'Todavía no tienes ninguna aquí.');
+    await expectText(page, '#collection-none-text', 'Aún no tienes especies míticas.');
     return page;
 });
 scene(SISTEMA, 'pets-probabilidades', ALL_SIZES, 'Modal «Probabilidades»: los cuatro cofres, el seguro y las repetidas.', async (size) => {
@@ -1466,7 +1473,7 @@ scene(SISTEMA, 'recorrido-todo', 1280, 'Cada botón del recorrido se abre y se c
 const SONIDOS = 'sonidos-cofre';
 /** Los efectos que la página ya descargó. */
 const effectsAsked = (page) => page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.includes('/audio/sfx/')));
-const same = (got, expected) => { if (got.join() !== expected.join()) fail(`sonó ${got.join(' → ')}; debía ser ${expected.join(' → ')}`); };
+const same = (got, expected) => { if ([got].flat().join() !== [expected].flat().join()) fail(`salió ${[got].flat().join(' → ')}; debía ser ${[expected].flat().join(' → ')}`); };
 for (const size of ALL_SIZES) {
     const id = await student(`toca.${size}`, 'Quique');
     await bestiary(id, { chests: [['cuarzo', 'daily']] });
@@ -1581,9 +1588,9 @@ scene(SONIDOS, 'gritos', ALL_SIZES, 'En el Bestiario, tocar una criatura la hace
     await page.click('[data-pet=zorro_grafito] .pet-face');
     await page.waitForSelector('#pet-dialog[open]');
     await quiet(page);
-    await page.getByRole('button', { name: 'Escuchar a Cachorro de Grafito' }).click();
+    await page.click('#pet-dialog-stages [data-stage="1"]');
     await quiet(page);
-    if (await page.locator('#pet-dialog .pet-cry').count() !== 2) fail('suena una etapa sin alcanzar');
+    if (await page.locator('#pet-dialog-stages button:not(:disabled)').count() !== 2) fail('suena una etapa sin alcanzar');
     same(await played(page), ['sfx/pets/dragon_infinito@2', 'sfx/pets/zorro_grafito@2', 'sfx/pets/zorro_grafito@1']);
     const length = await page.evaluate(() => window.heard.slice(-4).reduce((sum, [type, , at], i) => sum + (i < 2 ? 1 : -1) * (type === 'end' ? at : -at), 0));
     if (!(length > 0)) fail('la etapa 1 no suena más aguda (más corta) que la 2');
@@ -2409,7 +2416,7 @@ scene(VIVO, 'bestiario-tocar', ALL_SIZES, 'Tocar al familiar en el Bestiario: gr
     await freeze(page, 175);
     return page;
 });
-scene(VIVO, 'bestiario-ficha', ALL_SIZES, 'En la ficha se mueven las etapas que ya alcanzó, y lo de atrás se queda quieto.', async (size) => {
+scene(VIVO, 'bestiario-ficha', ALL_SIZES, 'En la ficha se mueve la criatura del escenario, y lo de atrás se queda quieto.', async (size) => {
     const page = await live('bestia.coleccion', size);
     await page.click('[data-pet=zorro_grafito] .pet-face');
     await page.waitForSelector('#pet-dialog[open]');
@@ -2498,6 +2505,224 @@ scene(VIVO, 'recorrido', ALL_SIZES, 'dev/bestiary-tour.html: los botones para di
     return page;
 });
 
+// ---------- Hábitats, ficha, experiencia y filtro ----------
+const HABITATS = 'bestiario-habitats';
+// las cuatro rarezas y todos los momentos de la barra: creciendo, a punto, lista en la 1 y en la 2, y al máximo
+await collector('habitat', 'Nadia', {
+    pets: [['ajolote_tinta', 1, 0, 1], ['buho_papiro', 3, 700, 4], ['zorro_grafito', 2, 390, 2], ['tortuga_abaco', 1, 149, 1],
+        ['can_tricefalo', 1, 150, 1], ['tigre_cuarzo', 3, 900, 2], ['serpiente_fractal', 2, 310, 1],
+        ['fenix_margen', 1, 90, 1], ['golem_angulos', 2, 700, 1], ['dragon_infinito', 2, 420, 1]],
+    chests: [],
+});
+const XP_TEXT = {
+    ajolote_tinta: 'Faltan 150 XP', buho_papiro: 'Etapa máx.', zorro_grafito: 'Faltan 310 XP', tortuga_abaco: 'Falta 1 XP', can_tricefalo: '¡Evoluciona!',
+    tigre_cuarzo: 'Etapa máx.', serpiente_fractal: 'Faltan 390 XP', fenix_margen: 'Faltan 60 XP', golem_angulos: '¡Evoluciona!', dragon_infinito: 'Faltan 280 XP',
+};
+/** Los fondos cargaron y van a la misma escala que la criatura. */
+async function painted(page, where) {
+    await page.waitForFunction((selector) => {
+        const images = [...document.querySelectorAll(`${selector} .habitat img`)];
+        return images.length && images.every((image) => image.complete && image.naturalWidth === 160);
+    }, where);
+    const off = await page.locator(`${where} .scene:has(.habitat), ${where}.scene:has(.habitat)`).evaluateAll((nodes) => nodes.filter((node) => {
+        const unit = node.querySelector('.sprite').offsetWidth / 64;
+        return node.querySelector('.habitat img').offsetWidth !== unit * 160 || !Number.isInteger(unit);
+    }).length);
+    if (off) fail(`${off} fondos a otra escala que su criatura`);
+}
+async function sheetOf(page, key) {
+    await page.click(`[data-pet=${key}] .pet-face`);
+    await page.waitForSelector('#pet-dialog[open]');
+    return page.locator('#pet-dialog');
+}
+const inspected = (page) => page.locator('#pet-dialog-scene .sprite .pixels').evaluate((node) => /pets\/(\w+)\.webp/.exec(node.style.backgroundImage)[1]);
+
+scene(HABITATS, 'coleccion', ALL_SIZES, 'La colección: hábitat y barra de experiencia solo en las que ya tiene, con el color de su rareza. Las que faltan, en su pedestal liso.', async (size) => {
+    const page = await petsPage('habitat', size);
+    await painted(page, '#pet-grid');
+    const cells = await page.locator('.pet').evaluateAll((nodes) => nodes.map((node) => ({
+        key: node.dataset.pet,
+        owned: node.matches('.is-owned'),
+        habitat: Boolean(node.querySelector('.habitat')),
+        text: node.querySelector('.xp-text')?.textContent,
+        bar: node.querySelector('[role=progressbar]')?.getAttribute('aria-valuetext'),
+        width: node.querySelector('.xp-bar span') && Math.round(100 * node.querySelector('.xp-bar span').offsetWidth / node.querySelector('.xp-bar').offsetWidth),
+        fill: node.querySelector('.xp-bar span') && getComputedStyle(node.querySelector('.xp-bar span')).backgroundColor,
+        color: getComputedStyle(node.querySelector('.pet-rarity')).color,
+        height: node.querySelector('.xp-bar')?.offsetHeight,
+        nested: node.querySelectorAll('button button').length,
+    })));
+    for (const cell of cells) {
+        if (cell.owned !== cell.habitat || cell.owned !== Boolean(cell.bar) || cell.nested) fail(`mal armada: ${JSON.stringify(cell)}`);
+        if (!cell.owned) continue;
+        if (cell.text !== XP_TEXT[cell.key]) fail(`${cell.key} dice «${cell.text}»`);
+        if (cell.fill !== cell.color || cell.height !== 6) fail(`${cell.key}: barra ${cell.fill} de ${cell.height} px`);
+        const said = /(\d+) %$/.exec(cell.bar)?.[1] ?? '100';
+        if (Math.abs(cell.width - said) > 1) fail(`${cell.key}: la barra va al ${cell.width} % y dice ${said} %`);
+    }
+    if (cells.filter(({ owned }) => owned).length !== 10) fail('no son 10');
+    return page;
+});
+scene(HABITATS, 'filtro-ciclo', ALL_SIZES, 'El botón de rareza en «Rara»: una vuelta completa sin que se mueva nada, y con el teclado.', async (size) => {
+    const page = await petsPage('habitat', size);
+    const place = () => page.locator('#filter-rarity, #filter-state button').evaluateAll((nodes) => nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return [box.left, box.top + scrollY, box.width].map(Math.round).join();
+    }).join(' '));
+    const start = await place();
+    await page.focus('#filter-rarity');
+    const wanted = [['Común', 'Rara', 5], ['Rara', 'Épica', 4], ['Épica', 'Mítica', 4], ['Mítica', 'Todas', 2], ['Todas', 'Común', 15], ['Común', 'Rara', 5], ['Rara', 'Épica', 4]];
+    for (const [now, next, n] of wanted) {
+        await page.keyboard.press('Enter');
+        same(await page.locator('#filter-rarity').getAttribute('aria-label'), `Filtrar por rareza: ${now}. Pulsa para cambiar a ${next}.`);
+        await expectText(page, '#collection-status', `Rareza: ${now}. ${n} especies.`);
+        if (await page.locator('.pet').count() !== n) fail(`${now}: no son ${n}`);
+        if (await place() !== start) fail(`${now}: se movieron los filtros`);
+    }
+    await page.locator('#collection-title').scrollIntoViewIfNeeded();
+    return page;
+});
+scene(HABITATS, 'filtro-mitica', ALL_SIZES, 'Míticas obtenidas: el botón de rareza junto con los de estado.', async (size) => {
+    const page = await petsPage('habitat', size);
+    await toRarity(page, 'Mítica');
+    await page.click('#filter-state [data-state=owned]');
+    await expectText(page, '#collection-status', 'Rareza: Mítica. 1 especie.');
+    if (await page.locator('.pet').count() !== 1) fail('no filtra');
+    return page;
+});
+scene(HABITATS, 'filtro-vacio', ALL_SIZES, 'Sin coincidencias: lo explica y ofrece «Ver todas» (al pulsarlo vuelven las 15).', async (size) => {
+    const page = await petsPage('bestia.lista', size);
+    const empty = async () => {
+        await toRarity(page, 'Mítica');
+        await page.click('#filter-state [data-state=owned]');
+        await expectText(page, '#collection-none-text', 'Aún no tienes especies míticas.');
+    };
+    await empty();
+    await page.click('#collection-reset');
+    if (await page.locator('.pet').count() !== 15 || await page.locator('#filter-rarity-name').innerText() !== 'Todas') fail('no vuelve a todas');
+    if (await page.evaluate(() => document.activeElement.id) !== 'filter-rarity') fail('pierde el foco');
+    await empty();
+    return page;
+});
+scene(HABITATS, 'ficha', ALL_SIZES, 'Ficha de la equipada: la criatura en grande en su hábitat, en la etapa más alta que alcanzó, con su barra y la tira de etapas.', async (size) => {
+    const page = await petsPage('habitat', size, MOVING);
+    const sheet = await sheetOf(page, 'dragon_infinito');
+    await painted(page, '#pet-dialog-scene');
+    const text = await sheet.innerText();
+    for (const part of ['Dragón de las Series', 'Dragón del Infinito', 'Mítica', 'todavía se está dibujando', '420 / 700 XP · Faltan 280 XP para evolucionar', 'Encontrada 1 vez', 'Equipada']) {
+        if (!text.includes(part)) fail(`falta «${part}»: ${text}`);
+    }
+    same(await inspected(page), 'dragon_infinito_s2');
+    const wide = await page.locator('#pet-dialog-scene .sprite').evaluate((node) => node.offsetWidth);
+    if (wide !== (size === 1280 ? 192 : 128)) fail(`mide ${wide} px`);
+    if (!await page.locator('#pet-dialog-stages [data-stage="3"]').isDisabled()) fail('deja elegir una etapa sin alcanzar');
+    if (!await page.locator('#pet-dialog-equip').isDisabled()) fail('ofrece equipar a la equipada');
+    if (await page.locator('#pet-dialog').getAttribute('aria-modal') !== 'true') fail('sin aria-modal');
+    await rested(page);
+    return page;
+});
+for (const stage of [1, 2, 3]) {
+    scene(HABITATS, `ficha-etapa-${stage}`, ALL_SIZES, `La tira de etapas: al tocar la ${stage}, el escenario la enseña con su nombre y suena en su tono.`, async (size) => {
+        const page = await petsPage('habitat', size, MOVING);
+        await listen(page);
+        await watchGestures(page);
+        await sheetOf(page, 'tigre_cuarzo');
+        await quiet(page);
+        same(await inspected(page), 'tigre_cuarzo_s3');
+        await page.click(`#pet-dialog-stages [data-stage="${stage}"]`);
+        await quiet(page);
+        same(await inspected(page), `tigre_cuarzo_s${stage}`);
+        same(await page.locator('#pet-dialog-title').innerText(), ['Cachorro de Cuarzo', 'Tigre Tallado', 'Tigre Prismático'][stage - 1]);
+        same(await page.locator('#pet-dialog-stages button').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-pressed'))), [1, 2, 3].map((n) => String(n === stage)));
+        // y tocar a la grande vuelve a sonar en esa misma etapa
+        await page.click('#pet-dialog-scene .pet-cry');
+        await quiet(page);
+        same(await played(page), ['sfx/pets/tigre_cuarzo@3', `sfx/pets/tigre_cuarzo@${stage}`, `sfx/pets/tigre_cuarzo@${stage}`]);
+        same((await gestures(page)).map(({ name, where }) => `${name}:${where}`), Array(3).fill('cheer:pet-dialog'));
+        await expectText(page, '#pet-dialog-xp .xp-text', 'Etapa máxima');
+        await rested(page);
+        return page;
+    });
+}
+scene(HABITATS, 'ficha-lista', ALL_SIZES, 'Ficha de una que ya puede evolucionar y no está equipada: aparece «Evolucionar».', async (size) => {
+    const page = await petsPage('habitat', size);
+    await sheetOf(page, 'golem_angulos');
+    await painted(page, '#pet-dialog-scene');
+    await expectText(page, '#pet-dialog-xp .xp-text', '700 / 700 XP · ¡Ya puede evolucionar!');
+    if (!await page.locator('#pet-dialog-evolve').isVisible() || await page.locator('#pet-dialog-equip').isDisabled()) fail('faltan acciones');
+    return page;
+});
+scene(HABITATS, 'ficha-sin-descubrir', ALL_SIZES, 'Ficha de una sin descubrir: silueta de la etapa 1 en un pedestal liso, sin nombre, historia ni hábitat.', async (size) => {
+    const page = await petsPage('habitat', size, MOVING);
+    await listen(page);
+    const sheet = await sheetOf(page, 'quimera_grimorio');
+    const text = await sheet.innerText();
+    if (/quimera|grimorio/i.test(text) || await sheet.locator('.habitat, .pet-cry').count()) fail(`revela algo: ${text}`);
+    same(await inspected(page), 'quimera_grimorio_s1');
+    for (const id of ['xp', 'stages', 'facts', 'equip', 'evolve']) if (await page.locator(`#pet-dialog-${id}`).isVisible()) fail(`sobra ${id}`);
+    const [close, dialog] = await sheet.evaluate((node) => [node.querySelector('[data-close]').offsetWidth, node.clientWidth]);
+    if (close < dialog - 60) fail('«Cerrar» queda a medias');
+    await page.waitForTimeout(300);
+    if ((await played(page)).length) fail('suena sin haberla descubierto');
+    return page;
+});
+await collector('habitat.crece', 'Olga', { pets: [['can_tricefalo', 1, 150, 1], ['zorro_grafito', 1, 20, 1]], equipped: 'zorro_grafito', chests: [] });
+scene(HABITATS, 'ficha-evoluciona', 390, 'Evolucionar desde la ficha a una que no está equipada: la celebra y la colección ya la enseña en la etapa 2.', async (size) => {
+    const page = await petsPage('habitat.crece', size);
+    await sheetOf(page, 'can_tricefalo');
+    await page.click('#pet-dialog-evolve');
+    await page.waitForSelector(CELEBRATION);
+    if (!(await page.locator(CELEBRATION).innerText()).includes('Can de Tres Miradas')) fail('no dice en qué evolucionó');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('[data-pet=can_tricefalo] .xp-text').textContent === 'Faltan 550 XP');
+    if (!await page.locator('[data-pet=zorro_grafito].is-equipped').count()) fail('cambió de familiar');
+    return page;
+});
+scene(HABITATS, 'ficha-teclado', [360, 1280], 'Con el teclado: Enter abre la ficha, el foco no sale de ella, Escape la cierra y vuelve a la misma criatura; «Equipar» es otro botón.', async (size) => {
+    const page = await petsPage('habitat', size);
+    const where = () => page.evaluate(() => document.activeElement.closest('dialog, [data-pet]')?.id || document.activeElement.className);
+    await page.focus('[data-pet=zorro_grafito] .pet-face');
+    await page.keyboard.press('Tab');
+    same(await where(), 'button-secondary pet-equip');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#pet-dialog[open]');
+    for (let i = 0; i < 9; i++) {
+        const now = await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement.closest('#pet-dialog')));
+        if (!now) fail('el foco se escapa de la ficha');
+        await page.keyboard.press('Tab');
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#pet-dialog[open]', { state: 'detached' }).catch(() => fail('Escape no la cierra'));
+    if (!await page.evaluate(() => document.activeElement.matches('[data-pet=zorro_grafito] .pet-face'))) fail('no devuelve el foco');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#pet-dialog[open]');
+    await page.focus('#pet-dialog-stages [data-stage="1"]');
+    await page.keyboard.press('Space');
+    same(await inspected(page), 'zorro_grafito_s1');
+    return page;
+});
+scene(HABITATS, 'inicio', ALL_SIZES, 'Inicio: el familiar en su hábitat, con las orillas fundidas en la tarjeta.', async (size) => {
+    const page = await home('habitat', size);
+    await painted(page, '#familiar-art');
+    return page;
+});
+for (const [name, key, stage] of [['claro', 'buho_papiro', 3], ['fuego', 'fenix_margen', 1]]) {
+    await collector(`habitat.${name}`, 'Pía', { pets: [[key, stage, stage === 3 ? 700 : 90, 1]], equipped: key, chests: [] });
+    scene(HABITATS, `inicio-${name}`, 360, `El mismo lugar del inicio con otra criatura: ${key}.`, async (size) => {
+        const page = await home(`habitat.${name}`, size);
+        await painted(page, '#familiar-art');
+        return page;
+    });
+}
+scene(HABITATS, 'galeria', ALL_SIZES, 'dev/bestiary-tour.html con «Con su hábitat» marcado: las 15 especies y sus tres etapas.', async (size) => {
+    const page = await open(size);
+    await page.goto(`${BASE}/dev/bestiary-tour.html`);
+    await page.getByLabel('Con su hábitat').check();
+    await painted(page, '#species');
+    return page;
+});
+
 // en las demás pantallas las novedades no vienen al caso
 for (const { id } of await sql('select id from students where deactivated_at is null')) {
     if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
@@ -2535,7 +2760,7 @@ async function audit(page) {
 const wanted = scenes.filter(({ group, name }) => !only || `${group}/${name}`.includes(only));
 mkdirSync(OUT, { recursive: true });
 const complete = !only || ALBUMS.includes(only);
-// los espectrogramas de generate_bestiary_sfx.py viven en la misma carpeta y no llevan número
+// los espectrogramas de generate_bestiary_sfx.py y las láminas de generate_habitats.py viven en la misma carpeta y no llevan número
 if (complete) for (const file of readdirSync(OUT)) if (/^\d.*\.png$|^INDICE\.md$/.test(file)) rmSync(`${OUT}${file}`);
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -2569,6 +2794,7 @@ const TITLES = {
     logros: 'Logros', celebraciones: 'Celebraciones', 'bestiario-sistema': 'Bestiario y cofres', 'sonidos-cofre': 'Sonidos y cofre que se toca',
     'tarjetas-clases': 'Formatos de tarjeta, y clases y repaso',
     'bestiario-vivo-sandbox': 'Bestiario vivo y herramientas de prueba',
+    'bestiario-habitats': 'Hábitats, ficha, experiencia y filtro de rareza',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
