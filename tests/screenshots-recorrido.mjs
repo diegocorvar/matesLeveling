@@ -13,6 +13,7 @@
  *     node tests/screenshots-recorrido.mjs bestiario-habitats   hábitats, ficha, experiencia y filtro, en .impeccable/capturas/bestiario-habitats/
  *     node tests/screenshots-recorrido.mjs inicio-familiar-niveles   familiar sin caja, Bestiario y niveles, en .impeccable/capturas/inicio-familiar-niveles/
  *     node tests/screenshots-recorrido.mjs tienda-polvo-estelar   Tienda, canjes de 10 estrellas y panel, en .impeccable/capturas/tienda-polvo-estelar/
+ *     node tests/screenshots-recorrido.mjs fullart-tienda   cartas del Bestiario y Tienda de un toque, en .impeccable/capturas/fullart-tienda/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -33,7 +34,7 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -2606,17 +2607,17 @@ scene(HABITATS, 'filtro-vacio', ALL_SIZES, 'Sin coincidencias: lo explica y ofre
     await empty();
     return page;
 });
-scene(HABITATS, 'ficha', ALL_SIZES, 'Ficha de la equipada: la criatura en grande en su hábitat, en la etapa más alta que alcanzó, con su barra y la tira de etapas.', async (size) => {
+scene(HABITATS, 'ficha', ALL_SIZES, 'La carta de la equipada: la criatura en grande en su fondo vertical, en la etapa más alta que alcanzó, con su barra y la tira de etapas.', async (size) => {
     const page = await petsPage('habitat', size, MOVING);
     const sheet = await sheetOf(page, 'dragon_infinito');
-    await painted(page, '#pet-dialog-scene');
+    await page.waitForFunction(() => document.querySelector('.card-art').naturalWidth === 120);
     const text = await sheet.innerText();
-    for (const part of ['Dragón de las Series', 'Dragón del Infinito', 'Mítica', 'todavía se está dibujando', '420 / 700 XP · Faltan 280 XP para evolucionar', 'Encontrada 1 vez', 'Equipada']) {
+    for (const part of ['Dragón de las Series', 'Dragón del Infinito', 'Mítica', 'todavía se está dibujando', 'Etapa 2', '420 / 700 XP', 'Encontrada 1 vez', 'Equipada']) {
         if (!text.includes(part)) fail(`falta «${part}»: ${text}`);
     }
     same(await inspected(page), 'dragon_infinito_s2');
     const wide = await page.locator('#pet-dialog-scene .sprite').evaluate((node) => node.offsetWidth);
-    if (wide !== (size === 1280 ? 192 : 128)) fail(`mide ${wide} px`);
+    if (wide !== (size === 360 ? 160 : 192)) fail(`mide ${wide} px`);
     if (!await page.locator('#pet-dialog-stages [data-stage="3"]').isDisabled()) fail('deja elegir una etapa sin alcanzar');
     if (!await page.locator('#pet-dialog-equip').isDisabled()) fail('ofrece equipar a la equipada');
     if (await page.locator('#pet-dialog').getAttribute('aria-modal') !== 'true') fail('sin aria-modal');
@@ -2649,21 +2650,21 @@ for (const stage of [1, 2, 3]) {
 scene(HABITATS, 'ficha-lista', ALL_SIZES, 'Ficha de una que ya puede evolucionar y no está equipada: aparece «Evolucionar».', async (size) => {
     const page = await petsPage('habitat', size);
     await sheetOf(page, 'golem_angulos');
-    await painted(page, '#pet-dialog-scene');
-    await expectText(page, '#pet-dialog-xp .xp-text', '700 / 700 XP · ¡Ya puede evolucionar!');
+    await page.waitForFunction(() => document.querySelector('.card-art').naturalWidth === 120);
+    await expectText(page, '#pet-dialog-xp .xp-text', '¡Ya puede evolucionar!');
     if (!await page.locator('#pet-dialog-evolve').isVisible() || await page.locator('#pet-dialog-equip').isDisabled()) fail('faltan acciones');
     return page;
 });
-scene(HABITATS, 'ficha-sin-descubrir', ALL_SIZES, 'Ficha de una sin descubrir: silueta de la etapa 1 en un pedestal liso, sin nombre, historia ni hábitat.', async (size) => {
+scene(HABITATS, 'ficha-sin-descubrir', ALL_SIZES, 'Ficha de una sin descubrir: silueta de la etapa 1 en la niebla, sin nombre, historia ni hábitat.', async (size) => {
     const page = await petsPage('habitat', size, MOVING);
     await listen(page);
     const sheet = await sheetOf(page, 'quimera_grimorio');
     const text = await sheet.innerText();
-    if (/quimera|grimorio/i.test(text) || await sheet.locator('.habitat, .pet-cry').count()) fail(`revela algo: ${text}`);
+    if (/quimera|grimorio/i.test(text) || await sheet.locator('.card-art, .pet-cry').count()) fail(`revela algo: ${text}`);
     same(await inspected(page), 'quimera_grimorio_s1');
     for (const id of ['xp', 'stages', 'facts', 'equip', 'evolve']) if (await page.locator(`#pet-dialog-${id}`).isVisible()) fail(`sobra ${id}`);
-    const [close, dialog] = await sheet.evaluate((node) => [node.querySelector('[data-close]').offsetWidth, node.clientWidth]);
-    if (close < dialog - 60) fail('«Cerrar» queda a medias');
+    const [close, dialog] = await sheet.evaluate((node) => [node.querySelector('[data-close]').offsetWidth, node.querySelector('#pet-card').offsetWidth]);
+    if (close < dialog) fail('«Cerrar» queda a medias');
     await page.waitForTimeout(300);
     if ((await played(page)).length) fail('suena sin haberla descubierto');
     return page;
@@ -2928,8 +2929,15 @@ async function shopPage(username, size, options) {
     return page;
 }
 const tap = (page, name, root = '#shop') => page.locator(root).getByRole('button', { name, exact: true }).click();
-const toasted = (page, text) => page.waitForFunction((wanted) => document.querySelector('#toast').textContent === wanted, text)
-    .catch(async () => fail(`el aviso dice «${await page.locator('#toast').innerText()}», no «${text}»`));
+/** El aviso que se ve: el del diálogo abierto, si lo hay, o el de la página. */
+const toasted = (page, text) => page.waitForFunction((wanted) => document.querySelector('.toast.is-shown')?.textContent === wanted, text)
+    .catch(async () => fail(`el aviso dice «${await page.locator('.toast').allInnerTexts()}», no «${text}»`));
+/** Toca el precio de un artículo; purchase() además confirma. */
+const tapPrice = (page, key, root = '#shop') => page.locator(`${root} #buy-${key}`).click();
+const purchase = async (page, key) => {
+    await tapPrice(page, key);
+    await page.click('.shop-dialog #buy-yes');
+};
 const balance = async (page, amount) => {
     await expectText(page, '#stardust-balance', `${amount} de Polvo Estelar`);
     // el saldo, arriba a la derecha: entero, sin tocar el título ni salirse
@@ -2966,15 +2974,14 @@ scene(TIENDA, 'inicio-canjeadas', ALL_SIZES, 'Inicio de quien ya canjeó 3 tarje
     await expectText(page, '#stars-hint', '4 en tu tarjeta, 30 canjeadas');
     return page;
 });
-scene(TIENDA, 'sin-saldo', ALL_SIZES, 'La Tienda sin Polvo: 7 de 10 estrellas, y cada botón dice cuánto falta.', async (size) => {
+scene(TIENDA, 'sin-saldo', ALL_SIZES, 'La Tienda sin Polvo: 7 de 10 estrellas, y los precios apagados pero legibles.', async (size) => {
     const page = await shopPage('tienda.nueva', size);
     await balance(page, 0);
     await expectText(page, '.growing-figure', 'Tarjeta #1 7 / 10 estrellas');
     await expectText(page, '#growing-note', 'Te faltan 3 estrellas para elegir entre 100 de Polvo Estelar y un premio en clase.');
-    same(await page.locator('.purchase button').evaluateAll((all) => all.map((one) => `${one.firstChild.textContent}:${one.getAttribute('aria-disabled')}`)),
-        [25, 40, 60, 100, 5, 25, 100].map((price) => `Te faltan ${price}:true`));
-    await page.locator('#buy-chest_mitico').click({ force: true });
-    if (await page.locator('.is-asking').count()) fail('un botón apagado pregunta');
+    const labels = await page.locator('.price-button').evaluateAll((all) => all.map((one) => `${one.textContent}|${one.getAttribute('aria-label')}|${one.disabled || one.hasAttribute('aria-disabled')}`));
+    same(labels, [['Cofre de Pergamino', 25], ['Cofre de Cuarzo', 40], ['Cofre Astral', 60], ['Cofre Mítico', 100], ['5 de Esencia', 5], ['30 de Esencia', 25], ['150 de Esencia', 100]]
+        .map(([name, price]) => `${price}|Comprar ${name} por ${price} de Polvo Estelar. Te faltan ${price}.|false`));
     return page;
 });
 scene(TIENDA, 'tarjeta-lista', ALL_SIZES, '12 estrellas: la tarjeta #1 completa con sus dos opciones, y la #2 empezada.', async (size) => {
@@ -3018,20 +3025,27 @@ scene(TIENDA, 'convertida', ALL_SIZES, 'Con 10 estrellas y doble toque en «Sí,
     return page;
 });
 await shopper('tienda.cien', { dust: 100, beasts: { pets: [['zorro_grafito', 1, 60]], equipped: 'zorro_grafito', essence: 40 } });
-scene(TIENDA, 'confirmar-mitico', ALL_SIZES, 'Comprar el Cofre Mítico pregunta en su lugar antes de gastar los 100.', async (size) => {
+scene(TIENDA, 'confirmar-mitico', ALL_SIZES, 'Tocar el precio del Cofre Mítico pregunta antes de gastar los 100, con el saldo de antes y el de después. Cancelar devuelve el foco al precio.', async (size) => {
     const page = await shopPage('tienda.cien', size);
-    await tap(page, 'Comprar Cofre Mítico');
-    await expectText(page, '.is-asking .confirm-question', '¿Gastar 100 de Polvo Estelar?');
-    same(await focused(page), 'Sí, comprar');
+    await tapPrice(page, 'chest_mitico');
+    await expectText(page, '.shop-dialog h2', 'Cofre Mítico');
+    await expectText(page, '.shop-dialog .bill', '−100 Polvo Estelar');
+    await expectText(page, '.shop-dialog .shop-note', 'Tu saldo: 100 → pasa a 0');
+    same(await focused(page), 'Cancelar');
+    await tap(page, 'Cancelar', '.shop-dialog');
+    await page.waitForFunction(() => document.activeElement.id === 'buy-chest_mitico');
+    await balance(page, 100);
+    await tapPrice(page, 'chest_mitico');
     return page;
 });
-scene(TIENDA, 'confirmar-esencia', ALL_SIZES, 'Lo mismo con la esencia: la pregunta baja a su renglón.', async (size) => {
+scene(TIENDA, 'confirmar-esencia', ALL_SIZES, 'Lo mismo con la esencia.', async (size) => {
     const page = await shopPage('tienda.cien', size);
-    await tap(page, 'Comprar 150 de Esencia');
-    await expectText(page, '.is-asking .confirm-question', '¿Gastar 100 de Polvo Estelar?');
+    await tapPrice(page, 'essence_30');
+    await expectText(page, '.shop-dialog .bill', '−25 Polvo Estelar');
+    await expectText(page, '.shop-dialog .shop-note', 'Tu saldo: 100 → pasa a 75');
     return page;
 });
-scene(TIENDA, 'probabilidades', ALL_SIZES, '«Ver probabilidades»: la misma tabla que en el Bestiario, letra por letra.', async (size) => {
+scene(TIENDA, 'probabilidades', ALL_SIZES, 'La «i» de Cofres: la misma tabla que en el Bestiario, letra por letra.', async (size) => {
     const page = await home('tienda.cien', size);
     await page.goto(`${BASE}/pets.html`);
     await petsReady(page);
@@ -3044,70 +3058,66 @@ scene(TIENDA, 'probabilidades', ALL_SIZES, '«Ver probabilidades»: la misma tab
     if (await page.locator('.odds-dialog').innerText() !== there) fail('no dice lo mismo');
     return page;
 });
-await perSize('tienda.compra', { stars: 10 });
-scene(TIENDA, 'comprado', ALL_SIZES, 'Recién comprado el Cofre Astral: «Abrir ahora» o «Dejar para después». El saldo baja a 40.', async (size) => {
-    const page = await shopPage(`tienda.compra.${size}`, size);
-    await tap(page, 'Convertir en 100 Polvo Estelar');
-    await tap(page, 'Sí, convertir');
-    await balance(page, 0).catch(() => {});
-    await toasted(page, '+100 de Polvo Estelar. Tu profe tachará la tarjeta #1.');
-    await tap(page, 'Comprar Cofre Astral');
-    await tap(page, 'Sí, comprar');
-    await expectText(page, '#bought', '¡Ya es tuyo!');
-    await balance(page, 40);
-    same(await focused(page), 'Abrir ahora');
-    return page;
-});
 await perSize('tienda.abre', { stars: 10, blocks: [['stardust']] });
-scene(TIENDA, 'recorrido', ALL_SIZES, 'Compra Astral y Cuarzo con sus 100: abre el Astral tocándolo, con sus sonidos, y deja el de Cuarzo en el Bestiario. Se comprueba en la base.', async (size) => {
+scene(TIENDA, 'recorrido', ALL_SIZES, 'Compra Cuarzo y luego Astral con sus 100: cada uno se abre en ese momento, tocándolo y con sus sonidos. Se comprueba en la base.', async (size) => {
     const who = `tienda.abre.${size}`;
     const page = await shopPage(who, size, MOVING);
-    await tap(page, 'Comprar Cofre de Cuarzo');
-    await tap(page, 'Sí, comprar');
-    await expectText(page, '#bought', '¡Ya es tuyo!');
-    await tap(page, 'Dejar para después');
-    await toasted(page, 'Tu cofre te espera en el Bestiario.');
-    await tap(page, 'Comprar Cofre Astral');
-    await tap(page, 'Sí, comprar');
-    await expectText(page, '#bought', '¡Ya es tuyo!');
-    await balance(page, 0);
     await listen(page);
-    await tap(page, 'Abrir ahora');
-    await page.waitForSelector(CELEBRATION);
-    await expectText(page, '#celebration-title', 'Tu cofre está listo');
-    await page.click('.chest-button');
-    await page.waitForSelector('.celebration-step.is-found');
-    await quiet(page);
-    const sounds = await played(page);
-    const [found] = await sql(`select c.result_species_key as key, s.rarity from student_chests c join students t on t.id = c.student_id
-        join pet_species s on s.key = c.result_species_key where t.username = $1`, who);
-    same(sounds.slice(0, 3), ['sfx/chest/shake_astral', `sfx/chest/reveal_${found.rarity}`, `sfx/pets/${found.key}@1`]);
+    for (const [key, left] of [['chest_cuarzo', 60], ['chest_astral', 0]]) {
+        await purchase(page, key);
+        await page.waitForSelector(CELEBRATION);
+        await balance(page, left);
+        await expectText(page, '#celebration-title', 'Tu cofre está listo');
+        const before = (await played(page)).length;
+        await page.click('.chest-button');
+        await page.waitForSelector('.celebration-step.is-found');
+        await quiet(page);
+        const [found] = await sql(`select c.result_species_key as key, c.result_is_duplicate as again, s.rarity from student_chests c join students t on t.id = c.student_id
+            join pet_species s on s.key = c.result_species_key where t.username = $1 order by c.opened_at desc limit 1`, who);
+        same((await played(page)).slice(before, before + 3), [`sfx/chest/shake_${key.slice(6)}`, `sfx/chest/reveal_${found.rarity}`, found.again ? 'sfx/chest/essence_gain' : `sfx/pets/${found.key}@1`]);
+        if (left) {
+            await passAll(page);
+            await page.click('.celebration-next');
+            await page.waitForFunction((id) => document.activeElement.id === id, `buy-${key}`);
+        }
+    }
     const rows = await sql('select c.chest_type, c.source::text, c.opened_at is not null as opened from student_chests c join students t on t.id = c.student_id where t.username = $1 order by 1', who);
-    same(rows.map((row) => `${row.chest_type}:${row.source}:${row.opened}`), ['astral:shop:true', 'cuarzo:shop:false']);
+    same(rows.map((row) => `${row.chest_type}:${row.source}:${row.opened}`), ['astral:shop:true', 'cuarzo:shop:true']);
     return page;
 });
 await perSize('tienda.esencia', { dust: 130 });
 scene(TIENDA, 'esencia', ALL_SIZES, 'Compra 30 de Esencia por 25: el saldo de Esencia del título y el de Polvo cambian al momento.', async (size) => {
     const page = await shopPage(`tienda.esencia.${size}`, size);
-    await tap(page, 'Comprar 30 de Esencia');
-    await tap(page, 'Sí, comprar');
-    await toasted(page, '+30 de Esencia. Ahora tienes 30.');
+    await purchase(page, 'essence_30');
+    await toasted(page, '+30 de Esencia');
     await balance(page, 105);
     await expectText(page, '#essence-owned', 'Tienes 30 de Esencia');
     return page;
 });
 await perSize('tienda.teclado', { stars: 10, dust: 25 });
-scene(TIENDA, 'teclado', ALL_SIZES, 'Todo con el teclado: pedir el premio real, comprar un cofre y llegar a «Abrir ahora», con el foco siempre a la vista bajo el encabezado.', async (size) => {
+scene(TIENDA, 'teclado', ALL_SIZES, 'Todo con el teclado: pedir el premio real, ver un cofre, comprarlo y abrirlo, con el foco siempre a la vista bajo el encabezado.', async (size) => {
     const page = await shopPage(`tienda.teclado.${size}`, size);
     await page.focus('#choice-physical_reward');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
     await toasted(page, 'Listo: pediste el premio de la tarjeta #1. Te lo dan en clase.');
-    await page.focus('#buy-chest_pergamino');
+    await page.focus('#info-chest_pergamino');
     await page.keyboard.press('Enter');
+    await page.waitForSelector('.shop-dialog[open]');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.id === 'info-chest_pergamino');
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
-    await expectText(page, '#bought', '¡Ya es tuyo!');
-    same(await focused(page), 'Abrir ahora');
+    same(await focused(page), 'Cancelar');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(CELEBRATION);
+    if (!await page.evaluate(() => document.activeElement.matches('.chest-button'))) fail('el foco no llega al cofre');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.celebration-step.is-found');
+    await passAll(page);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement.id === 'buy-chest_pergamino');
     // al recorrerla al revés, el encabezado fijo no tapa lo enfocado
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     for (let i = 0; i < 12; i++) {
@@ -3118,7 +3128,7 @@ scene(TIENDA, 'teclado', ALL_SIZES, 'Todo con el teclado: pedir el premio real, 
         });
         if (hidden) fail(`el encabezado tapa «${await focused(page)}»`);
     }
-    await page.focus('#open-now');
+    await page.focus('#buy-chest_pergamino');
     return page;
 });
 await perSize('tienda.corte', { dust: 60 });
@@ -3131,12 +3141,11 @@ scene(TIENDA, 'sin-conexion', ALL_SIZES, 'Se corta la respuesta justo al comprar
         await route.fetch(); // llegó al servidor, pero la respuesta no volvió
         return route.abort('internetdisconnected');
     });
-    await tap(page, 'Comprar 30 de Esencia');
-    await tap(page, 'Sí, comprar');
-    await page.waitForSelector('#toast.is-error:not(:empty)');
+    await purchase(page, 'essence_30');
+    await page.waitForSelector('.shop-dialog .toast.is-error.is-shown');
     await page.waitForFunction(() => !document.querySelector('#buy-yes').hasAttribute('aria-disabled'));
-    await tap(page, 'Sí, comprar');
-    await toasted(page, '+30 de Esencia. Ahora tienes 30.');
+    await page.click('#buy-yes');
+    await toasted(page, '+30 de Esencia');
     await balance(page, 35);
     const [{ n }] = await sql('select count(*)::int as n from shop_purchases p join students t on t.id = p.student_id where t.username = $1', who);
     same(n, 1);
@@ -3246,6 +3255,311 @@ scene(TIENDA, 'panel-prueba', ALL_SIZES, '«Pruebas / Vista previa»: +100 Polvo
     return page;
 });
 
+// ---------- Cartas del Bestiario ----------
+const FULLART = 'fullart-tienda';
+await collector('carta', 'Inés', {
+    pets: [['ajolote_tinta', 3, 700, 5], ['buho_papiro', 1, 0, 1], ['zorro_grafito', 2, 390, 2], ['can_tricefalo', 1, 150, 1], ['tigre_cuarzo', 3, 900, 2],
+        ['hipogrifo_runico', 3, 700, 1], ['fenix_margen', 3, 760, 1], ['golem_angulos', 2, 700, 1], ['dragon_infinito', 3, 700, 1], ['quimera_grimorio', 3, 820, 1]],
+    equipped: 'quimera_grimorio', chests: [],
+});
+await collector('carta.todas', 'Inés', { pets: PETS.map((key) => [key, 3, 700, 12]), equipped: PETS[0], chests: [] });
+/** La carta entera y sus acciones se ven sin deslizar, y conserva su proporción de 5 a 7. */
+async function cardFits(page) {
+    await page.waitForFunction(() => document.getAnimations().every((one) => !/^card-/.test(one.animationName ?? '')));
+    const at = await page.evaluate(() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
+        const dialog = document.querySelector('#pet-dialog');
+        const { offsetWidth, offsetHeight } = document.querySelector('#pet-card');
+        const beastBox = box('#pet-dialog-scene .sprite');
+        return { gap: box('#pet-dialog-lore').top - (beastBox.top + beastBox.height * 61 / 64), ratio: offsetWidth / offsetHeight, card: box('#pet-card'), actions: box('.pet-card-actions'), beast: document.querySelector('#pet-dialog-scene .sprite').offsetWidth,
+            slack: dialog.scrollHeight - dialog.clientHeight, width: innerWidth, height: innerHeight };
+    });
+    if (Math.abs(at.ratio - 5 / 7) > 0.002) fail(`la carta mide ${at.card.width}×${at.card.height}`);
+    if (at.slack > 0 || at.actions.bottom > at.height || at.card.top < 0 || at.card.left < 0 || at.card.right > at.width) fail(`no cabe: ${JSON.stringify(at)}`);
+    if (at.gap < 0) fail(`la leyenda pisa a la criatura: ${at.gap} px`);
+    if (at.beast !== (at.width < 384 ? 160 : 192)) fail(`la criatura mide ${at.beast} px`);
+}
+for (const [rarity, key, name, about] of [
+    ['comun', 'ajolote_tinta', 'Ajolote del Tintero Eterno', 'marco gris mate'],
+    ['rara', 'tigre_cuarzo', 'Tigre Prismático', 'marco de zafiro'],
+    ['epica', 'fenix_margen', 'Fénix de la Última Página', 'marco prismático'],
+    ['epica-hipogrifo', 'hipogrifo_runico', 'Hipogrifo de las Altas Runas', 'marco prismático'],
+    ['mitica', 'quimera_grimorio', 'Quimera de Todos los Folios', 'marco de oro y magenta con halo'],
+    ['mitica-dragon', 'dragon_infinito', 'Dragón Sin Final', 'marco de oro y magenta con halo'],
+]) {
+    scene(FULLART, `carta-${rarity}`, ALL_SIZES, `La carta de «${name}»: ${about}, con su fondo vertical y las acciones debajo.`, async (size) => {
+        const page = await petsPage('carta', size);
+        await sheetOf(page, key);
+        await expectText(page, '#pet-dialog-title', name);
+        await expectText(page, '#pet-dialog-stage', 'Etapa 3');
+        await expectText(page, '#pet-dialog-xp .xp-text', 'Etapa máxima');
+        await page.waitForFunction(() => document.querySelector('.card-art').naturalWidth === 120);
+        await cardFits(page);
+        return page;
+    });
+}
+scene(FULLART, 'carta-desconocida', ALL_SIZES, 'Una sin descubrir: marco de su rareza, niebla oscura, la silueta y «???». No dice nombre ni lugar, y no suena.', async (size) => {
+    const page = await petsPage('carta', size, MOVING);
+    await listen(page);
+    const sheet = await sheetOf(page, 'manticora_algebra');
+    await expectText(page, '#pet-dialog-title [aria-hidden]', '???');
+    if (/mant|algebra|álgebra/i.test(await sheet.innerText()) || await sheet.locator('.card-art, .pet-cry').count()) fail('revela algo');
+    await cardFits(page);
+    await page.waitForTimeout(1000);
+    if ((await played(page)).length) fail('suena sin haberla descubierto');
+    return page;
+});
+scene(FULLART, 'carta-desconocida-comun', 360, 'Lo mismo en una común.', async (size) => {
+    const page = await petsPage('carta', size);
+    await sheetOf(page, 'escarabajo_compas');
+    await cardFits(page);
+    return page;
+});
+scene(FULLART, 'carta-etapas', ALL_SIZES, 'Etapa 2 de una que llegó a la 2: la 3 es una silueta que no se puede tocar. Se pasó por la 1 y se volvió, con su grito en cada tono, salto y destello.', async (size) => {
+    const page = await petsPage('carta', size, MOVING);
+    await listen(page);
+    await watchGestures(page);
+    await sheetOf(page, 'zorro_grafito');
+    await quiet(page);
+    for (const stage of [1, 2]) {
+        await page.click(`#pet-dialog-stages [data-stage="${stage}"]`);
+        await expectText(page, '#pet-dialog-stage', `Etapa ${stage}`);
+        await quiet(page);
+        same(await inspected(page), `zorro_grafito_s${stage}`);
+    }
+    await page.click('#pet-dialog-scene .pet-cry');
+    if (!await page.locator('#pet-card.is-shining').count()) fail('no destella al tocarla');
+    await quiet(page);
+    same(await played(page), [2, 1, 2, 2].map((stage) => `sfx/pets/zorro_grafito@${stage}`));
+    same((await gestures(page)).map(({ name }) => name).slice(0, 4), Array(4).fill('cheer'));
+    if (!await page.locator('#pet-dialog-stages [data-stage="3"]').isDisabled()) fail('deja elegir la 3');
+    await expectText(page, '#pet-dialog-xp .xp-text', '390 / 700 XP');
+    await rested(page);
+    await page.waitForFunction(() => !document.querySelector('.is-shining'));
+    await cardFits(page);
+    return page;
+});
+scene(FULLART, 'carta-evoluciona', ALL_SIZES, 'Una que ya puede evolucionar: «Evolucionar» bajo la carta, sin tapar «Cerrar» ni «Equipar».', async (size) => {
+    const page = await petsPage('carta', size);
+    await sheetOf(page, 'golem_angulos');
+    await expectText(page, '#pet-dialog-xp .xp-text', '¡Ya puede evolucionar!');
+    if (!await page.locator('#pet-dialog-evolve').isVisible()) fail('no ofrece evolucionar');
+    await cardFits(page);
+    return page;
+});
+await collector('carta.equipa', 'Olga', { pets: [['can_tricefalo', 1, 20, 1], ['zorro_grafito', 1, 20, 1]], equipped: 'zorro_grafito', chests: [] });
+scene(FULLART, 'carta-equipar', 390, '«Equipar» desde la carta: la cierra, cambia de familiar y al volver a abrirla dice «Equipada».', async (size) => {
+    const page = await petsPage('carta.equipa', size);
+    await sheetOf(page, 'can_tricefalo');
+    await page.click('#pet-dialog-equip');
+    await toasted(page, 'Cachorro de Tres Dudas es tu familiar.');
+    await sheetOf(page, 'can_tricefalo');
+    await expectText(page, '#pet-dialog-equip', 'Equipada');
+    return page;
+});
+scene(FULLART, 'carta-destello', ALL_SIZES, 'El destello a media carta, 0.4 s después de abrirla. Cruza una vez y desaparece.', async (size) => {
+    const page = await petsPage('carta', size, MOVING);
+    await sheetOf(page, 'dragon_infinito');
+    await page.evaluate(() => {
+        for (const animation of document.getAnimations()) {
+            if (/^card-(in|actions)$/.test(animation.animationName)) animation.finish();
+            if (animation.animationName !== 'card-sweep') continue;
+            animation.pause();
+            animation.currentTime = 430;
+        }
+    });
+    return page;
+});
+scene(FULLART, 'carta-inclinada', 1280, 'Con el ratón en la esquina de arriba a la izquierda: se inclina hasta 6° con su reflejo, y al salir vuelve a quedar plana.', async (size) => {
+    const page = await petsPage('carta', size, MOVING);
+    await sheetOf(page, 'dragon_infinito');
+    await cardFits(page);
+    const { left, top, right, bottom } = await page.locator('#pet-card').evaluate((node) => node.getBoundingClientRect().toJSON());
+    const tilt = () => page.locator('#pet-card').evaluate((node) => [getComputedStyle(node).transform, node.style.getPropertyValue('--tilt-x'), node.style.getPropertyValue('--tilt-y')]);
+    for (const [x, y] of [[left + 10, top + 10], [right - 10, bottom - 10]]) {
+        await page.mouse.move(x, y, { steps: 4 });
+        const [, a, b] = await tilt();
+        if (![a, b].every((angle) => Math.abs(parseFloat(angle)) > 5 && Math.abs(parseFloat(angle)) <= 6)) fail(`se inclina ${a} ${b}`);
+    }
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(600);
+    same(await tilt(), ['matrix(1, 0, 0, 1, 0, 0)', '', '']);
+    await page.mouse.move(left + 40, top + 60, { steps: 4 });
+    await page.waitForTimeout(500);
+    return page;
+});
+scene(FULLART, 'carta-quieta', ALL_SIZES, 'Con movimiento reducido: ni entrada, ni destello, ni inclinación, y la criatura en su primer cuadro.', async (size) => {
+    const page = await petsPage('carta', size);
+    await sheetOf(page, 'dragon_infinito');
+    if (size === 1280) await page.mouse.move(500, 200, { steps: 3 });
+    const moving = await page.evaluate(() => document.getAnimations().filter((one) => one.playState === 'running' && document.querySelector('#pet-dialog').contains(one.effect.target)).length);
+    if (moving || await page.locator('.is-shining, .is-tilting').count()) fail('algo se mueve');
+    same(await page.locator('#pet-dialog-scene .pixels').evaluate((node) => getComputedStyle(node).backgroundPositionX), '0px');
+    return page;
+});
+scene(FULLART, 'cartas-15', ALL_SIZES, 'Las 15 cartas en la etapa 3, una tras otra: todas caben y conservan su proporción (en la foto, la última).', async (size) => {
+    const page = await petsPage('carta.todas', size);
+    for (const key of PETS) {
+        await sheetOf(page, key);
+        await cardFits(page);
+        const lines = await page.locator('#pet-dialog-title').evaluate((node) => node.offsetHeight / parseFloat(getComputedStyle(node).lineHeight));
+        if (lines > 1.2) fail(`${key}: el nombre ocupa ${lines} renglones`);
+        await page.click('#pet-dialog [data-close]');
+    }
+    await sheetOf(page, PETS.at(-1));
+    return page;
+});
+
+// ---------- Tienda de un toque ----------
+await perSize('toque.poco', { stars: 7, dust: 30 });
+await shopper('toque.nada', { stars: 7, name: 'Teo' });
+await shopper('toque.rica', { stars: 7, dust: 120, name: 'Teo', beasts: { pets: [['zorro_grafito', 1, 60]], equipped: 'zorro_grafito', essence: 40, pity: [4, 12] } });
+/** La Tienda con el aviso breve detenido cuando se le pida, para que salga en la foto. */
+async function holdable(username, size, options) {
+    const page = await home(username, size, options);
+    await page.addInitScript(() => {
+        const real = window.setTimeout;
+        window.setTimeout = (run, ms, ...rest) => real(run, window.holdNotice && ms === 2200 ? 60000 : ms, ...rest);
+    });
+    await page.goto(`${BASE}/shop.html`);
+    await shopReady(page);
+    return page;
+}
+const hold = (page) => page.evaluate(() => { window.holdNotice = true; });
+for (const [name, who, about] of [['tienda', 'toque.rica', 'La Tienda con 120 de Polvo: nombre, cofre y un solo botón con el precio.'], ['tienda-sin-saldo', 'toque.nada', 'La misma sin saldo: los precios se apagan, pero se leen y responden.']]) {
+    scene(FULLART, name, ALL_SIZES, about, async (size) => {
+        const page = await shopPage(who, size);
+        same(await page.locator('.item').evaluateAll((all) => all.map((one) => `${one.querySelectorAll('button').length}${one.querySelectorAll('button button').length}`)), Array(7).fill('20'));
+        const shelf = await page.locator('#chest-grid .item').evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)));
+        same(new Set(shelf).size, size === 1280 ? 1 : 2);
+        const small = await page.locator('.chest-grid .sprite').first().evaluate((node) => node.offsetWidth);
+        if (small < 96) fail(`el cofre mide ${small} px`);
+        for (const box of await page.locator('#shop button').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()))) if (box.height < 44 || box.width < 44) fail(`un botón mide ${box.width}×${box.height}`);
+        if (await page.locator('.item p').count()) fail('hay texto de más en una tarjeta');
+        return page;
+    });
+}
+scene(FULLART, 'te-faltan', ALL_SIZES, 'Tocar un cofre sin saldo: «Te faltan 10». Tocarlo varias veces no amontona avisos, y se va solo a los 2.2 s.', async (size) => {
+    const page = await holdable(`toque.poco.${size}`, size, MOVING);
+    for (let i = 0; i < 4; i++) await tapPrice(page, 'chest_cuarzo');
+    const start = Date.now();
+    await toasted(page, 'Te faltan 10');
+    if (await page.locator('.toast.is-shown').count() !== 1 || await page.locator('dialog').count()) fail('sobra algo');
+    await page.waitForTimeout(1500);
+    await toasted(page, 'Te faltan 10');
+    await page.waitForFunction(() => !document.querySelector('.toast.is-shown') && !document.querySelector('#toast').textContent);
+    const lasted = Date.now() - start;
+    if (lasted < 2100 || lasted > 4000) fail(`duró ${lasted} ms`);
+    await tapPrice(page, 'chest_astral');
+    await toasted(page, 'Te faltan 30');
+    await hold(page);
+    await tapPrice(page, 'chest_cuarzo');
+    await toasted(page, 'Te faltan 10');
+    const box = await page.locator('#toast').evaluate((node) => node.getBoundingClientRect().toJSON());
+    if (box.top < 0 || box.left < 0 || box.right > page.viewportSize().width || box.bottom > page.viewportSize().height) fail(`fuera de la pantalla: ${JSON.stringify(box)}`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    return page;
+});
+for (const [type, phrase, parts, sizes] of [
+    ['pergamino', '7 de cada 10 criaturas son comunes.', ['Común: 70 %', 'Rara: 24 %', 'Épica: 5 %', 'Mítica: 1 %'], ALL_SIZES],
+    ['cuarzo', 'Más de la mitad son raras o mejores.', ['Común: 45 %', 'Rara: 38 %', 'Épica: 14 %', 'Mítica: 3 %'], [390]],
+    ['astral', '4 de cada 10 son épicas o míticas.', ['Común: 20 %', 'Rara: 40 %', 'Épica: 32 %', 'Mítica: 8 %'], [390]],
+    ['mitico', 'Nunca trae comunes.', ['Común: 0 %', 'Rara: 30 %', 'Épica: 50 %', 'Mítica: 20 %'], ALL_SIZES],
+]) {
+    scene(FULLART, `info-${type}`, sizes, `Tocar el nombre o el dibujo del cofre: «${phrase}», sus cuatro probabilidades, el seguro y su propio botón de compra.`, async (size) => {
+        const page = await shopPage('toque.rica', size);
+        await page.click(`#info-chest_${type}`);
+        await page.waitForSelector('.shop-dialog[open]');
+        await expectText(page, '.shop-dialog .item-phrase', phrase);
+        same((await page.locator('.odds-list li').allTextContents()).map((text) => text.trim()), parts);
+        await expectText(page, '.shop-dialog .shop-note', 'Con el seguro, épica garantizada en 6 cofres y mítica en 23.');
+        const { bottom, top } = await page.locator('.shop-dialog').evaluate((node) => node.getBoundingClientRect().toJSON());
+        if (top < 0 || bottom > page.viewportSize().height) fail('la ventana no cabe');
+        return page;
+    });
+}
+scene(FULLART, 'info-te-faltan', ALL_SIZES, 'El precio dentro de la información sigue la misma regla: el aviso se ve y se anuncia en la ventana.', async (size) => {
+    const page = await holdable(`toque.poco.${size}`, size);
+    await page.click('#info-chest_mitico');
+    await page.waitForSelector('.shop-dialog[open]');
+    await hold(page);
+    await page.click('.shop-dialog .price-button');
+    await toasted(page, 'Te faltan 70');
+    if (await page.locator('.shop-dialog .toast.is-shown').count() !== 1 || await page.locator('#toast').textContent()) fail('el aviso no sale en la ventana');
+    return page;
+});
+scene(FULLART, 'info-esencia', ALL_SIZES, 'Tocar la esencia: «1 de Esencia = 1 XP en el Bestiario» y a qué equivale.', async (size) => {
+    const page = await shopPage('toque.rica', size);
+    await page.click('#info-essence_30');
+    await expectText(page, '.shop-dialog .item-note', '+20 % de Esencia por el mismo Polvo');
+    await tap(page, 'Cerrar', '.shop-dialog');
+    await page.click('#info-essence_150');
+    await expectText(page, '.shop-dialog .item-phrase', '1 de Esencia = 1 XP en el Bestiario');
+    await expectText(page, '.shop-dialog .item-note', 'Equivale a Etapa 1 → 2');
+    return page;
+});
+scene(FULLART, 'confirmar', ALL_SIZES, 'La confirmación, abierta desde la información del cofre: dibujo, costo y saldo de antes y después.', async (size) => {
+    const page = await shopPage('toque.rica', size);
+    await page.click('#info-chest_mitico');
+    await page.waitForSelector('.shop-dialog[open]');
+    await page.click('.shop-dialog .price-button');
+    await expectText(page, '.shop-dialog.is-confirm .bill', '−100 Polvo Estelar');
+    await expectText(page, '.shop-dialog .shop-note', 'Tu saldo: 120 → pasa a 20');
+    if (await page.locator('dialog').count() !== 1) fail('quedó otra ventana debajo');
+    same(await page.locator('.shop-dialog button').allTextContents(), ['Cancelar', 'Confirmar compra']);
+    return page;
+});
+await perSize('toque.abre', { dust: 120, name: 'Teo' });
+scene(FULLART, 'abre-al-momento', ALL_SIZES, 'Doble toque en «Confirmar compra»: se cobra una vez y el cofre aparece enseguida para tocarlo. Sin «Saltar», sin «Dejar para después», y Escape no lo pospone.', async (size) => {
+    const who = `toque.abre.${size}`;
+    const page = await shopPage(who, size, MOVING);
+    await tapPrice(page, 'chest_mitico');
+    await page.locator('#buy-yes').dblclick();
+    await page.waitForSelector(CELEBRATION);
+    if (await page.locator('.shop-dialog').count()) fail('sigue la confirmación');
+    await expectText(page, '#celebration-title', 'Tu cofre está listo');
+    await balance(page, 20);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    if (await page.locator(CELEBRATION).count() !== 1) fail('Escape lo pospone');
+    const offered = await page.locator(`${CELEBRATION} button:visible`).evaluateAll((all) => all.map((one) => one.className));
+    if (offered.some((name) => /skip|next/.test(name))) fail(`ofrece ${offered}`);
+    if (/después|saltar/i.test(await page.locator(CELEBRATION).innerText())) fail('ofrece dejarlo');
+    same((await sql('select count(*)::int as n from shop_purchases p join students t on t.id = p.student_id where t.username = $1', who))[0].n, 1);
+    return page;
+});
+await perSize('toque.abierto', { dust: 120, name: 'Teo' });
+scene(FULLART, 'abierto', ALL_SIZES, 'El mismo cofre, ya abierto con su toque: la criatura que salió. Al cerrar, el saldo ya bajó y el foco vuelve a su precio.', async (size) => {
+    const page = await shopPage(`toque.abierto.${size}`, size);
+    await purchase(page, 'chest_mitico');
+    await page.waitForSelector(CELEBRATION);
+    await page.click('.chest-button');
+    await page.waitForSelector('.celebration-step.is-found');
+    return page;
+});
+await perSize('toque.falla', { dust: 100, name: 'Teo' });
+scene(FULLART, 'abrir-sin-conexion', [360, 1280], 'Se cae la conexión al abrirlo: lo dice, y ahora sí se puede salir. El cofre sigue en el Bestiario.', async (size) => {
+    const page = await shopPage(`toque.falla.${size}`, size);
+    await page.route('**/rpc/open_chest', (route) => route.abort('internetdisconnected'));
+    await purchase(page, 'chest_cuarzo');
+    await page.waitForSelector(CELEBRATION);
+    await page.click('.chest-button');
+    await page.waitForSelector('.celebration-error');
+    if (!await visible(page, '.celebration-skip')) fail('no deja salir');
+    same((await sql('select count(*)::int as n from student_chests c join students t on t.id = c.student_id where t.username = $1 and c.opened_at is null', `toque.falla.${size}`))[0].n, 1);
+    page.problems = page.problems.filter((text) => !text.includes('ERR_INTERNET_DISCONNECTED'));
+    return page;
+});
+await perSize('toque.esencia', { dust: 120, name: 'Teo' });
+scene(FULLART, 'esencia-comprada', ALL_SIZES, 'Compra 150 de Esencia: los dos saldos cambian al momento, con «+150 de Esencia».', async (size) => {
+    const page = await shopPage(`toque.esencia.${size}`, size);
+    await purchase(page, 'essence_150');
+    await toasted(page, '+150 de Esencia');
+    await balance(page, 20);
+    await expectText(page, '#essence-owned', 'Tienes 150 de Esencia');
+    return page;
+});
+
 // en las demás pantallas las novedades no vienen al caso
 for (const { id } of await sql('select id from students where deactivated_at is null')) {
     if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
@@ -3320,6 +3634,7 @@ const TITLES = {
     'bestiario-habitats': 'Hábitats, ficha, experiencia y filtro de rareza',
     'inicio-familiar-niveles': 'Familiar sin caja, botón al Bestiario y niveles',
     'tienda-polvo-estelar': 'Tienda, Polvo Estelar y tarjetas de 10 estrellas',
+    'fullart-tienda': 'Cartas del Bestiario y Tienda de un toque',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
