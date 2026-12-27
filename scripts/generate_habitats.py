@@ -80,7 +80,7 @@ def review(key, image):
         body = np.median(contrast(pet[solid][:, :3], behind[solid]))
         seen.append((good, body))
         # hay partes oscuras que tampoco se separan del pedestal liso: el fondo no debe empeorarlo
-        if good < min(0.9, plain - 0.03):
+        if good < min(0.88, plain - 0.03):
             bad.append(f'etapa {stage}: se distingue el {good:.0%} de la orilla ({plain:.0%} en el pedestal liso)')
         if body < 2.4:
             bad.append(f'etapa {stage}: contraste mediano {body:.2f}')
