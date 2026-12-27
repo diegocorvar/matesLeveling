@@ -30,6 +30,9 @@ const GROUND = {
 
 export const SPECIES_KEYS = Object.keys(GROUND);
 
+/** A qué altura del dibujo queda la cabeza en cada etapa, más o menos: encima salen los símbolos. */
+const HEAD = [28, 13, 4];
+
 const sheet = (path) => new URL(`../${path}.webp`, import.meta.url).href;
 
 /**
@@ -40,7 +43,7 @@ export function petSprite(key, stage, { unknown = false } = {}) {
     const { shadow, flies = [] } = GROUND[key];
     const [x, width] = shadow[stage - 1];
     const classes = `sprite is-pet${flies.includes(stage) ? ' is-flying' : ''}${unknown ? ' is-unknown' : ''}`;
-    return `<span class="${classes}" aria-hidden="true" style="--shadow-x: ${x}; --shadow: ${width}">`
+    return `<span class="${classes}" aria-hidden="true" style="--shadow-x: ${x}; --shadow: ${width}; --head: ${HEAD[stage - 1]}">`
         + `<span class="pixels" style="background-image: url('${sheet(`pets/${key}_s${stage}`)}')"></span></span>`;
 }
 

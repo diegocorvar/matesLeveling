@@ -10,7 +10,8 @@ import { loadPage } from './load-state.js';
 import { LAST_STAGE, PET_RARITIES, chestSprite, guaranteedIn, nextStage, petSprite, rankSpan } from './bestiary.js';
 import { MUTE_ICON, VOICE_FOLDERS, celebrate, soundsOf, withAchievements } from './celebrations.js';
 import { unlockedDay } from './achievement-emblems.js';
-import { initPetMotion } from './pet-motion.js';
+import { cheer, initGestures, initPetMotion } from './pet-motion.js';
+import { idleDelay } from './pet-gestures.js';
 import { cryOf, sound } from './audio.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -76,11 +77,7 @@ function cryButton(pet, stage) {
 
 function cry(button, key, stage) {
     sound.play(cryOf(key, stage));
-    const sprite = button.querySelector('.sprite');
-    sprite.classList.remove('is-crying');
-    // sin medir en medio, quitar y poner la clase no repite el salto
-    void sprite.offsetWidth;
-    sprite.classList.add('is-crying');
+    cheer(button.querySelector('.sprite'));
 }
 
 const mute = $('#pet-mute');
@@ -298,7 +295,11 @@ function petCell(pet) {
 
 function renderCollection() {
     const visible = book.species.filter((pet) => (filters.rarity === 'all' || pet.rarity === filters.rarity) && STATES[filters.state](pet));
-    $('#pet-grid').replaceChildren(...visible.map(petCell));
+    $('#pet-grid').replaceChildren(...visible.map((pet, i) => {
+        const cell = petCell(pet);
+        cell.style.setProperty('--idle-delay', idleDelay(i));
+        return cell;
+    }));
     $('#collection-none').hidden = visible.length > 0;
     $('#collection-none').textContent = filters.state === 'owned' ? 'Todavía no tienes ninguna aquí.' : '¡Ya las descubriste todas!';
     return visible.length;
@@ -333,7 +334,8 @@ $('#pet-grid').addEventListener('click', ({ target }) => {
     else {
         const pet = book.species.find((one) => one.key === key);
         openSheet(pet);
-        cry(button, key, pet.stage);
+        // salta la de la ficha: la de la colección ya quedó detrás
+        cry($(`#pet-dialog-stages [data-stage="${pet.stage}"]`), key, pet.stage);
     }
 });
 
@@ -411,4 +413,10 @@ async function load() {
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 
 initPetMotion($('#pet-pause'));
+/** Con un diálogo abierto, lo de atrás se queda quieto; en la ficha se mueven las etapas que ya alcanzó. */
+const unlessCovered = (selector) => () => [...document.querySelectorAll(document.querySelector('dialog[open]') ? '#pet-dialog[open] .pet-cry .sprite' : selector)];
+initGestures({
+    hero: unlessCovered('#companion-art .is-pet'),
+    grid: () => (document.querySelector('dialog[open]') ? [] : [...document.querySelectorAll('#pet-grid .is-owned .sprite')]),
+});
 loadPage($('#pets'), load);

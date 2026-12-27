@@ -6,12 +6,12 @@ import { loadPage } from './load-state.js';
 import { mexicoDay } from './srs.js';
 import { RANKS, weekDays, weekHint, weekView } from './gamification.js';
 import { applyTheme, decorateBar, frameSvg, setPalettes } from './ranks-theme.js';
-import { sound } from './audio.js';
+import { cryOf, sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
 import { badgeSvg, recentFirst } from './achievement-emblems.js';
 import { VOICE_FOLDERS, celebrate, digest } from './celebrations.js';
 import { LAST_STAGE, chestSprite, nextStage, petSprite } from './bestiary.js';
-import { initPetMotion } from './pet-motion.js';
+import { cheer, initGestures, initPetMotion } from './pet-motion.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -103,6 +103,24 @@ function renderLatest(album) {
     $('#latest-all').textContent = unlocked.length ? `Ver todos (${unlocked.length} / ${album.length})` : `Ver los ${album.length} logros`;
 }
 
+/** El familiar se puede tocar: suena y salta. */
+function familiarButton(pet) {
+    const cry = cryOf(pet.key, pet.stage);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pet-cry';
+    button.setAttribute('aria-label', `Escuchar a ${pet.stages[pet.stage - 1]}`);
+    button.innerHTML = petSprite(pet.key, pet.stage);
+    button.addEventListener('click', () => {
+        sound.play(cry);
+        cheer(button.querySelector('.sprite'));
+    });
+    // sin voces que preparar: solo para que el primer toque pueda sonar
+    sound.init([]);
+    sound.prepare(cry);
+    return button;
+}
+
 /** La criatura equipada y lo que la espera en el Bestiario. Sin datos, la tarjeta no sale. */
 function renderFamiliar(book) {
     $('#familiar').hidden = !book;
@@ -111,7 +129,9 @@ function renderFamiliar(book) {
     const next = pet && nextStage(pet, book);
     const chests = book.chests.length;
 
-    $('#familiar-art').innerHTML = pet ? petSprite(pet.key, pet.stage) : chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
+    $('#familiar').classList.toggle(`rarity-${pet?.rarity}`, Boolean(pet));
+    if (pet) $('#familiar-art').replaceChildren(familiarButton(pet));
+    else $('#familiar-art').innerHTML = chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
     $('#pet-pause').hidden = !pet;
     $('#familiar-name').textContent = pet ? pet.stages[pet.stage - 1] : 'Todavía no tienes ninguno';
     $('#familiar-stage').textContent = pet ? `${pet.name}, etapa ${pet.stage} de ${LAST_STAGE}` : '';
@@ -275,6 +295,7 @@ $('#news-open').addEventListener('click', async () => {
 const preview = previewHome();
 
 initPetMotion($('#pet-pause'));
+initGestures({ hero: () => (document.querySelector('dialog[open]') ? [] : [...document.querySelectorAll('#familiar-art .is-pet')]) });
 
 initProfileEditor({
     opener: $('#avatar'),

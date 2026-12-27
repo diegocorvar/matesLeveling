@@ -189,35 +189,6 @@
     cursor: progress;
 }
 
-/* ---------- Tocar una criatura ---------- */
-
-.pet-cry {
-    padding: 0;
-    border: 0;
-    border-radius: 0.75rem;
-    background: none;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-}
-
-@media (hover: hover) {
-    .pet-cry:hover .pixels {
-        filter: brightness(1.12);
-    }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .is-crying {
-        animation: pet-hop 0.32s ease-out;
-    }
-}
-
-@keyframes pet-hop {
-    30% { transform: translateY(-6px) scale(1.04); }
-    70% { transform: scale(1.03, 0.96); }
-}
-
 /* ---------- Cofres y esencia ---------- */
 
 .chests {
