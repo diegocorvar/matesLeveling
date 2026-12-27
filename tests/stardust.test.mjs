@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-    STARDUST_ICON, STARS_PER_CARD, affordable, readyNotice, redemptionGain, redemptionState, starBlocks, starsHint, teacherTask,
+    STARDUST_ICON, STARS_PER_CARD, affordable, buyLabel, essenceNote, oddsPhrase, readyNotice, redemptionGain, redemptionState, starBlocks, starsHint, teacherTask,
 } from '../assets/js/stardust.js';
 import { ESSENCE_ICON } from '../assets/js/bestiary.js';
 
@@ -32,9 +32,10 @@ test('el tamaño de la tarjeta es el de la base', () => {
 });
 
 test('cuánto falta para comprar', () => {
-    assert.deepEqual(affordable(40, 25), { ok: false, missing: 15, label: 'Te faltan 15' });
-    assert.deepEqual(affordable(25, 24), { ok: false, missing: 1, label: 'Te falta 1' });
-    assert.deepEqual(affordable(25, 25), { ok: true, missing: 0, label: 'Comprar' });
+    assert.deepEqual(affordable(40, 25), { ok: false, missing: 15, left: 0, label: 'Te faltan 15' });
+    assert.deepEqual(affordable(25, 24), { ok: false, missing: 1, left: 0, label: 'Te falta 1' });
+    assert.deepEqual(affordable(25, 25), { ok: true, missing: 0, left: 0, label: '' });
+    assert.equal(affordable(100, 120).left, 20);
     assert.equal(affordable(5, 1000).ok, true);
 });
 
@@ -72,4 +73,28 @@ test('el icono es propio: violeta y dorado, sin el celeste de la Esencia y ocult
     const colors = (svg) => new Set(svg.match(/#[0-9a-f]{6}/g));
     const shared = [...colors(STARDUST_ICON)].filter((color) => colors(ESSENCE_ICON).has(color));
     assert.deepEqual(shared, []);
+});
+
+test('el botón que solo enseña el precio se lee completo', () => {
+    const chest = { title: 'Cofre de Pergamino', price_stardust: 25 };
+    assert.equal(buyLabel(chest, 0), 'Comprar Cofre de Pergamino por 25 de Polvo Estelar. Te faltan 25.');
+    assert.equal(buyLabel(chest, 24), 'Comprar Cofre de Pergamino por 25 de Polvo Estelar. Te falta 1.');
+    assert.equal(buyLabel(chest, 25), 'Comprar Cofre de Pergamino por 25 de Polvo Estelar.');
+});
+
+test('las probabilidades de los cuatro cofres, en una frase que no exagera', () => {
+    const phrase = (common, rare, epic, mythic) => oddsPhrase({ common, rare, epic, mythic });
+    assert.equal(phrase(70, 24, 5, 1), '7 de cada 10 criaturas son comunes.');
+    assert.equal(phrase(45, 38, 14, 3), 'Más de la mitad son raras o mejores.');
+    assert.equal(phrase(20, 40, 32, 8), '4 de cada 10 son épicas o míticas.');
+    assert.equal(phrase(0, 30, 50, 20), 'Nunca trae comunes.');
+    // si algún día cambian los pesos, la frase cambia con ellos
+    assert.equal(phrase(65, 30, 4, 1), 'Casi 7 de cada 10 criaturas son comunes.');
+    assert.equal(phrase(50, 40, 8, 2), '5 de cada 10 criaturas son comunes.');
+});
+
+test('la nota de cada paquete de esencia sale de su descripción', () => {
+    assert.equal(essenceNote({ description: 'Un puñado' }), '');
+    assert.equal(essenceNote({ description: '+20 %' }), '+20 % de Esencia por el mismo Polvo');
+    assert.equal(essenceNote({ description: 'Etapa 1 → 2' }), 'Equivale a Etapa 1 → 2');
 });

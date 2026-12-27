@@ -46,7 +46,7 @@
         <section class="chest-shelf" aria-labelledby="chests-title">
             <div class="shelf-head">
                 <h2 id="chests-title">Cofres</h2>
-                <button type="button" class="link-button" id="odds-open" aria-haspopup="dialog">Ver probabilidades</button>
+                <button type="button" class="info-button" id="odds-open" aria-haspopup="dialog" aria-label="Ver probabilidades de los cofres"><span aria-hidden="true">i</span></button>
             </div>
             <ul class="chest-grid" id="chest-grid"></ul>
         </section>
@@ -56,12 +56,11 @@
                 <h2 id="essence-title">Esencia</h2>
                 <p class="essence-owned" id="essence-owned" data-load></p>
             </div>
-            <p class="shop-note">Hace crecer a tus criaturas en el <a href="./pets.html">Bestiario</a>: cada una es 1 XP.</p>
-            <ul class="essence-list" id="essence-list"></ul>
+            <ul class="essence-grid" id="essence-grid"></ul>
         </section>
     </main>
 
-    <p class="toast" id="toast" role="status"></p>
+    <p class="toast" id="toast" role="status" aria-live="polite"></p>
 
     <main class="load-error" id="load-error" hidden>
         <h1>No se pudo cargar</h1>
