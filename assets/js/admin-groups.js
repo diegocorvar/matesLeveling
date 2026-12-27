@@ -4,8 +4,8 @@ import {
     archiveGroup, getGroups, getLessons, saveGroup, setGroupDeck, setGroupTopic,
 } from './admin-api.js';
 import { content } from './admin-content.js';
-import { deckCounts, deckCountText } from './admin-filters.js';
-import { assignRow, createSections, field, onSubmit, repaint, saver, statusLine, topicSaid } from './admin-forms.js';
+import { deckCounts, deckCountText, matchDecks, matchTopics, TOPIC_FILTERS } from './admin-filters.js';
+import { assignRow, createSections, field, filterBar, onSubmit, repaint, saver, statusLine, topicSaid } from './admin-forms.js';
 import { openTopic } from './admin-lessons.js';
 import { getRoster, setStudentGroup } from './admin-students-api.js';
 import {
@@ -378,7 +378,13 @@ function decksSection(body, say, group, changed, rename) {
     const rows = el('ul', { class: 'assign-tree' });
     const push = saver(say, () => {
         changed();
-        paint();
+        draw();
+    });
+    /** Los que pasan la búsqueda, como se vio al escribirla: marcar uno no lo quita de la vista. */
+    let shown = new Set();
+    const bar = filterBar({
+        label: 'Buscar mazos', placeholder: 'Buscar mazo', filterLabel: 'Qué mazos se ven', filters: { all: 'Todos', assigned: 'Asignados' },
+        onChange: () => paint(),
     });
 
     function deckRow(deck) {
@@ -398,21 +404,34 @@ function decksSection(body, say, group, changed, rename) {
                 });
             },
         });
-        return el('li', { class: 'check-row', style: `--depth: ${deck.depth}` }, el('label', { class: 'check' }, input, el('span', {}, deck.name)),
+        // al buscar, la ruta completa: sin sus padres al lado, el nombre solo no dice cuál es
+        const searching = bar.active();
+        return el('li', { class: 'check-row', style: `--depth: ${searching ? 0 : deck.depth}` },
+            el('label', { class: 'check' }, input, el('span', {}, searching ? deck.path : deck.name)),
             el('span', { class: 'assign-count' }, deck.archived ? 'archivado: nadie lo ve' : above ? `viene con «${above.name}»`
                 : deckCountText(deckCounts(content.tree, content.cards, deck.id))));
     }
 
-    function paint() {
+    /** Los que se pueden asignar: un archivado solo si el grupo ya lo tenía. */
+    const offered = () => content.tree.filter((deck) => !deck.archived || group().decks.has(deck.id));
+
+    function draw() {
         const { decks, is_archived: archived } = group();
         rename(`Mazos asignados (${decks.size})`);
-        const shown = content.tree.filter((deck) => !deck.archived || decks.has(deck.id));
+        const all = offered();
+        const visible = all.filter((deck) => shown.has(deck.id));
+        bar.report(visible.length, all.length);
         note.hidden = !archived;
-        repaint(rows, ...(shown.length ? shown.map(deckRow) : [el('li', { class: 'auto-note' }, 'Todavía no hay mazos. Créalos en «Mazos».')]));
+        const empty = all.length ? 'Ningún mazo coincide.' : 'Todavía no hay mazos. Créalos en «Mazos».';
+        repaint(rows, ...(visible.length ? visible.map(deckRow) : [el('li', { class: 'auto-note' }, empty)]));
+    }
+    function paint() {
+        shown = new Set(matchDecks(offered(), bar.query(), bar.filter(), (deckId) => Boolean(groupDeck(content.byId, group().decks, deckId))));
+        draw();
     }
     const note = el('p', { class: 'notice' }, 'El grupo está archivado: estos mazos no llegan a sus alumnos hasta que lo reactives.');
     body.append(note, el('p', { class: 'section-hint' }, 'Llegan a todos los del grupo, con sus sub-mazos. Para dar o quitar algo a una sola persona, '
-        + 'usa «Asignaciones» en su detalle: esa regla le gana al grupo.'), rows);
+        + 'usa «Asignaciones» en su detalle: esa regla le gana al grupo.'), bar.node, rows);
     paint();
     return { paint };
 }
@@ -422,7 +441,13 @@ function topicsSection(body, say, group, changed, rename) {
     const rows = el('ul', { class: 'lines assign-topics' });
     const push = saver(say, () => {
         changed();
-        paint();
+        draw();
+    });
+    /** Los que pasan la búsqueda y el filtro, como se vieron al cambiarlos. */
+    let shown = new Set();
+    const bar = filterBar({
+        label: 'Buscar temas de video', placeholder: 'Buscar tema', filterLabel: 'Qué temas se ven', filters: TOPIC_FILTERS,
+        onChange: () => paint(),
     });
     const toLessons = (topic) => el('a', { href: '#clases', 'aria-label': `Ver en Clases: ${topic.title}`, onclick: () => openTopic(topic.id) }, 'Ver en Clases');
 
@@ -447,12 +472,19 @@ function topicsSection(body, say, group, changed, rename) {
         });
     }
 
-    function paint() {
+    function draw() {
         rename(`Videos asignados (${group().topics.size})`);
-        repaint(rows, ...(list.topics.length ? list.topics.map(topicRow) : [el('li', { class: 'auto-note' }, 'Todavía no hay temas. Créalos en «Clases».')]));
+        const visible = list.topics.filter((topic) => shown.has(topic.id));
+        bar.report(visible.length, list.topics.length);
+        const empty = list.topics.length ? 'Ningún tema coincide.' : 'Todavía no hay temas. Créalos en «Clases».';
+        repaint(rows, ...(visible.length ? visible.map(topicRow) : [el('li', { class: 'auto-note' }, empty)]));
+    }
+    function paint() {
+        shown = new Set(matchTopics(list.topics, group().topics, bar.query(), bar.filter()));
+        draw();
     }
     body.append(el('p', { class: 'section-hint' }, '«Oculto» lo deja listo sin que el grupo lo vea todavía. '
-        + 'Quién ve cada tema, todos o solo algunos grupos, se cambia en «Clases».'), rows);
+        + 'Quién ve cada tema, todos o solo algunos grupos, se cambia en «Clases».'), bar.node, rows);
     paint();
     return { paint };
 }
