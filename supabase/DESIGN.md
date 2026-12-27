@@ -2,20 +2,22 @@
 
 Esquema para Supabase (PostgreSQL 17) en tercera forma normal. Lo usan las páginas del alumno
 (`login.html`, `index.html`, `study.html`, `cards.html`,
-`achievements.html`, `pets.html`, `shop.html` y `lessons.html`) y el panel del profesor (`admin.html`).
+`achievements.html`, `pets.html`, `shop.html`, `lessons.html` y `classmates.html`) y el panel del profesor (`admin.html`).
 
-La migración inicial y la semilla **ya están aplicadas en el proyecto real**: un cambio de
-esquema va en una migración nueva, no editando la primera.
+La semilla y las migraciones hasta la de la Tienda **ya están aplicadas en el proyecto real** (lo confirmó el profesor el
+27 de diciembre de 2026): un cambio de esquema va en una migración nueva, no editando una anterior.
 
 | Archivo | Qué es |
 |---|---|
 | `migrations/20261222120000_esquema_inicial.sql` | Tablas, reglas, funciones, RLS, permisos y bucket |
-| `migrations/20261223180000_srs_anki.sql` | Repetición espaciada como la de Anki y sus ajustes. **Sin aplicar todavía en el proyecto real** |
-| `migrations/20261223213000_logros_grimorio.sql` | Logros: catálogo, desbloqueos, evaluación y su historial previo. **Sin aplicar todavía en el proyecto real** |
-| `migrations/20261223230000_celebraciones_grimorio.sql` | Celebraciones: qué premios ya vio cada alumno y cuáles faltan. **Sin aplicar todavía en el proyecto real** |
-| `migrations/20261224120000_bestiario_cofres.sql` | Bestiario: especies, cofres, esencia, evoluciones y 15 logros más. **Sin aplicar todavía en el proyecto real** |
-| `migrations/20261226120000_tarjetas_y_clases.sql` | Comparaciones y fracciones, veredicto comprobado, temas y videos de clase. **Sin aplicar todavía en el proyecto real** |
-| `migrations/20261228120000_tienda_polvo_estelar.sql` | Tienda: Polvo Estelar, canje por bloques de 10 estrellas, compras y su catálogo. **Sin aplicar todavía en el proyecto real** |
+| `migrations/20261223180000_srs_anki.sql` | Repetición espaciada como la de Anki y sus ajustes. |
+| `migrations/20261223213000_logros_grimorio.sql` | Logros: catálogo, desbloqueos, evaluación y su historial previo. |
+| `migrations/20261223230000_celebraciones_grimorio.sql` | Celebraciones: qué premios ya vio cada alumno y cuáles faltan. |
+| `migrations/20261224120000_bestiario_cofres.sql` | Bestiario: especies, cofres, esencia, evoluciones y 15 logros más. |
+| `migrations/20261226120000_tarjetas_y_clases.sql` | Comparaciones y fracciones, veredicto comprobado, temas y videos de clase. |
+| `migrations/20261227120000_admin_sandbox.sql` | Herramientas de prueba del panel |
+| `migrations/20261228120000_tienda_polvo_estelar.sql` | Tienda: Polvo Estelar, canje por bloques de 10 estrellas, compras y su catálogo. |
+| `migrations/20261229120000_grupos_y_companeros.sql` | Grupos con sus mazos y sus temas de video, y Compañeros. **Sin aplicar todavía en el proyecto real** |
 | `seed.sql` | Puntajes de la app y los 8 rangos del Grimorio Arcano. Los catálogos de logros, del Bestiario y de la Tienda van en sus migraciones |
 | `functions/admin-students/` | Edge Function para altas, contraseñas, bajas y borrado de alumnos |
 | `verify-live.mjs` | Comprueba esa función en el proyecto real con un alumno de prueba |
@@ -59,6 +61,12 @@ erDiagram
 
     decks |o--o{ lesson_topics : "se practica con"
     lesson_topics ||--o{ lesson_videos : "agrupa"
+
+    groups |o--o{ students : "reúne"
+    groups ||--o{ group_decks : "recibe"
+    decks ||--o{ group_decks : ""
+    groups ||--o{ group_lesson_topics : "ve"
+    lesson_topics ||--o{ group_lesson_topics : ""
 
     students ||--o{ deck_assignments : "recibe"
     decks ||--o{ deck_assignments : ""
@@ -123,7 +131,31 @@ erDiagram
         text avatar_path UK
         smallint daily_card_limit "null = el general"
         smallint celebrated_rank_id FK
+        uuid group_id FK "uno a la vez; null = sin grupo"
+        boolean hide_from_classmates
+        text display_name_short "null = automático"
         timestamptz deactivated_at
+    }
+    groups {
+        uuid id PK
+        text code UK "GRUPO090127"
+        text name
+        date starts_on
+        date ends_on
+        boolean is_archived
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    group_decks {
+        uuid group_id PK, FK
+        uuid deck_id PK, FK
+        timestamptz assigned_at
+    }
+    group_lesson_topics {
+        uuid group_id PK, FK
+        uuid topic_id PK, FK
+        boolean is_enabled
+        timestamptz assigned_at
     }
     ranks {
         smallint id PK
@@ -168,6 +200,7 @@ erDiagram
         uuid deck_id FK "opcional"
         int sort_order
         boolean is_enabled "oculto de entrada"
+        text audience "all o groups"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -431,7 +464,10 @@ erDiagram
 | Entidad | Llave | 1FN | 2FN | 3FN |
 |---|---|---|---|---|
 | `admins` | `id` | Sí | Llave simple | Nombre y fecha describen a la persona |
-| `students` | `id` (`username` también es única) | Sí | Llave simple | Rango actual y totales no están: dependen de los puntos. El tope queda vacío si usa el general, sin copiarlo |
+| `students` | `id` (`username` también es única) | Sí | Llave simple | Rango actual y totales no están: dependen de los puntos. El tope queda vacío si usa el general, sin copiarlo; el nombre corto, si es el automático. Del grupo, solo su llave |
+| `groups` | `id` (`code` también) | Sí | Llave simple | Cuántos alumnos, mazos y temas tiene se cuentan |
+| `group_decks` | grupo + mazo | Un mazo por fila | La fecha es de *ese* mazo en *ese* grupo | Una sola columna aparte de la llave |
+| `group_lesson_topics` | grupo + tema | Un tema por fila | Habilitado y fecha son de *ese* tema en *ese* grupo | Ninguna depende de la otra |
 | `rank_themes` | `key` | Seis colores con papeles distintos, no una lista | Llave simple | Los colores dependen del tema |
 | `ranks` | `id` (`min_points` también) | Sí | Llave simple | Colores fuera (dependen del tema); sin columna de «nivel» (depende de los puntos) |
 | `rank_names` | rango + género | Un nombre por fila, no `nombre_m`, `nombre_f` | El nombre necesita rango **y** género | Una sola columna aparte de la llave |
@@ -557,6 +593,66 @@ Gana la regla más específica: **tarjeta > sub-mazo > mazo padre**. Sin regla, 
 - **Alguien faltó a clase**: se le excluye solo la tarjeta nueva. Los demás la reciben y él
   conserva el resto del mazo. Cuando se ponga al día, se borra la exclusión; si ya la había
   repasado, sigue donde iba.
+
+- **Los mazos de su grupo se suman** a los suyos: ver «Grupos».
+
+### Grupos
+
+Un grupo es una cohorte del taller (`GRUPO090127`). Reúne a sus alumnos, les da mazos y decide qué temas de video ven.
+Cada alumno está en **uno a la vez**, o en ninguno: `students.group_id`.
+
+**La unión de mazos está en `private.effective_cards()`**, el único lugar que decide qué tarjetas ve alguien: la cola, el
+envío de respuestas y RLS le preguntan a ella. Para cada tarjeta gana lo primero que exista:
+
+| Orden | Regla | Resultado |
+|---|---|---|
+| 1 | Suya para esa tarjeta (`card_assignments`) | Incluida o excluida |
+| 2 | Suya para el mazo más cercano (`deck_assignments`) | Incluida o excluida |
+| 3 | Un mazo de su grupo que la contenga (`group_decks`), si el grupo no está archivado | Incluida |
+| 4 | Ninguna | No se ve |
+
+- Así se da refuerzo a una sola persona, y también se le quita algo que el resto del grupo sí recibe. Una tarjeta que llega
+  por los dos lados sale una vez.
+- Dar un mazo al grupo da también sus sub-mazos y lo que se agregue después. **No se copia nada por alumno**: no hay filas
+  que limpiar al moverlo.
+- **Nada del grupo toca el historial.** `card_progress`, las sesiones, los puntos, los premios, los logros, el Bestiario y el Polvo
+  Estelar cuelgan del alumno, nunca del grupo. Al cambiar de grupo, quitar un mazo o archivar, la tarjeta deja de salir y su
+  repaso se queda donde iba; si vuelve, sigue desde ahí. Borrar un grupo solo vacía `group_id`.
+
+**Archivar** (`is_archived`) termina el grupo sin deshacerlo:
+
+| Con el grupo archivado | |
+|---|---|
+| Sus mazos | Dejan de llegar: ni nuevas ni repasos. Las asignaciones propias siguen |
+| Historial de cada quien | Intacto |
+| Sus temas de video | Se siguen viendo |
+| Compañeros | Se siguen viendo entre ellos, con «Grupo finalizado». Nadie de otro grupo los ve |
+| Alumnos nuevos | No acepta. Para seguir repasando, se les mueve a otro |
+
+Al reactivarlo todo vuelve: cada tarjeta toca según la fecha que ya tenía.
+
+- `code` va en mayúsculas y sin espacios (`^[A-Z0-9_-]{3,32}$`); `admin_save_group()` lo arregla antes de guardar.
+- El panel repite la unión en `assignments.js`, y `assignments` comprueba que coinciden.
+
+### Compañeros
+
+`get_classmates()` es lo único que un alumno puede saber de otro. RLS sigue igual de cerrada: nadie lee la fila, las criaturas ni
+los puntos de alguien más.
+
+- **Devuelve** `group` (`code`, `name`, `is_archived`, o `null`) y `members`. De cada quien: `display_name`, `is_self`, `rank_name`,
+  `theme_key` (qué emblema dibujar), `level` y `equipped_pet` (`species_key`, `species_name`, `stage`, `stage_name`, `rarity`,
+  `description`, o `null`).
+- **Nunca**: puntos, estrellas, Perfects, rachas, esencia, Polvo Estelar, cofres, experiencia, usuario, nombre completo, correo, foto ni
+  `id`. `groups_classmates` revisa la lista de llaves.
+- **No es una tabla de posiciones**: el orden es alfabético en español (`es-x-icu`) y lo pone el servidor.
+- **Quién sale**: los activos de su mismo grupo. `hide_from_classmates` quita a alguien de lo que ven los demás, pero esa cuenta sí
+  ve al grupo y a sí misma: sirve para la de prueba. Sin grupo, la lista va vacía. Una cuenta dada de baja, o la del profesor,
+  recibe `null`.
+- **Nombre corto**: `private.short_name()` toma la primera palabra y la inicial de la última: «Sofía Martínez» es «Sofía M.». Con dos
+  apellidos sale la del segundo («Sofía Martínez López», «Sofía L.»), porque el nombre es un solo texto y no se sabe dónde
+  acaba. El profesor puede escribir otro en `display_name_short`; vacío, vuelve al automático. `groups.js` repite la regla para
+  la vista previa del panel.
+- El rango y el nivel sí dejan estimar entre qué puntos está alguien: es lo que se pidió enseñar.
 
 ### Formatos de respuesta
 
@@ -838,10 +934,13 @@ están en `ranks-theme.js`, y `theme_key` dice cuál usar. Debe existir siempre 
 Con género «no especificado» se usa el nombre masculino (el de hoy), salvo que se agregue un
 tercer nombre, por ejemplo «Aprendiz del Cero», como fila `unspecified`.
 
-**El nivel (1 a 100) no está en la base**, a propósito: depende por completo de `student_ranks.points` y de
+**El nivel (1 a 100) no se guarda**, a propósito: depende por completo de `student_ranks.points` y de
 `max(ranks.min_points)`, y no decide nada (ni puntos, ni premios, ni logros, ni cofres). Lo calcula `assets/js/levels.js`
 en el inicio y en el panel. Mover o agregar un último rango reacomoda los niveles de todos: el 100 es siempre ese umbral,
 así que subirlo puede bajar de nivel a un alumno sin quitarle ningún punto.
+
+`private.level_for()` repite la fórmula en SQL solo para «Compañeros»: ahí el servidor manda el nivel para no mandar los
+puntos. Si cambia `levels.js`, cambian los dos; `groups_classmates` los compara en todos los umbrales.
 
 ### Logros
 
@@ -989,6 +1088,11 @@ Temas con videos de YouTube, en `lessons.html`. **No dan puntos, estrellas, logr
   enlace que pega el profesor y arma las tres direcciones que se usan (miniatura, reproductor y YouTube).
 - **Todo nace oculto** (`is_enabled = false`). Un alumno lee un video solo si están habilitados el video **y** su tema: lo
   decide RLS, así que lo oculto no llega al navegador.
+- **Quién ve un tema** (`audience`): `all`, todos, también quien no tiene grupo; `groups`, solo los grupos que lo tengan en
+  `group_lesson_topics` con `is_enabled`. Asignado pero sin habilitar deja listo un tema que un grupo avanzado ya ve y otro
+  todavía no. Un tema nuevo nace en `groups`; los que ya existían quedaron en `all`.
+- La regla está una sola vez, en `private.my_topic_ids()`, y la usan las políticas de temas y de videos. `is_enabled` del
+  tema manda sobre todo: apagado, no lo ve nadie.
 - **Orden**: `sort_order`, y `created_at` si empatan. `reorder_lesson_topics()` y `reorder_lesson_videos()` lo guardan
   completo en una sola operación. Corren con los permisos de quien llama: a un alumno RLS no le deja cambiar nada.
 - **Borrar** un tema borra sus videos (`on delete cascade`): sin él no se verían en ningún lado, y no hay historial que
@@ -1094,7 +1198,9 @@ nombres de los rangos.
 | `admin_settle_star_redemption`, `admin_grant_stardust` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor. Nadie escribe directo en las tablas de la Tienda |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
 | `admin_grant_pets`, `admin_set_student_rank`, `admin_reset_student_bestiary` | RPC `SECURITY DEFINER` | Igual. Nadie escribe directo en las tablas del Bestiario, tampoco el profesor |
-| Temas y videos de clase | Consulta directa | RLS: el alumno lee lo habilitado; el profesor, todo |
+| `get_classmates` | RPC `SECURITY DEFINER` | Lo único que se sabe de otro alumno. No acepta un id ni devuelve ninguno |
+| `admin_save_group`, `admin_archive_group`, `admin_set_student_group`, `admin_set_classmate_profile`, `admin_set_group_deck`, `admin_set_group_topic` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor. Nadie escribe directo en las tablas de grupos |
+| Temas y videos de clase | Consulta directa | RLS: el alumno lee lo habilitado para él; el profesor, todo |
 | `reorder_lesson_topics`, `reorder_lesson_videos` | RPC normal | El orden completo o nada; decide RLS |
 | `extend_active_packs` | RPC `SECURITY DEFINER` | Comprueba que llama el profesor y bloquea los paquetes |
 | Marcar estrellas entregadas, borrar un canje | Consulta directa del profesor | RLS y permiso solo sobre esa columna |
@@ -1186,7 +1292,8 @@ la llave **pública** y la cuenta del profesor; crea un alumno de prueba y lo bo
 | Artículos de la Tienda | — | Lee los activos | Lee |
 | Canjes en la app, compras y Polvo Estelar | — | Lee lo suyo | Lee |
 | Marcas de celebraciones | — | — (solo por RPC) | — |
-| Temas y videos de clase | — | Lee los habilitados; un video, solo si su tema también lo está | Todo |
+| Temas y videos de clase | — | Lee los habilitados para todos o para su grupo; un video, solo si ve su tema | Todo |
+| Grupos, sus mazos y sus temas | — | — (el suyo, solo por `get_classmates()`) | Lee |
 
 Sin política, está prohibido. Los permisos se conceden uno por uno, porque los proyectos nuevos
 de Supabase ya no exponen las tablas por sí solos y los antiguos conceden de más.
@@ -1288,6 +1395,14 @@ ahora.
 - **Retroactivo**: las estrellas que cada alumno ya tenía sin canjear cuentan desde el primer día. Con 10 o más, el inicio
   se lo avisa.
 
+**Grupos y Compañeros**: la pestaña «Grupos» y los cambios de «Alumnos» y «Clases» en el panel, `classmates.html` y su tarjeta del inicio.
+
+- **Aplicar la migración antes de publicar la página, y seguido.** Con la página nueva sin la migración, «Grupos», «Alumnos» y
+  «Clases» del panel y `classmates.html` dicen que no pudieron cargar; el resto del alumno funciona y la tarjeta del inicio no sale.
+- Con la migración y la página anterior todo sigue igual, salvo una cosa: un tema creado desde el panel anterior nace para «solo grupos
+  seleccionados», y ahí no hay cómo elegirlos. Se arregla en «Clases» al publicar.
+- Nadie pierde nada al aplicarla: todos empiezan sin grupo, con sus asignaciones y los mismos temas a la vista.
+
 Aplicar las migraciones pendientes, desde la raíz del repositorio. Sin `--remote` la CLI trabaja
 sobre la base **local**:
 
@@ -1332,13 +1447,14 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `celebrations` | Los seis tipos, agrupación y orden, marcas exactas y repetidas, dos alumnos, correcciones, rango que baja y vuelve, notas privadas, RLS y retroactividad | 75 |
 | `bestiary` | Qué cofre da cada sesión, pesos con el azar fijado, los dos seguros, repetidas y su esencia, saldo contra movimientos, experiencia, evolución, 15 logros, conexiones a la vez, RLS y retroactividad | 235 |
 | `formats` | Opción múltiple estática, comparaciones y fracciones: guardar, contestar, veredictos falsos y firmas inventadas, puntos, «casi», repaso, Perfect, `pentasello` y las tarjetas anteriores | 81 |
+| `groups_classmates` | Grupos: quién puede, códigos, unión de mazos con las reglas propias, archivar, mover y borrar sin perder historial, temas por grupo; Compañeros: aislamiento, cuenta oculta, bajas, llaves exactas de lo que sale, orden, nombre corto y nivel igual a `levels.js`; y la migración sobre datos previos | 172 |
 | `lessons` | Qué ve cada quien de temas y videos, cero escritura del alumno, `CHECK` del identificador y la duración, orden, borrado en cascada y mazo borrado | 45 |
 | `sandbox` | Las tres herramientas de prueba: quién puede, etapas sin bajar ninguna, cofres y esencia con su renglón, logros solo si se piden, rango arriba y abajo sin alimentar ni desbloquear, limpieza, seis llamadas a la vez y la migración sobre datos previos | 85 |
 | `shop` | Quién puede, cero escritura directa, bloques de 9, 10 y 25 estrellas, clase y ajustes, canjes del profesor, ganadas debajo de canjeadas, las dos elecciones, catálogo y precios, cobro repetido, saldos contra movimientos, el cofre comprado, seis conexiones a la vez, «Arca llena» y «Seis lunas» intactos, limpieza y la migración sobre datos previos | 169 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
-| `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
+| `assignments` | 60 alumnos con reglas y grupos al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas, también las de su grupo | 63 |
 | `parity` | Alumnos simulados 4 semanas en `srs.js` y `gamification.js`, y en el SQL: intervalos, facilidad, cola, premios y rangos. 0 diferencias | miles |
-| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s, tampoco evaluar los logros de un alumno ni pedir sus celebraciones o su Bestiario | — |
+| `perf` | Con 40 alumnos y 200 000 respuestas, ninguna consulta pasa de 0,1 s, tampoco evaluar los logros de un alumno ni pedir sus celebraciones, su Bestiario o sus compañeros | — |
 
 `npm test -- anki limits` corre solo esas dos.
 
@@ -1357,7 +1473,7 @@ de la función.
 ## 9. Decisiones confirmadas
 
 Confirmadas por el profesor: de la 1 a la 9 el 22 de diciembre de 2026; hasta la 14,
-el 23, la 15, el 24, y la 16, el 26.
+el 23; la 15, el 24; la 16, el 26, y la 17 y la 18, el 27.
 
 1. Los Perfects de clase **no** cuentan para el atajo de 4 días: solo los de la app.
 2. Las tarjetas nuevas de un mazo asignado aparecen solas.
@@ -1380,3 +1496,5 @@ el 23, la 15, el 24, y la 16, el 26.
 15. Las sesiones anteriores al Bestiario no dan cofres. El profesor no regala ni quita criaturas, cofres o
     esencia, salvo con las herramientas de prueba y en una cuenta de prueba (desde el 26 de diciembre).
 16. Ver un video de clase no da puntos ni premios, y no se registra.
+17. Un alumno está en un solo grupo a la vez. Cambiarlo, quitarle un mazo al grupo o archivarlo nunca borra historial.
+18. «Compañeros» no es un ranking: sin posiciones, puntos ni premios, en orden alfabético y solo del mismo grupo.
