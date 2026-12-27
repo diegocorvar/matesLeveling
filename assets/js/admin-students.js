@@ -252,7 +252,9 @@ function openDetail(student) {
     const facts = el('p', { class: 'student-facts' });
     const paintHead = (row) => {
         title.textContent = row.display_name;
-        facts.textContent = [row.username, row.rank_name, row.deactivated_at && 'Dado de baja'].filter(Boolean).join(', ');
+        facts.textContent = [
+            row.username, row.rank_name, row.level && `Nivel ${row.level}`, plural(row.points, 'punto'), row.deactivated_at && 'Dado de baja',
+        ].filter(Boolean).join(', ');
         facts.classList.toggle('is-error', Boolean(row.deactivated_at));
     };
     paintHead(student);

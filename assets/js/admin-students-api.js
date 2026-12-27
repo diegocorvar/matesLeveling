@@ -5,6 +5,7 @@
 
 import { ApiError } from './supabase-client.js';
 import { all, db, query, rpc } from './admin-client.js';
+import { levelFor } from './levels.js';
 
 const STUDENT = 'id, username, display_name, gender, avatar_path, daily_card_limit, created_at, deactivated_at';
 /** Más que en las consultas: la función puede tardar en despertar y hace varios pasos. */
@@ -12,12 +13,14 @@ const FUNCTION_TIMEOUT_MS = 30000;
 
 /* ---------- Lista ---------- */
 
-/** Todos los alumnos (o solo uno) con su rango, su tarjetita y cuántos paquetes tienen activos. */
+/** Todos los alumnos (o solo uno) con su rango, su nivel, su tarjetita y cuántos paquetes tienen activos. */
 export async function getStudents(id = null) {
     const only = (request, column) => (id ? request.eq(column, id) : request);
-    const [students, ranks, cards, packs] = await Promise.all([
+    const [students, ranks, [top], cards, packs] = await Promise.all([
         all(() => only(db().from('students').select(STUDENT), 'id').order('id')),
-        all(() => only(db().from('student_ranks').select('student_id, rank_name, theme_key'), 'student_id').order('student_id')),
+        all(() => only(db().from('student_ranks').select('student_id, rank_name, theme_key, points'), 'student_id').order('student_id')),
+        // lo que pide el último rango: con eso se calcula el nivel
+        query(db().from('ranks').select('min_points').order('min_points', { ascending: false }).limit(1)),
         all(() => only(db().from('star_cards').select('student_id, pending_delivery, on_card'), 'student_id').order('student_id')),
         all(() => only(db().from('class_pack_status').select('pack_id, student_id').eq('status', 'activa'), 'student_id').order('pack_id')),
     ]);
@@ -26,6 +29,8 @@ export async function getStudents(id = null) {
     return students.map((student) => ({
         ...student,
         rank_name: rankOf.get(student.id)?.rank_name ?? '',
+        points: rankOf.get(student.id)?.points ?? 0,
+        level: levelFor(rankOf.get(student.id)?.points, top?.min_points)?.level ?? null,
         on_card: cardOf.get(student.id)?.on_card ?? 0,
         pending_delivery: cardOf.get(student.id)?.pending_delivery ?? 0,
         active_packs: packs.filter((pack) => pack.student_id === student.id).length,
