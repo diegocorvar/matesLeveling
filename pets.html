@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="./assets/css/sprites.css">
     <link rel="stylesheet" href="./assets/css/celebrations.css">
     <link rel="stylesheet" href="./assets/css/pets.css">
+    <link rel="stylesheet" href="./assets/css/odds.css">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
         integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
     <script type="module" src="./assets/js/pets.js"></script>
@@ -125,17 +126,6 @@
             <button type="button" class="button-secondary" data-close>Cerrar</button>
             <button type="button" class="button-save" id="pet-dialog-equip">Equipar</button>
         </div>
-    </dialog>
-
-    <dialog class="profile-dialog odds-dialog" id="odds-dialog" aria-labelledby="odds-title">
-        <h2 id="odds-title">Probabilidades</h2>
-        <table class="odds">
-            <caption class="sr-only">Qué tan probable es cada rareza según el cofre</caption>
-            <thead><tr id="odds-head"></tr></thead>
-            <tbody id="odds-body"></tbody>
-        </table>
-        <div class="odds-rules" id="odds-rules"></div>
-        <button type="button" class="button-secondary" data-close>Cerrar</button>
     </dialog>
 </body>
 </html>

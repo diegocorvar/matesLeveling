@@ -990,6 +990,34 @@ h2 {
     outline-offset: 2px;
 }
 
+/* ---------- Aviso breve (actions.js) ---------- */
+
+.toast {
+    position: fixed;
+    z-index: 1;
+    right: var(--space-4);
+    bottom: max(var(--space-4), env(safe-area-inset-bottom));
+    left: var(--space-4);
+    width: fit-content;
+    max-width: 24rem;
+    margin-inline: auto;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid #6f6f6f;
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+    font-weight: 700;
+    text-align: center;
+}
+
+.toast:empty {
+    visibility: hidden;
+}
+
+.toast.is-error {
+    border-color: #ff8a8a;
+    color: #ff8a8a;
+}
+
 /* ---------- Filtros del álbum y del Bestiario ---------- */
 
 .filter {
