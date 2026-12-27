@@ -12,6 +12,7 @@
  *     node tests/screenshots-recorrido.mjs bestiario-vivo-sandbox   gestos y herramientas de prueba, en .impeccable/capturas/bestiario-vivo-sandbox/
  *     node tests/screenshots-recorrido.mjs bestiario-habitats   hábitats, ficha, experiencia y filtro, en .impeccable/capturas/bestiario-habitats/
  *     node tests/screenshots-recorrido.mjs inicio-familiar-niveles   familiar sin caja, Bestiario y niveles, en .impeccable/capturas/inicio-familiar-niveles/
+ *     node tests/screenshots-recorrido.mjs inicio-escritorio   el inicio en tablet y computadora, y las demás páginas a 1280, en .impeccable/capturas/inicio-escritorio/
  *     node tests/screenshots-recorrido.mjs tienda-polvo-estelar   Tienda, canjes de 10 estrellas y panel, en .impeccable/capturas/tienda-polvo-estelar/
  *     node tests/screenshots-recorrido.mjs fullart-tienda   cartas del Bestiario y Tienda de un toque, en .impeccable/capturas/fullart-tienda/
  *     node tests/screenshots-recorrido.mjs fullart-desbloqueo-nivel   la carta al salir de un cofre y la subida de nivel, en .impeccable/capturas/fullart-desbloqueo-nivel/
@@ -35,13 +36,16 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel', 'inicio-escritorio'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
     360: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
     390: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+    768: { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true },
+    1024: { viewport: { width: 1024, height: 768 } },
     1280: { viewport: { width: 1280, height: 800 } },
+    1440: { viewport: { width: 1440, height: 900 } },
 };
 const PASSWORD = 'secreta1';
 const DAY = 86400000;
@@ -2909,6 +2913,198 @@ scene(NIVELES, 'de-1-a-100', ALL_SIZES, 'Con las herramientas de prueba, el prof
     return page;
 });
 
+// ---------- Inicio en tablet y computadora ----------
+const ESCRITORIO = 'inicio-escritorio';
+const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
+
+const escLider = await student('escritorio.lider', 'Alejandra', { gender: 'female' });
+await assignCard(escLider, cards.sum);
+await reviewed(escLider, cards.sum, 6, daysFrom(4));
+await reward(escLider, 'points', 2900);
+await reward(escLider, 'perfects', 3);
+await reward(escLider, 'stars', 6);
+await activeDays(escLider, week.slice(0, 4), 2);
+await bothStars(escLider);
+await unlock(escLider, SOME);
+await bestiary(escLider, { pets: [['dragon_infinito', 3, 900]], equipped: 'dragon_infinito' });
+
+/** Todo a la vez: aviso de novedades con cofre, cofre por abrir, 10 estrellas listas y tarjetas pendientes. */
+const escOcupado = await student('escritorio.pendiente', 'Maximiliano', { gender: 'male' });
+withNews.add(escOcupado);
+for (const deckId of [FRACTIONS, ALGEBRA, THEORY]) await assignDeck(escOcupado, deckId);
+await reward(escOcupado, 'points', 640, 'adjustment', 'Saldo inicial');
+await reward(escOcupado, 'points', 15);
+await reward(escOcupado, 'stars', 12);
+await unlock(escOcupado, ['nudo_desatado']);
+await bestiary(escOcupado, { pets: [['zorro_grafito', 2, 310]], equipped: 'zorro_grafito', chests: [['cuarzo', 'daily']] });
+
+const escNovato = await student('escritorio.nuevo', 'Iker', { gender: 'male' });
+await assignDeck(escNovato, ALGEBRA);
+const escLargo = await student('escritorio.largo', 'María Fernanda Guadalupe', { gender: 'female' });
+await assignDeck(escLargo, ALGEBRA);
+await reward(escLargo, 'points', 3499);
+await bestiary(escLargo, { pets: [['serpiente_fractal', 2, 700]], equipped: 'serpiente_fractal' });
+
+/**
+ * La composición que toca a ese ancho: una columna en el teléfono; parejas desde 700 px; dos columnas
+ * desde 960, con la criatura a 3×.
+ */
+async function expectLayout(page) {
+    const found = await page.evaluate(() => {
+        const box = (selector) => {
+            const node = document.querySelector(selector);
+            const { left, right, top, width, height } = node?.getBoundingClientRect() ?? {};
+            return width ? { left, right, top, width, height } : null;
+        };
+        const selectors = { main: '#home', identity: '.avatar', greeting: '#greeting', rank: '.rank-container', stars: '.total-stars-container',
+            perfects: '.perfects-container', week: '.week-container', points: '.total-points-container', shop: '#shop-card', lessons: '#lessons-card',
+            latest: '#latest', familiar: '#familiar', news: '#news', sprite: '#familiar-art .sprite.is-pet' };
+        return { width: innerWidth, ...Object.fromEntries(Object.entries(selectors).map(([name, selector]) => [name, box(selector)])) };
+    });
+    const { width, main, rank, stars, perfects, week, points, shop, lessons, latest, familiar, news, sprite } = found;
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    const wrong = [];
+    const pair = (name, a, b) => {
+        if (a && b && !(near(a.top, b.top) && near(a.height, b.height) && near(a.width, b.width) && b.left > a.right)) wrong.push(`${name} no van parejas`);
+    };
+    pair('estrellas y Perfects', stars, perfects);
+    if (width < 700) {
+        if (!(week.width > stars.width * 1.5 && points.top > week.top)) wrong.push('en el teléfono la semana y los puntos van a lo ancho');
+        if (shop && lessons && !(lessons.top > shop.top)) wrong.push('en el teléfono la Tienda y las clases van apiladas');
+    } else {
+        pair('semana y puntos', week, points);
+        pair('Tienda y clases', shop, lessons);
+    }
+    if (sprite && sprite.width !== (width >= 960 ? 192 : 128)) wrong.push(`la criatura mide ${sprite.width}`);
+    if (main.width > 1120) wrong.push(`el contenedor mide ${main.width}`);
+    if (width >= 700 && width < 960 && !near(main.width, Math.min(width, 704))) wrong.push(`en tablet el contenedor mide ${main.width}`);
+    if (width >= 960) {
+        const gap = rank.left - (familiar?.right ?? found.greeting.right);
+        if (gap < 31) wrong.push(`las columnas se juntan: ${gap}`);
+        // rango, cifras, accesos y logros, de arriba abajo
+        const order = [rank, stars, week, shop ?? week, latest ?? shop ?? week].map((one) => one.top);
+        if (order.some((top, i) => i && top < order[i - 1])) wrong.push(`la columna derecha sale desordenada: ${order}`);
+        if (news && !near(news.width, rank.right - (familiar?.left ?? found.greeting.left))) wrong.push('el aviso no va a todo lo ancho');
+    } else if (shop && !(shop.top < rank.top)) {
+        wrong.push('en una columna la Tienda va antes que el rango, como siempre');
+    }
+    if (wrong.length) fail(wrong.join('; '));
+}
+/** El inicio en viernes, con la criatura y su fondo ya pintados. */
+async function desk(username, size, options) {
+    const page = await open(size, options);
+    await page.clock.setFixedTime(new Date(`${week[4]}T12:00:00-06:00`));
+    await signIn(page, username);
+    await page.waitForURL(/index\.html/);
+    await homeReady(page);
+    if (await page.locator('#familiar-art .habitat').count()) await painted(page, '#familiar-art');
+    await expectLayout(page);
+    return page;
+}
+/** Dónde caen las pestañas: deben ser las mismas en todas las páginas. */
+const tabs = (page) => page.locator('.site-nav a').evaluateAll((links) => links.map((link) => {
+    const { left, width, top, height } = link.getBoundingClientRect();
+    return [left, width, top, height].map(Math.round).join(' ');
+}));
+scene(ESCRITORIO, 'sin-pendientes-etapa-3', WIDTHS, 'Sin tarjetas pendientes, familiar en la etapa 3, semana casi llena y últimos logros. Movimiento reducido: no hay botón de pausa.', async (size) => {
+    const page = await desk('escritorio.lider', size);
+    if (await visible(page, '#pet-pause')) fail('con movimiento reducido sobra la pausa');
+    await seamless(page, '#familiar-art');
+    return page;
+});
+scene(ESCRITORIO, 'pendientes-y-avisos', WIDTHS, 'Tarjetas pendientes con su botón, aviso de novedades arriba, un cofre por abrir y 10 estrellas listas en la Tienda.', async (size) => {
+    const page = await desk('escritorio.pendiente', size);
+    for (const id of ['news', 'start-study-session-btn', 'familiar-chests', 'shop-ready']) if (!await visible(page, `#${id}`)) fail(`falta ${id}`);
+    return page;
+});
+scene(ESCRITORIO, 'nuevo-sin-mascota', WIDTHS, 'Alumno nuevo: Nivel 1, sin familiar (el cofre de pergamino) y sin logros.', async (size) => {
+    const page = await desk('escritorio.nuevo', size);
+    await expectText(page, '#level-badge', 'Nivel 1');
+    return page;
+});
+scene(ESCRITORIO, 'nombre-largo', WIDTHS, 'Nombre de 24 letras: el saludo se parte por palabras y nada se sale.', async (size) => {
+    const page = await desk('escritorio.largo', size);
+    await seamless(page, '#familiar-art');
+    return page;
+});
+scene(ESCRITORIO, 'pausa', WIDTHS, 'Con la pausa puesta: la criatura quieta y el botón en la esquina del hábitat.', async (size) => {
+    const page = await desk('escritorio.lider', size, MOVING);
+    await page.click('#pet-pause');
+    if (await page.locator('#pet-pause').getAttribute('aria-pressed') !== 'true') fail('no quedó en pausa');
+    await page.mouse.move(0, 0);
+    return page;
+});
+scene(ESCRITORIO, 'vista-previa', [768, 1280], 'Vista previa de rango (?rank=7): sin familiar, Tienda ni clases; las columnas aguantan.', async (size) => {
+    const page = await open(size);
+    await page.goto(`${BASE}/index.html?rank=7`);
+    await homeReady(page);
+    return page;
+});
+for (const [name, path, ready] of [
+    ['pets', 'pets.html', '#pets'], ['shop', 'shop.html', '#shop'], ['achievements', 'achievements.html', '#album'],
+    ['lessons', 'lessons.html', '#lessons'], ['cards', 'cards.html', '#cards'],
+]) {
+    scene(ESCRITORIO, `otras-${name}`, 1280, `${path}: el header que comparte con el inicio, sin cambios y con las pestañas en el mismo sitio.`, async (size) => {
+        const page = await desk('escritorio.lider', size);
+        const before = await tabs(page);
+        await page.goto(`${BASE}/${path}`);
+        await page.waitForSelector(`${ready}[aria-busy=false]`);
+        same(await tabs(page), before);
+        if ((await page.locator('.site-nav').boundingBox()).width > 416) fail('la barra se ensanchó fuera del inicio');
+        return page;
+    });
+}
+scene(ESCRITORIO, 'teclado', WIDTHS, 'Orden de Tab, con aviso, estudiar, pausa, familiar, Bestiario, Tienda, clases y «Ver todos»: baja por la columna izquierda y luego por la derecha. La foto queda con el foco en la Tienda.', async (size) => {
+    const page = await desk('escritorio.pendiente', size, MOVING);
+    const names = ['Inicio', 'Logros', 'Mis tarjetas', 'news-open', 'avatar', 'start-study-session-btn', 'pet-pause', 'pet-cry', 'bestiary-link', 'shop-card', 'lessons-card', 'latest-all'];
+    const seen = [];
+    for (let i = 0; i < names.length; i++) {
+        await page.keyboard.press('Tab');
+        seen.push(await page.evaluate(() => {
+            const node = document.activeElement;
+            const { left, top } = node.getBoundingClientRect();
+            const name = node.closest('.site-nav') ? node.textContent : node.id || node.classList[0];
+            return { name, left: left + scrollX, top: top + scrollY, column: node.closest('.home-progress') ? 1 : 0, ring: getComputedStyle(node).outlineStyle };
+        }));
+    }
+    same(seen.map((one) => one.name), names);
+    if (seen.some((one) => one.ring === 'none')) fail('algo recibe el foco sin que se vea');
+    // lo que se ve va en el mismo orden: en dos columnas, cada una de arriba abajo
+    const columns = size >= 960 ? [0, 1] : [null];
+    for (const column of columns) {
+        const part = seen.slice(3).filter((one) => column === null || one.column === column);
+        if (part.some((one, i) => i && one.top < part[i - 1].top - 1)) fail(`el foco salta hacia arriba: ${part.map((one) => `${one.name}@${Math.round(one.top)}`)}`);
+    }
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    if (!await page.evaluate(() => document.activeElement.id === 'shop-card')) fail('hacia atrás no vuelve a la Tienda');
+    return page;
+});
+scene(ESCRITORIO, 'anchos-limite', 1280, 'El mismo inicio pasando por 320, 699, 700, 959, 960, 1199, 1200 y 1920 px: en cada uno, su composición y sin desbordes.', async (size) => {
+    const page = await desk('escritorio.pendiente', size);
+    for (const width of [320, 699, 700, 959, 960, 1199, 1200, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        if (overflow > 0) fail(`a ${width} px se desborda ${overflow}`);
+        await expectLayout(page).catch((error) => fail(`a ${width} px: ${error.message}`));
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    return page;
+});
+scene(ESCRITORIO, 'habitats-3x', [1024, 1280], 'Los 15 hábitats a 3× y recortados a la columna: se mide que ninguno deje ver su orilla.', async (size) => {
+    const page = await desk('escritorio.lider', size);
+    const keys = await page.evaluate(async () => (await import('/assets/js/bestiary.js')).SPECIES_KEYS);
+    for (const [i, key] of keys.entries()) {
+        await page.evaluate(async ([species, stage]) => {
+            const { habitat, petSprite } = await import('/assets/js/bestiary.js');
+            document.querySelector('#familiar-art').innerHTML = `${habitat(species)}<span class="pet-cry">${petSprite(species, stage)}</span>`;
+        }, [key, (i % 3) + 1]);
+        await painted(page, '#familiar-art');
+        await seamless(page, '#familiar-art').catch((error) => fail(`${key}: ${error.message}`));
+    }
+    return page;
+});
+
 // ---------- Tienda, Polvo Estelar y tarjetas de 10 estrellas ----------
 const TIENDA = 'tienda-polvo-estelar';
 /** Cuenta con esas estrellas de clase, Polvo Estelar regalado y tarjetas ya canjeadas, en orden. */
@@ -4066,6 +4262,7 @@ const TITLES = {
     'tienda-polvo-estelar': 'Tienda, Polvo Estelar y tarjetas de 10 estrellas',
     'fullart-tienda': 'Cartas del Bestiario y Tienda de un toque',
     'fullart-desbloqueo-nivel': 'Carta al salir de un cofre y subida de nivel',
+    'inicio-escritorio': 'Inicio en tablet y computadora',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
