@@ -33,11 +33,12 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `cards.html` + `assets/js/cards.js` + `assets/css/cards.css` | «Mis tarjetas»: estrellas, canjes y paquetes de 8 clases |
 | `achievements.html` + `assets/js/achievements.js` + `assets/css/achievements.css` | «Logros»: el álbum por categoría, con filtro |
 | `assets/js/achievement-emblems.js` | Emblema SVG de cada logro, nombres de rareza y fechas (sin DOM) |
-| `pets.html` + `assets/js/pets.js` + `assets/css/pets.css` | «Bestiario»: familiar equipado, cofres, esencia, probabilidades y colección |
-| `assets/js/bestiary.js` + `assets/css/sprites.css` | Dibujo de criaturas y cofres, su animación y las cuentas de etapas y seguro (sin DOM) |
+| `pets.html` + `assets/js/pets.js` + `assets/css/pets.css` | «Bestiario»: familiar equipado, cofres, esencia, probabilidades, colección con su filtro y ficha de cada especie |
+| `assets/js/bestiary.js` + `assets/css/sprites.css` | Dibujo de criaturas, hábitats y cofres, su animación y las cuentas de etapas, experiencia, seguro y filtro (sin DOM) |
 | `assets/js/pet-gestures.js` | Gestos y símbolos de las criaturas: cuadros, cuál toca y cada cuánto (sin DOM) |
 | `assets/js/pet-motion.js` | Los ejecuta, y el botón que pausa a las criaturas |
 | `assets/pets/`, `assets/chests/` | Sprites del bestiario y los cofres. Los escribe `generate_bestiary.py`: no se editan a mano |
+| `assets/habitats/` | El fondo de cada especie. Los escribe `generate_habitats.py`: no se editan a mano |
 | `assets/js/celebrations.js` + `assets/css/celebrations.css` | Diálogo de celebraciones, paso a paso, y el aviso del inicio. Lo que arma las tarjetas son funciones puras |
 | `lessons.html` + `assets/js/lessons.js` + `assets/css/lessons.css` | «Clases y repaso»: temas desplegables con sus videos |
 | `assets/js/youtube.js` | Leer un enlace de YouTube y armar miniatura, reproductor y enlace (sin DOM) |
@@ -80,6 +81,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `dev/sfx-tour.html` | Recorrido local de los efectos: cada archivo, la cadena completa y los gritos por etapa. Tampoco se publica ni se enlaza |
 | `dev/bestiary-tour.html` | Galería del bestiario, los cofres y sus emblemas. Tampoco se publica ni se enlaza |
 | `scripts/generate_bestiary.py` + `scripts/bestiary/` | Dibuja el bestiario y los cofres (necesita Python con Pillow y numpy) |
+| `scripts/generate_habitats.py` + `scripts/habitats/` | Dibuja los 15 hábitats con el pincel de las criaturas (mismos requisitos) |
 | `scripts/generate_bestiary_sfx.py` + `scripts/audio/` | Sintetiza los efectos del Bestiario (necesita Python con numpy, scipy y Pillow, y `ffmpeg`) |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces, sin tocar `sfx/` (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Árbol de mazos y rutas `Padre::Hijo` (funciones puras) |
@@ -441,11 +443,22 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
   uno de Pergamino al día con 70 % o más a la primera.
 - **Experiencia**: cada punto nuevo (app o clase) es 1 XP del familiar equipado; 150 para la etapa 2 y 700 para la
   3, en total. Una repetida da esencia (10, 20, 40, 80), que se invierte 1 a 1.
-- Las especies sin descubrir llegan sin nombre: se ven en silueta, con `???` y su rareza.
+- Las especies sin descubrir llegan sin nombre: se ven en silueta, con `???` y su rareza, en un pedestal liso `#2a2a2a`. Nunca
+  se enseña su hábitat, tampoco en su ficha.
 - Los nombres salen de la base; el dibujo se elige por su llave. La rareza de una criatura es común, rara, épica o
   **mítica** (la de un logro, legendario).
 - El profesor solo lo mira, salvo con las herramientas de prueba del panel.
 - Las criaturas se mueven sin parar, así que donde salen hay un botón de pausa (WCAG 2.2.2).
+
+### Colección y ficha
+
+- **Experiencia**: `experience()` da la cifra, el porcentaje y los textos de la barra en la colección y en la ficha. Es el total
+  acumulado sobre la meta (390 de 700 es 55 %), igual que con el familiar. Las barras llevan el color de la rareza.
+- **Rareza**: un solo botón que recorre `Todas`, `Común`, `Rara`, `Épica`, `Mítica` y vuelve (`nextRarity()`), de ancho fijo. Se
+  combina con los tres de estado. Sin coincidencias, `emptyCollection()` dice por qué y «Ver todas» quita los dos filtros.
+- **Tarjeta**: `.pet-face` abre la ficha y `Equipar` es otro botón, a su lado. No anidarlos.
+- **Ficha**: la criatura en su hábitat, a 128 px en el teléfono y 192 px donde caben, en la etapa más alta que alcanzó. La tira de
+  abajo cambia de etapa y suena en su tono; las que faltan son siluetas deshabilitadas. «Evolucionar» sale aunque no esté equipada.
 
 ### Gestos
 
@@ -454,7 +467,7 @@ Micro-gestos al azar sobre los mismos sprites, con `Element.animate()` y solo `t
 
 | Dónde | Cada cuánto | Qué |
 |---|---|---|
-| Familiar (inicio y Bestiario) y ficha abierta | 7 a 16 s (`hero`) | `hop`, `tilt`, `wiggle` y `bounce_double`; las que vuelan, `float_bob` en vez del último. La mitad trae un símbolo (`emoteChance`) |
+| Familiar (inicio y Bestiario) y la del escenario de la ficha | 7 a 16 s (`hero`) | `hop`, `tilt`, `wiggle` y `bounce_double`; las que vuelan, `float_bob` en vez del último. La mitad trae un símbolo (`emoteChance`) |
 | Colección | 12 a 20 s (`grid`) | Una sola criatura obtenida, de las que se ven: `tilt`, y `hop` o `float_bob`. Sin símbolos |
 | Al tocarla | Al momento | `cheer`: salto y destello del color de su rareza |
 | Más de 45 s sin tocar nada (`sleepyAfter`) | Como el familiar | Gestos tranquilos y `zZ` |
@@ -480,6 +493,12 @@ Micro-gestos al azar sobre los mismos sprites, con `Element.animate()` y solo `t
   `python scripts/generate_bestiary.py <especie>` (`<especie>:2` para una etapa, `--check` para no escribir,
   `--compare <commit>…` para la comparativa contra otras versiones, `--sheet <nombre>` para nombrarla). Revisa alto, suelo (`y = 60`), de 5 a 11 colores,
   bordes del lienzo, contraste sobre `#191919` y `#242424`, y que los cuadros sean distintos.
+- **Hábitats**: `assets/habitats/<especie>.webp`, 160×96, sin animación. Van detrás de la criatura, a su misma escala, dentro de un
+  `.scene` (`sprites.css`) con 4 píxeles del dibujo de aire abajo (`--air`): así pisa el suelo pintado (fila 88). `is-faded` funde
+  las orillas con `--fade`. La colección solo enseña unas 75 columnas del centro: lo que identifica al lugar va cerca de ahí.
+- **Redibujar un hábitat**: editar `scripts/habitats/scenes/<especie>.py` y ejecutar `python scripts/generate_habitats.py <especie>`
+  (`--check` para no escribir). Detrás de la criatura va oscuro y casi liso: revisa luz, detalle y contraste contra sus tres
+  etapas. Sin argumentos deja `habitats-15.png` y `habitats-con-bestias.png` en `.impeccable/capturas/bestiario-habitats/`.
 - Las hojas de contacto quedan en `.impeccable/capturas/bestiario-refs/`. `node tests/screenshots-bestiario.mjs`
   revisa la galería con axe y deja ahí sus capturas; no necesita base de datos.
 
@@ -491,7 +510,9 @@ filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con
 `.impeccable/capturas/celebraciones/`; con `bestiario-sistema`, en `.impeccable/capturas/bestiario-sistema/`;
 con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vivo-sandbox`, en
 `.impeccable/capturas/bestiario-vivo-sandbox/`; con `tarjetas-clases`, en
-`.impeccable/capturas/tarjetas-clases/`: ahí el profesor crea las tarjetas y los videos en el panel y un alumno los usa.
+`.impeccable/capturas/tarjetas-clases/`; con `bestiario-habitats`, en
+`.impeccable/capturas/bestiario-habitats/`. En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
+alumno los usa.
 YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
 
@@ -525,9 +546,7 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
 - Al publicar en otro dominio hay que sumarlo al secreto `ALLOWED_ORIGINS` de `admin-students`; si no,
   el panel no puede crear, dar de baja ni borrar alumnos.
 - El profesor confirmó el 26 de diciembre de 2026 que ya aplicó en el proyecto real las migraciones hasta
-  `20261226120000_tarjetas_y_clases.sql`. `migration list --remote` lo dice con certeza.
-- **Falta aplicar `20261227120000_admin_sandbox.sql` en el proyecto real**, justo antes de publicar. Sin ella, los botones de
-  «Pruebas / Vista previa» fallan y lo demás funciona.
+  `20261227120000_admin_sandbox.sql`. `migration list --remote` lo dice con certeza.
 - Una variable de tipo «Fracción» con denominador mínimo negativo hace fallar la tarjeta («Invalid argument»). Es anterior a
   los formatos nuevos.
 - `node --test` cubre los formatos de tarjeta, los enlaces de YouTube, el repaso, la elección de voz, la

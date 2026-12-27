@@ -830,9 +830,14 @@ después una especie activa de esa rareza, todas con la misma probabilidad.
 
 - **Retroactivo**: la migración desbloquea los logros nuevos que ya se cumplían, sin celebrarlos. No regala
   cofres por sesiones anteriores.
+- **Lo que falta por descubrir no se revela**: de esas especies `get_bestiary()` manda solo la llave y la rareza. La página
+  enseña la silueta de la etapa 1 en un pedestal liso; el hábitat se ve al obtenerla.
+- **`evolve_pet()` no pide que esté equipada**: la ficha de cualquier criatura que ya llegó a su meta ofrece «Evolucionar».
+- **La barra de experiencia es el total acumulado sobre la meta** (`xp` entre `stage2_xp` o `stage3_xp`): 390 de 700 es 55 %, no
+  el avance desde 150. La cifra, el porcentaje y «Faltan 310 XP» salen de `experience()`, en `bestiary.js`.
 - **Cambiar el catálogo**: nombres, textos, pesos, esencia e `is_active` son datos (con la llave de
-  servicio; el panel solo los lee). Una especie nueva necesita sus dibujos en `assets/pets/` y su sombra en
-  `bestiary.js`.
+  servicio; el panel solo los lee). Una especie nueva necesita sus dibujos en `assets/pets/`, su
+  hábitat en `assets/habitats/` y su sombra en `bestiary.js`.
 
 ### Herramientas de prueba
 
