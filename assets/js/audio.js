@@ -1,5 +1,5 @@
 /*
- * Voces de la sesión de estudio y efectos del Bestiario. Suenan de una en una: la de una tarjeta corta a la
+ * Voces de la sesión de estudio y efectos del Bestiario y del nivel. Suenan de una en una: la de una tarjeta corta a la
  * anterior; las del final se encadenan con una pausa. Con Web Audio las voces ya están
  * decodificadas en memoria; si no se puede, se usa <audio>. Un fallo nunca se muestra.
  * La primera mitad son funciones puras, sin navegador.
@@ -27,7 +27,7 @@ export const POOLS = {
 };
 
 /**
- * Efectos del Bestiario (scripts/generate_bestiary_sfx.py). No los descarga init(): cada pantalla pide
+ * Efectos del Bestiario y el de subir de nivel (scripts/generate_bestiary_sfx.py). No los descarga init(): cada pantalla pide
  * los suyos con prepare() cuando ya se sabe que van a sonar.
  */
 export const SFX = {
@@ -36,6 +36,7 @@ export const SFX = {
         'reveal_common', 'reveal_rare', 'reveal_epic', 'reveal_mythic', 'essence_gain',
     ],
     'sfx/evolution': ['evolve_s2', 'evolve_s3'],
+    'sfx/level': ['level_up'],
     'sfx/pets': SPECIES_KEYS,
 };
 

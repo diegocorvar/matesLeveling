@@ -1,5 +1,5 @@
 """
-Sintetiza los efectos del Bestiario: assets/audio/sfx/<chest|evolution|pets>/<nombre>.mp3, en mono de
+Sintetiza los efectos del Bestiario y el de subir de nivel: assets/audio/sfx/<chest|evolution|level|pets>/<nombre>.mp3, en mono de
 44,1 kHz y 80 kbps, a −17 LUFS y con el pico por debajo de −1,5 dBFS. No usa ninguna grabación.
 
     python scripts/generate_bestiary_sfx.py                       todos
@@ -10,7 +10,7 @@ El mismo código da siempre el mismo sonido: el ruido usa una semilla por nombre
 reescribe si cambió. Siempre deja en .impeccable/capturas/sonidos-cofre/ (fuera de git) los espectrogramas
 y medidas.md, con la duración, el volumen, el pico, el brillo y el peso de cada uno.
 
-Los sonidos están en scripts/audio/: chests.py, evolutions.py y cries.py, hechos con las piezas de synth.py.
+Los sonidos están en scripts/audio/: chests.py, evolutions.py, levels.py y cries.py, hechos con las piezas de synth.py.
 Necesita Python 3.10 o más con numpy, scipy y Pillow, y ffmpeg.
 """
 
@@ -28,7 +28,7 @@ from PIL import Image, ImageDraw
 from scipy.signal import resample_poly, spectrogram
 
 sys.path.insert(0, str(Path(__file__).parent))
-from audio import chests, cries, evolutions  # noqa: E402
+from audio import chests, cries, evolutions, levels  # noqa: E402
 from audio.synth import SR  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,10 +36,10 @@ SFX = ROOT / 'assets/audio/sfx'
 SHEETS = ROOT / '.impeccable/capturas/sonidos-cofre'
 RATE = 44100
 LUFS, LUFS_RANGE, PEAK = -17.0, (-18.0, -16.0), -1.5
-GROUPS = {'chest': chests.SOUNDS, 'evolution': evolutions.SOUNDS, 'pets': cries.SOUNDS}
+GROUPS = {'chest': chests.SOUNDS, 'evolution': evolutions.SOUNDS, 'level': levels.SOUNDS, 'pets': cries.SOUNDS}
 #: Duración permitida, en segundos.
 LENGTHS = {'shake': (0.33, 0.57), 'reveal_common': (0.7, 0.95), 'reveal_rare': (1.0, 1.25), 'reveal_epic': (1.3, 1.65),
-           'reveal_mythic': (1.8, 2.25), 'essence': (0.3, 0.5), 'evolve_s2': (1.4, 1.75), 'evolve_s3': (2.0, 2.45), '': (0.45, 1.0)}
+           'reveal_mythic': (1.8, 2.25), 'essence': (0.3, 0.5), 'evolve_s2': (1.4, 1.75), 'evolve_s3': (2.0, 2.45), 'level_up': (0.9, 1.2), '': (0.45, 1.0)}
 
 
 def ffmpeg(*args, data=None):
