@@ -5,7 +5,7 @@
 -- (assets/js/ranks-theme.js). Sin usuarios ni contraseñas. Los catálogos de logros, criaturas,
 -- cofres y artículos de la tienda no van aquí: los crean sus migraciones, para que lleguen también a
 -- una base que ya tiene datos. Los ajustes de la tienda (10 estrellas por tarjeta, 10 de Polvo Estelar
--- por estrella) entran con el valor por defecto de su columna.
+-- por estrella) entran con el valor por defecto de su columna. Los grupos tampoco van aquí: los crea el profesor.
 --
 -- Solo llena lo que esté vacío, para no deshacer los cambios que el profesor haya hecho.
 -- =============================================================================

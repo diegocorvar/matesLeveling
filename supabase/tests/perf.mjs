@@ -9,6 +9,8 @@ insert into cards(id,deck_id,card_type,front,back_mode) select md5('c'||n)::uuid
 insert into deck_assignments select md5('s'||s)::uuid, md5('d'||d)::uuid from generate_series(1,40) s, generate_series(1,10) d;
 insert into study_sessions(id,student_id,started_at,completed_at) select md5(s||'-'||d)::uuid, md5('s'||s)::uuid, timestamptz '2026-01-05 18:00Z'+d*interval '1 day', timestamptz '2026-01-05 19:00Z'+d*interval '1 day' from generate_series(1,40) s, generate_series(1,250) d;
 insert into study_answers(id,session_id,card_id,answer_mode,outcome,instance_signature,points_awarded) select gen_random_uuid(), md5(s||'-'||d)::uuid, md5('c'||((d*20+k)%600+1))::uuid,'input','correct','a=1',10 from generate_series(1,40) s, generate_series(1,250) d, generate_series(1,20) k;`);
+await q(`insert into groups(id,code,name) values (md5('g')::uuid,'GRUPO1','G'); update students set group_id = md5('g')::uuid;
+insert into group_decks(group_id,deck_id) select md5('g')::uuid, md5('d'||n)::uuid from generate_series(1,10) n;`);
 await c.query('analyze');
 console.log((await q('select count(*) n from study_answers'))[0]);
 const t = async (name, who, sql) => {
@@ -28,6 +30,7 @@ await t('alumno: cola (600 nuevas)', al, 'select * from get_study_queue()');
 await t('alumno: sus tarjetas', al, 'select * from cards');
 await t('alumno: celebraciones pendientes', al, 'select * from get_pending_celebrations()');
 await t('alumno: su bestiario', al, 'select get_bestiary()');
+await t('alumno: 40 compañeros', al, 'select get_classmates()');
 await t('profesor: rango de los 40', pr, 'select * from student_ranks');
 await c.query('begin');
 const z = performance.now();

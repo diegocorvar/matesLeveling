@@ -1,4 +1,4 @@
-/* Clases: el profesor las administra y el alumno solo ve lo habilitado. */
+/* Clases: el profesor las administra y el alumno solo ve lo habilitado. Qué ve cada grupo está en groups_classmates. */
 import { randomUUID as u } from 'node:crypto';
 import { as, check, clone, denied, report } from './db.mjs';
 
@@ -15,7 +15,7 @@ const P = (sql, params) => as(c, 'authenticated', prof, (x) => x(sql, params));
 const A = (sql, params) => as(c, 'authenticated', ana, (x) => x(sql, params));
 const YT = 'dQw4w9WgXcQ';
 const topic = async (title, enabled, order = 0) => (await P(
-    'insert into lesson_topics (title, deck_id, sort_order, is_enabled) values ($1, $2, $3, $4) returning id', [title, deck, order, enabled]))[0].id;
+    "insert into lesson_topics (title, deck_id, sort_order, is_enabled, audience) values ($1, $2, $3, $4, 'all') returning id", [title, deck, order, enabled]))[0].id;
 const video = async (topicId, title, enabled, order = 0) => (await P(
     "insert into lesson_videos (topic_id, title, youtube_video_id, duration_label, sort_order, is_enabled) values ($1, $2, $3, '6:40', $4, $5) returning id",
     [topicId, title, YT, order, enabled]))[0].id;
