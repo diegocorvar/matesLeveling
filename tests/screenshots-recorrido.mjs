@@ -2370,6 +2370,8 @@ scene(VIVO, 'panel-limpio', ALL_SIZES, 'Con el segundo clic: «Bestiario (0 / 15
     same([await sectionTitle(page, 'bestiary'), await sectionTitle(page, 'achievements')], ['Bestiario (0 / 15)', before]);
     if (before === 'Logros (0 / 32)') fail('no tenía logros que conservar');
     await expectText(page, '#student-sandbox .btn-quiet', 'Limpiar bestiario');
+    // desde arriba: al final del desplazamiento, del primer título solo asomaba 1 px bajo el encabezado pegajoso y axe lo mide
+    await page.locator('#student-detail').evaluate((node) => node.scrollTo(0, 0));
     return page;
 });
 
