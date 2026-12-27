@@ -60,7 +60,16 @@ export function assignmentsSection(body, say, student, content) {
         return from && { access: 'included', from, byGroup: true };
     }
 
-    function control(kind, target, label) {
+    /** De dónde sale lo que ve, a la vista: en el teléfono no hay cursor para leerlo en un «title». */
+    function origin(card) {
+        const own = rules.cards.get(card.id);
+        if (own) return `Regla suya para esta tarjeta: ${ACCESS[own]}`;
+        const from = cardRule(card.deckId);
+        if (!from) return 'Ni sus reglas ni su grupo la incluyen';
+        return from.byGroup ? `Del mazo «${from.from.path}» de ${rules.group.code}` : `Por su regla del mazo «${from.from.path}»: ${ACCESS[from.access]}`;
+    }
+
+    function control(kind, target, label, describedBy = null) {
         const { byId } = content;
         const own = (kind === 'deck' ? rules.decks : rules.cards).get(target.id) ?? '';
         const inherited = kind === 'deck' ? inheritedRule(byId, rules.decks, groupDecks(), target.id) : cardRule(target.deckId);
@@ -72,6 +81,7 @@ export function assignmentsSection(body, say, student, content) {
             class: `slim access is-${effective}${own ? ' is-own' : ''}`,
             'data-key': `${kind}-${target.id}`,
             'aria-label': label,
+            'aria-describedby': describedBy,
             title: !own && inherited ? `${inherited.byGroup ? `Por el mazo de ${rules.group.code}:` : 'Por la regla de'} «${inherited.from.path}»` : false,
             onchange: (event) => change(kind, target, event.target.value || null),
         },
@@ -113,9 +123,11 @@ export function assignmentsSection(body, say, student, content) {
 
     function cardItem(card, depth) {
         const front = oneLine(card.front);
+        const source = `origin-${card.id}`;
         return el('li', {}, el('div', { class: 'assign-row is-card', style: `--depth: ${depth}` },
-            el('span', { class: 'assign-name' }, el('span', { class: 'twisty' }), el('span', { class: 'cut', title: front }, front)),
-            control('card', card, `Tarjeta ${front.slice(0, 80)}`)));
+            el('span', { class: 'assign-name' }, el('span', { class: 'twisty' }), el('span', { class: 'assign-text' },
+                el('span', { class: 'clamp', title: front }, front), el('span', { class: 'assign-sub', id: source }, origin(card)))),
+            control('card', card, `Tarjeta ${front.slice(0, 80)}`, source)));
     }
 
     function paint() {

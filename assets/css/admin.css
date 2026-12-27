@@ -1794,6 +1794,19 @@ button.assign-name:hover .cut {
     min-width: 0;
 }
 
+/* dos líneas: bastan para distinguir tarjetas que empiezan igual */
+.clamp {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.assign-row.is-card {
+    padding-block: 0.25rem;
+}
+
 .assign-sub {
     color: var(--muted);
     font-size: 0.75rem;
@@ -2295,8 +2308,16 @@ button.assign-name:hover .cut {
         padding-left: calc(var(--depth) * 0.625rem);
     }
 
+    /* el enunciado a todo lo ancho, y su regla debajo */
     .assign-row.is-card {
-        grid-template-columns: minmax(0, 1fr) 8.5rem;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.25rem;
+        padding-block: 0.375rem;
+    }
+
+    .admin .assign-row.is-card > select {
+        justify-self: end;
+        width: 9.5rem;
     }
 }
 
