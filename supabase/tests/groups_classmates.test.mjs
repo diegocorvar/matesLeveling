@@ -102,7 +102,7 @@ async function main() {
     await reward(zoe, 7, 'stars');
     await reward(zoe, 5, 'perfects');
     const book = await classmates(sofia);
-    const MEMBER = 'display_name,equipped_pet,is_self,level,rank_name,theme_key';
+    const MEMBER = 'avatar_path,display_name,equipped_pet,is_self,level,rank_name,theme_key';
     check('campos de cada uno, exactos', book.members.every((m) => Object.keys(m).sort().join() === MEMBER), Object.keys(book.members[0]).join());
     const pet = book.members.at(-1).equipped_pet;
     check('campos del familiar, exactos', Object.keys(pet).sort().join() === 'description,rarity,species_key,species_name,stage,stage_name', JSON.stringify(pet));
@@ -110,12 +110,69 @@ async function main() {
     check('y son los de verdad', pet.species_name === fox.name && pet.stage === 2 && pet.stage_name === fox.stage_name && pet.rarity === fox.rarity && pet.description === fox.description);
     check('sin familiar, null', book.members[0].equipped_pet === null);
     const text = JSON.stringify(book);
-    check('ningún id', !/[0-9a-f]{8}-[0-9a-f]{4}/.test(text));
-    check('ningún dato de más', !/point|star|perfect|streak|racha|email|correo|username|al\d|essence|stardust|chest|"xp"|avatar/i.test(text.replaceAll(pet.description, '')), text);
+    check('ningún id, sin fotos de por medio', !/[0-9a-f]{8}-[0-9a-f]{4}/.test(text));
+    check('ningún dato de más', !/point|star|perfect|streak|racha|email|correo|username|al\d|essence|stardust|chest|"xp"/i.test(text.replaceAll(pet.description, '')), text);
     check('ni un apellido completo', !/Martínez|Cruz|Prueba|Baja/.test(text));
     const zoeOwn = book.members.at(-1);
     check('rango y nivel', zoeOwn.rank_name === 'Sabio Astral' && zoeOwn.theme_key === 'astral' && zoeOwn.level === 99, JSON.stringify(zoeOwn));
     check('el rango en su género', book.members[1].rank_name === 'Guardiana de la Ecuación' && book.members[1].level === levelFor(1044, 3500).level, JSON.stringify(book.members[1]));
+
+    /* ---------- Fotos: la vigente de quien sale en la lista, y ninguna otra ---------- */
+
+    const upload = async (who) => {
+        const path = `${who}/${u()}.webp`;
+        await as_(who)("insert into storage.objects (bucket_id, name) values ('avatars', $1)", [path]);
+        return path;
+    };
+    const wear = async (who) => {
+        const path = await upload(who);
+        await as_(who)('select update_my_profile((select display_name from students), $1)', [path]);
+        return path;
+    };
+    const readable = async (who) => (await as_(who)("select name from storage.objects where bucket_id = 'avatars'")).map((r) => r.name).sort().join();
+    const list = (...paths) => paths.sort().join();
+    const oldZoe = await upload(zoe);
+    const [fSofia, fZoe, fPrueba, fBruno, fNadie] = [await wear(sofia), await wear(zoe), await wear(prueba), await wear(bruno), await wear(nadie)];
+    // subió su foto antes de que lo dieran de baja
+    const fBaja = `${baja}/${u()}.webp`;
+    await q("insert into storage.objects (bucket_id, name) values ('avatars', $1)", [fBaja]);
+    await q('update students set avatar_path = $1 where id = $2', [fBaja, baja]);
+
+    const pathsOf = async (who) => (await classmates(who)).members.map((m) => m.avatar_path);
+    check('cada quien con su foto; sin ella, null', JSON.stringify(await pathsOf(sofia)) === JSON.stringify([null, fSofia, fZoe]), JSON.stringify(await pathsOf(sofia)));
+    check('con fotos, los mismos campos', (await classmates(sofia)).members.every((m) => Object.keys(m).sort().join() === MEMBER));
+    const withPhotos = JSON.stringify(await classmates(sofia));
+    check('la foto es el único lugar con un id, y solo de quien sale en la lista', withPhotos.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g).length === 4
+        && [prueba, baja, bruno, nadie].every((id) => !withPhotos.includes(id)));
+    check('lee la suya y las vigentes de su grupo: ni la oculta, ni la de la baja, ni la de otro grupo, ni un archivo suelto', await readable(sofia) === list(fSofia, fZoe), await readable(sofia));
+    check('quien no tiene foto también ve las demás', await readable(alvaro) === list(fSofia, fZoe));
+    check('en su carpeta sigue viendo todo lo suyo', await readable(zoe) === list(fSofia, fZoe, oldZoe));
+    check('la cuenta oculta ve a su grupo y a sí misma', await readable(prueba) === list(fSofia, fZoe, fPrueba) && (await pathsOf(prueba))[1] === fPrueba);
+    check('el otro grupo, solo la suya', await readable(bruno) === fBruno);
+    check('sin grupo, solo la suya: dos personas sin grupo no son compañeras', await readable(nadie) === fNadie);
+    check('de baja: ninguna, ni la propia', await readable(baja) === '');
+    check('el profesor, todas', (await P("select 1 from storage.objects")).length === 7);
+    check('sin sesión: ninguna', (await anon('select 1 from storage.objects')).length === 0);
+    check('ver la foto no deja borrarla', (await as_(sofia)('delete from storage.objects where name = $1 returning name', [fZoe])).length === 0);
+    check('ni cambiarla', (await as_(sofia)("update storage.objects set name = $1 where name = $2 returning name", [`${sofia}/${u()}.webp`, fZoe]).catch(() => [])).length === 0);
+    await denied('ni usarla como propia', as_(sofia)("select update_my_profile('Sofía Martínez', $1)", [fZoe]), '22023');
+    await denied('la regla de quién ve a quién no se llama desde fuera', as_(sofia)('select private.visible_classmates()'), '42501');
+    await denied('sin sesión, tampoco la de las fotos', anon('select private.classmate_avatars()'), '42501');
+    check('el bucket sigue privado', (await one("select public from storage.buckets where id = 'avatars'")).public === false);
+
+    await profile(zoe, true);
+    check('al ocultarse, su foto deja de verse en el momento', await readable(sofia) === fSofia && await readable(zoe) === list(fSofia, fZoe, oldZoe));
+    await profile(zoe, false);
+    await place(zoe, agosto.id);
+    check('al cambiar de grupo, la ven los nuevos y ya no los de antes', await readable(sofia) === fSofia && await readable(bruno) === list(fBruno, fZoe));
+    await place(zoe, enero.id);
+    const newZoe = await wear(zoe);
+    check('al cambiar de foto, los demás solo leen la nueva', await readable(sofia) === list(fSofia, newZoe));
+    await archive(enero.id);
+    check('archivado, se siguen viendo entre ellos', await readable(sofia) === list(fSofia, newZoe));
+    await archive(enero.id, false);
+    await P('update students set avatar_path = null where id = $1', [zoe]);
+    check('si el profesor quita una foto, deja de verse', await readable(sofia) === fSofia && (await pathsOf(sofia)).at(-1) === null);
 
     /* ---------- Entre alumnos, RLS sigue cerrada ---------- */
 
