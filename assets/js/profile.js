@@ -17,11 +17,14 @@ const DEFAULT_PHOTO = new URL('../icons/user-profile-photo.webp', import.meta.ur
 
 const $ = (selector) => document.querySelector(selector);
 
-/** La foto del alumno o, sin ella o si el enlace ya no sirve, el icono de siempre. */
-export function paintPhoto(image, url) {
-    image.onerror = () => {
+/**
+ * La foto del alumno o, sin ella o si el enlace ya no sirve, el icono de siempre. renew: cómo pedir otro enlace, una
+ * sola vez, por si el primero venció antes de usarse.
+ */
+export function paintPhoto(image, url, renew = null) {
+    image.onerror = async () => {
         image.onerror = null;
-        paintPhoto(image, null);
+        paintPhoto(image, await renew?.() ?? null);
     };
     image.src = url ?? DEFAULT_PHOTO;
     image.classList.toggle('is-photo', Boolean(url));

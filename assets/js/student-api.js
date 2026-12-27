@@ -211,7 +211,8 @@ export async function getLessons() {
 
 /**
  * { group: { code, name, is_archived } o null, members: [...] }, ya en orden alfabético. El servidor decide quién sale y
- * qué se sabe de cada quien: nunca puntos, premios ni identificadores.
+ * qué se sabe de cada quien: nunca puntos ni premios. avatar_path empieza con el id de su dueño: solo sirve para pedir
+ * el enlace de su foto, y ni se muestra ni se guarda.
  */
 const askClassmates = async () => (await rpc('get_classmates')) ?? { group: null, members: [] };
 
@@ -476,6 +477,18 @@ export async function getPhotoUrl(path) {
     } catch (error) {
         console.warn(`Sin foto: ${error.message}`);
         return null;
+    }
+}
+
+/** Lo mismo para varias, en una sola petición: Map de ruta a enlace, sin las que no se pudo. Nunca falla. */
+export async function getPhotoUrls(paths) {
+    if (!paths.length) return new Map();
+    try {
+        const links = await run(db().storage.from(AVATARS).createSignedUrls(paths, PHOTO_LINK_SECONDS));
+        return new Map(links.filter((link) => link.signedUrl).map((link) => [link.path, link.signedUrl]));
+    } catch (error) {
+        console.warn(`Sin fotos: ${error.message}`);
+        return new Map();
     }
 }
 
