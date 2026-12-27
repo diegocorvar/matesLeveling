@@ -2657,7 +2657,7 @@ button.assign-name:hover .cut {
 
 @media (max-width: 52rem), (pointer: coarse) {
     body.admin {
-        --control: 2.5rem;
+        --control: 2.75rem; /* 44 px: lo que mide todo lo que se toca */
         --field-size: 1rem; /* 16px evita el zoom automático en iOS */
         --row: 2.75rem;
     }
@@ -2857,6 +2857,58 @@ button.assign-name:hover .cut {
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
+    }
+}
+
+/* ---------- Con el dedo: también lo que tenía tamaño propio ---------- */
+
+@media (max-width: 52rem), (pointer: coarse) {
+    button.twisty,
+    .chip button {
+        width: var(--control);
+        height: var(--control);
+    }
+
+    .tabs a {
+        justify-content: center;
+        min-width: var(--control);
+    }
+
+    .tool {
+        min-width: var(--control);
+    }
+
+    .advanced summary {
+        padding-block: 0.75rem;
+    }
+
+    .crumbs a,
+    .exit {
+        display: inline-flex;
+        align-items: center;
+        min-width: var(--control);
+        min-height: var(--control);
+    }
+
+    .deck-name {
+        min-width: var(--control);
+        min-height: var(--control);
+        height: auto;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+}
+
+/* en el teléfono, las cifras de Mazos ceden sitio al nombre, que ahora carga un «+» de 44 px */
+@media (max-width: 30rem) {
+    .deck-table .num {
+        width: 2.5rem;
+        padding-inline: 0.125rem;
+    }
+
+    .deck-cell > div {
+        gap: 0;
+        padding-left: calc(var(--depth) * 0.75rem);
     }
 }
 
