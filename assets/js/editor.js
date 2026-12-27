@@ -4,17 +4,22 @@
  */
 
 import {
-    generate, findDivisors, isValidName, looksLikeMath,
+    generate, findDivisors, isValidName, looksLikeComparison, looksLikeMath,
     renameInField, renameInExpression,
 } from './math-engine.js';
-import { createTemplate } from './templates.js';
+import { backIsOptional, createTemplate, hasChoices, starters } from './templates.js';
 import { resolveAnswer } from './answer-checker.js';
-import { confirmClick, el, failed, icon } from './admin-ui.js';
+import { confirmClick, el, failed, icon, place } from './admin-ui.js';
+import { paint } from './math-view.js';
 
-const plain = (tex) => tex.replace(/\\sqrt\{([^}]*)\}/g, '√$1').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
+const plain = (tex) => tex.replace(/(\d)\\frac/g, '$1 \\frac').replace(/\\sqrt\{([^}]*)\}/g, '√$1').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
     .replace(/\\pm ?/g, '±').replace(/\\(left|right)/g, '');
 
-const MODE_NAMES = { input: 'Teclado matemático', multiple_choice: 'Opción múltiple', self_grade: 'Autoevaluación' };
+const MODE_NAMES = {
+    input: 'Teclado matemático', multiple_choice: 'Opción múltiple', self_grade: 'Autoevaluación',
+    comparison: 'Comparación', fraction: 'Fracción en dos casillas',
+};
+const MAX_CHOICES = 4;
 
 /** Por qué el modo elegido no se puede usar con esta instancia; '' si no hay problema. */
 function modeProblem(wanted, plan) {
@@ -55,6 +60,19 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         ui.status.classList.toggle('is-error', isError);
     }
 
+    /** Las opciones de una estática, como se ven en el formulario: { text }. */
+    let choices = [];
+    let correctChoice = null;
+
+    /** Qué les falta a las opciones; '' si están bien. */
+    function choicesProblem() {
+        const texts = choices.map((choice) => choice.text.trim()).filter(Boolean);
+        if (texts.length < 2) return 'Escribe al menos 2 opciones.';
+        if (!correctChoice?.text.trim()) return 'Marca como correcta una opción escrita.';
+        const repeated = texts.find((text, i) => texts.indexOf(text) !== i);
+        return repeated ? `Hay dos opciones iguales: «${repeated}».` : '';
+    }
+
     const isSelfGraded = () => form.answerMode === 'self_grade'
         || (form.answerMode === 'auto' && form.type === 'static');
 
@@ -63,8 +81,9 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         const plan = resolveAnswer(form, instance);
         const problem = modeProblem(form.answerMode, plan);
         if (problem) return problem;
-        const notes = [`Se responde con: ${MODE_NAMES[plan.mode]}.`];
-        if (plan.mode !== 'self_grade' && instance.solution.tex) notes.push(`Valida: ${plain(instance.solution.tex)}.`);
+        const notes = [`Se responde con: ${MODE_NAMES[plan.widget ?? plan.mode]}.`];
+        if (instance.options) notes.push(`Correcta: ${instance.options[0].source}`);
+        else if (plan.mode !== 'self_grade' && instance.solution.tex) notes.push(`Valida: ${plain(instance.solution.tex)}.`);
         else if (plan.mode === 'self_grade' && !isSelfGraded()) {
             notes.push('Para que se corrija sola, escribe «Valor a validar».');
         }
@@ -84,15 +103,6 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         previewTimer = setTimeout(renderPreview, 150);
     }
 
-    function paint(container, parts) {
-        container.replaceChildren(...parts.map((part) => {
-            if (part.text !== undefined) return document.createTextNode(part.text);
-            const span = el('span', { class: 'math' });
-            globalThis.katex.render(part.tex, span, { throwOnError: false, displayMode: false });
-            return span;
-        }));
-    }
-
     function syncDivisors() {
         if (form.type !== 'dynamic') return;
         const divisors = findDivisors(form);
@@ -108,6 +118,7 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         clearTimeout(previewTimer);
         syncDivisors();
         ui.previewError.hidden = true;
+        ui.previewOptions.hidden = true;
         ui.previewInfo.textContent = '';
         ui.answerInfo.textContent = '';
         const empty = !form.front.trim();
@@ -119,11 +130,21 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
             return null;
         }
         try {
-            const instance = generate(form, { seed });
+            const pending = hasChoices(form) ? choicesProblem() : '';
+            // con las opciones a medias, el Anverso ya se puede ver
+            const instance = generate(pending ? { ...form, answerMode: 'self_grade' } : form, { seed });
             lastSignature = instance.signature;
             paint(ui.previewFront, instance.front);
             paint(ui.previewBack, instance.back);
-            ui.answerInfo.textContent = answerSummary(instance);
+            ui.answerInfo.textContent = pending || answerSummary(instance);
+            if (instance.options) {
+                ui.previewOptions.replaceChildren(...choices.filter((choice) => choice.text.trim()).map(({ text }) => {
+                    const item = el('li', {});
+                    paint(item, instance.options.find((option) => option.source === text.trim()).parts);
+                    return item;
+                }));
+                ui.previewOptions.hidden = false;
+            }
             const notes = [];
             if (instance.values.length) {
                 notes.push(`Valores: ${instance.values.map((v) => `${v.name} = ${plain(v.tex)}`).join(', ')}.`);
@@ -307,6 +328,70 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         touch();
     }
 
+    /* ---------- Opciones de una estática ---------- */
+
+    /** Pasa las opciones a la plantilla: la correcta es el «Valor a validar» y las demás, su lista. */
+    function syncChoices() {
+        form.answerValue = correctChoice?.text ?? '';
+        form.choices = choices.filter((choice) => choice !== correctChoice).map((choice) => choice.text);
+    }
+
+    function setChoices(texts, correct = 0) {
+        choices = texts.map((text) => ({ text }));
+        while (choices.length < 2) choices.push({ text: '' });
+        correctChoice = choices[correct];
+        syncChoices();
+        renderChoices();
+    }
+
+    function choiceRow(choice, index) {
+        const field = el('input', {
+            type: 'text', class: 'code', value: choice.text, maxlength: 120, spellcheck: 'false', autocomplete: 'off',
+            'aria-label': `Opción ${index + 1}`,
+            oninput: (event) => {
+                choice.text = event.target.value;
+                syncChoices();
+                syncVisibility();
+                touch();
+            },
+            onfocus: (event) => { activeField = event.target; },
+        });
+        return el('div', { class: 'choice' },
+            el('label', { class: 'check', title: 'Es la correcta' }, el('input', {
+                type: 'radio', name: `${kind}-correct`, checked: choice === correctChoice, 'aria-label': `La opción ${index + 1} es la correcta`,
+                onchange: () => {
+                    correctChoice = choice;
+                    syncChoices();
+                    touch();
+                },
+            })),
+            field,
+            el('button', {
+                type: 'button', class: 'btn btn-icon', title: 'Quitar opción', 'aria-label': `Quitar opción ${index + 1}`,
+                disabled: choices.length <= 2,
+                onclick: () => {
+                    choices.splice(index, 1);
+                    if (choice === correctChoice) [correctChoice] = choices;
+                    syncChoices();
+                    renderChoices();
+                    ui.choices.querySelectorAll('input[type=text]')[Math.min(index, choices.length - 1)].focus();
+                    touch();
+                },
+            }, icon('close')));
+    }
+
+    function renderChoices() {
+        if (ui.choices.contains(activeField)) activeField = ui.front;
+        ui.choices.replaceChildren(...choices.map(choiceRow));
+        ui.addChoice.hidden = choices.length >= MAX_CHOICES;
+    }
+
+    /** Al entrar en este modo se aprovecha lo que ya había escrito: el valor a validar, o el Reverso. */
+    function openChoices() {
+        const back = form.back.trim().replace(/^\$([^$]*)\$$/, '$1');
+        setChoices([form.answerValue || (back.length <= 120 && !back.includes('\n') ? back : ''), ...form.choices.slice(0, MAX_CHOICES - 1)]);
+    }
+
     /* ---------- Inserción en el cursor ---------- */
 
     /** ¿El cursor está dentro de $…$ o de {{…}}? */
@@ -332,10 +417,10 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
     function insertMath(before, after = '') {
         const field = activeField;
         // el valor a validar y los distractores ya son matemáticas: sin $…$
-        if (field === ui.answerValue || field === ui.distractors) return replaceSelection(before, after);
+        if (field === ui.answerValue || field === ui.distractors || ui.choices.contains(field)) return replaceSelection(before, after);
         const { inMath, inCalc } = cursorContext(field.value, field.selectionStart);
         // un campo que ya es pura operación no necesita $…$
-        const pureMath = !field.value.includes('$') && field.value.trim() !== '' && looksLikeMath(field.value);
+        const pureMath = !field.value.includes('$') && field.value.trim() !== '' && (looksLikeMath(field.value) || looksLikeComparison(field.value));
         if (inMath || inCalc || pureMath) replaceSelection(before, after);
         else replaceSelection(`$${before}`, `${after}$`);
     }
@@ -349,6 +434,9 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
             root: ['root(3, ', ')'],
             abs: ['abs(', ')'],
             paren: ['(', ')'],
+            // con variables, cada número va en su lugar; en una estática se escribe como a mano
+            mixed: form.type === 'dynamic' ? ['mixed(', ', 1, 3)'] : ['2 1/3'],
+            blank: [' _ '],
         }[snippet];
         if (wrap) {
             insertMath(...wrap);
@@ -421,14 +509,21 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         root.querySelectorAll('[data-dynamic]').forEach((node) => { node.hidden = isStatic; });
         const manual = isStatic || form.backMode === 'manual';
         ui.back.hidden = !manual;
+        ui.backNote.hidden = !backIsOptional({ ...form, answerValue: '-' });
         ui.autoNote.hidden = manual;
         ui.decimalField.hidden = manual;
         if (!manual && activeField === ui.back) activeField = ui.front;
 
         const self = isSelfGraded();
+        const listed = hasChoices(form);
+        const comparing = form.answerMode === 'comparison';
         ui.selfNote.hidden = !self;
-        ui.answerFields.hidden = self;
-        if (self && (activeField === ui.answerValue || activeField === ui.distractors)) activeField = ui.front;
+        ui.comparisonNote.hidden = !comparing;
+        ui.fractionNote.hidden = form.answerMode !== 'fraction';
+        ui.choicesBox.hidden = !listed;
+        ui.answerFields.hidden = self || listed || comparing;
+        ui.distractorsBox.hidden = form.answerMode === 'fraction';
+        if (activeField.closest('[hidden]')) activeField = ui.front;
     }
 
     function setCollapsed(section, collapsed) {
@@ -458,6 +553,7 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         renderDecks();
         renderVariables();
         renderTags();
+        if (hasChoices(form)) openChoices();
         syncVisibility();
         showAnswer(false);
         renderPreview();
@@ -485,7 +581,8 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         const manual = form.type === 'static' || form.backMode === 'manual';
         if (!form.deckId) return 'Crea primero un mazo en «Mazos».';
         if (!form.front.trim()) return 'Falta el Anverso.';
-        if (manual && !form.back.trim()) return 'Falta el Reverso.';
+        if (hasChoices(form) && choicesProblem()) return choicesProblem();
+        if (manual && !backIsOptional(form) && !form.back.trim()) return 'Falta el Reverso.';
         try {
             // varias semillas, para no guardar una plantilla que falla a veces
             for (let i = 1; i <= 25; i++) {
@@ -541,7 +638,10 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
 
     function bind(element, event, key, read = (node) => node.value) {
         element.addEventListener(event, () => {
+            const listed = hasChoices(form);
             form[key] = read(element);
+            if (hasChoices(form) && !listed) openChoices();
+            else if (listed && !hasChoices(form)) ui.answerValue.value = form.answerValue;
             syncVisibility();
             syncVariablesSection();
             touch();
@@ -577,6 +677,42 @@ export function createEditor(root, { kind, decks, saveCard, onSaved }) {
         button.addEventListener('click', () => insertSnippet(button.dataset.snippet));
     });
     ui.addVariable.addEventListener('click', addVariable);
+    ui.addChoice.addEventListener('click', () => {
+        choices.push({ text: '' });
+        syncChoices();
+        renderChoices();
+        ui.choices.querySelector('.choice:last-child input[type=text]').focus();
+        touch();
+    });
+    ui.signChoices.addEventListener('click', () => {
+        const chosen = Math.max(0, ['<', '=', '>'].indexOf(correctChoice?.text.trim()));
+        setChoices(['<', '=', '>'], chosen);
+        ui.choices.querySelectorAll('input[type=radio]')[chosen].focus();
+        touch();
+    });
+
+    /** Carga un punto de partida en el formulario, sin guardarlo. */
+    function useStarter({ name, card }) {
+        document.getElementById('starter-menu').hidePopover();
+        form = createTemplate({ ...card, deckId: form.deckId });
+        editingId = null;
+        fillForm();
+        dirty = true;
+        say(`Plantilla «${name}» lista: ajusta los números y pulsa «Agregar».`);
+        ui.front.focus();
+    }
+    ui.starters?.addEventListener('click', () => {
+        const menu = document.getElementById('starter-menu');
+        menu.replaceChildren(...starters().map((starter) => el('button', {
+            type: 'button',
+            onclick: (event) => {
+                if (dirty) confirmClick(event.currentTarget, '¿Reemplazar lo escrito?', () => useStarter(starter));
+                else useStarter(starter);
+            },
+        }, starter.name)));
+        place(menu, ui.starters);
+        menu.firstElementChild.focus();
+    });
 
     root.querySelectorAll('.section').forEach((section) => {
         const toggle = section.querySelector('.section-toggle');

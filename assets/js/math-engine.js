@@ -1118,8 +1118,11 @@ export function seededRandom(seed) {
     };
 }
 
-/** Las opciones equivocadas que escribió el autor. */
-const wrongOptions = (tpl) => (tpl.choices?.length ? tpl.choices : splitList(tpl.distractors ?? ''));
+/** Las opciones equivocadas que escribió el autor: una lista en las estáticas de opción múltiple. */
+function wrongOptions(tpl) {
+    const listed = tpl.type === 'static' && tpl.answerMode === 'multiple_choice' && tpl.choices?.length;
+    return listed ? tpl.choices.map((text) => text.trim()).filter(Boolean) : splitList(tpl.distractors ?? '');
+}
 
 /** Una opción de tarjeta estática, tal cual se escribió. Lo que no es una operación es texto. */
 function literalOption(source, src = source) {

@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
         integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" crossorigin="anonymous">
     <link rel="stylesheet" href="./assets/css/styles.css">
+    <link rel="stylesheet" href="./assets/css/fractions.css">
     <link rel="stylesheet" href="./assets/css/admin.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"
         integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
@@ -278,6 +279,7 @@
                 <button type="button" class="btn tool tool-random" data-el="addVariable" data-dynamic title="Insertar un número aleatorio">+ Random</button>
                 <span class="sep" aria-hidden="true" data-dynamic></span>
                 <button type="button" class="btn tool" data-snippet="frac" title="Fracción" aria-label="Fracción"><span class="stack-frac" aria-hidden="true"></span></button>
+                <button type="button" class="btn tool" data-snippet="mixed" title="Fracción mixta" aria-label="Fracción mixta"><span class="glyph" data-glyph="2" aria-hidden="true"></span><span class="stack-frac" aria-hidden="true"></span></button>
                 <button type="button" class="btn tool" data-snippet="pow" title="Potencia" aria-label="Potencia"><span class="glyph" data-glyph="xⁿ" aria-hidden="true"></span></button>
                 <button type="button" class="btn tool" data-snippet="sqrt" title="Raíz cuadrada" aria-label="Raíz cuadrada">√</button>
                 <button type="button" class="btn tool" data-snippet="root" title="Raíz n-ésima" aria-label="Raíz n-ésima">ⁿ√</button>
@@ -287,6 +289,7 @@
                 <button type="button" class="btn tool" data-snippet="div" title="División" aria-label="División">÷</button>
                 <button type="button" class="btn tool" data-snippet="pm" title="Más o menos" aria-label="Más o menos">±</button>
                 <button type="button" class="btn tool" data-snippet="x" title="Variable algebraica x" aria-label="Variable x"><i>x</i></button>
+                <button type="button" class="btn tool" data-snippet="blank" title="Hueco para el signo de una comparación" aria-label="Hueco para el signo de una comparación"><span class="blank-box" aria-hidden="true"></span></button>
                 <button type="button" class="btn tool tool-help" popovertarget="syntax-help" title="Ayuda de sintaxis" aria-label="Ayuda de sintaxis">?</button>
             </div>
         </div>
@@ -320,6 +323,7 @@
                         <p class="auto-note" data-el="autoNote">Se calcula a partir de la operación del Anverso, en fracciones exactas.</p>
                         <textarea data-el="back" rows="2" maxlength="2000" spellcheck="false" aria-label="Reverso"
                             placeholder="$x = {{= x}}$"></textarea>
+                        <p class="auto-note" data-el="backNote">Opcional: una explicación. Si lo dejas vacío, el alumno ve solo la respuesta.</p>
                     </div>
                 </section>
 
@@ -331,12 +335,24 @@
                                 <option value="auto">Automático</option>
                                 <option value="input">Teclado matemático</option>
                                 <option value="multiple_choice">Opción múltiple</option>
+                                <option value="comparison">Comparación (&lt;, =, &gt;)</option>
+                                <option value="fraction">Fracción (dos casillas)</option>
                                 <option value="self_grade">Autoevaluación</option>
                             </select>
                         </div>
                     </div>
                     <div class="section-body">
                         <p class="auto-note" data-el="selfNote">El alumno ve la respuesta y elige «Otra vez», «Difícil», «Bien» o «Fácil».</p>
+                        <p class="auto-note" data-el="comparisonNote">Escribe «_» donde va el signo: <code>$5 _ 1$</code>. El alumno elige &lt;, = o &gt;, y el correcto se calcula solo.</p>
+                        <p class="auto-note" data-el="fractionNote">El alumno escribe numerador y denominador. Una mixta va con un espacio: <code>$2 1/3$</code> o <code>$-2 1/3$</code>.<span data-dynamic> Con variables: <code>$mixed({{w}}, {{n}}, {{d}})$</code>.</span></p>
+                        <fieldset class="choices" data-el="choicesBox">
+                            <legend>De 2 a 4 opciones. Marca la correcta.</legend>
+                            <div data-el="choices"></div>
+                            <div class="choices-foot">
+                                <button type="button" class="btn" data-el="addChoice">+ Opción</button>
+                                <button type="button" class="btn btn-quiet" data-el="signChoices">Usar &lt;, =, &gt;</button>
+                            </div>
+                        </fieldset>
                         <div data-el="answerFields">
                             <div class="answer-row">
                                 <label class="answer-value"><span>Valor a validar</span>
@@ -397,6 +413,7 @@
                     <p class="preview-error" data-el="previewError" role="alert" hidden></p>
                     <div class="card-face">
                         <div class="face" data-el="previewFront"></div>
+                        <ul class="preview-options" data-el="previewOptions" aria-label="Opciones" hidden></ul>
                         <div class="face face-back" data-el="previewBack" hidden></div>
                     </div>
                     <p class="preview-info" data-el="answerInfo"></p>
@@ -408,6 +425,7 @@
         <div class="actionbar">
             <p class="status" data-el="status" role="status"></p>
             <button type="button" class="btn btn-quiet" data-el="examples" data-examples data-for="add">Cargar ejemplos</button>
+            <button type="button" class="btn" data-el="starters" data-for="add">Plantillas</button>
             <button type="button" class="btn" data-el="clear" data-for="add">Limpiar</button>
             <button type="button" class="btn btn-quiet btn-danger" data-el="remove" data-for="browse">Eliminar</button>
             <button type="button" class="btn" data-el="archive" data-for="browse">Archivar</button>
@@ -420,6 +438,9 @@
         <p>Lo que va entre <code>$…$</code> se dibuja como matemáticas. Lo demás es texto.</p>
         <dl>
             <dt><code>frac(a, b)</code> o <code>a/b</code></dt><dd>Fracción apilada</dd>
+            <dt><code>2 1/3</code>, <code>-2 1/3</code></dt><dd>Fracción mixta: entero, espacio y fracción. El signo es de toda ella: −7/3</dd>
+            <dt><code>mixed({{w}}, {{n}}, {{d}})</code></dt><dd>Mixta con variables</dd>
+            <dt><code>5 _ 1</code></dt><dd>Hueco para &lt;, = o &gt;, en modo «Comparación»</dd>
             <dt><code>x^2</code>, <code>x^(n+1)</code></dt><dd>Potencia</dd>
             <dt><code>sqrt(9)</code> o <code>√9</code></dt><dd>Raíz cuadrada</dd>
             <dt><code>root(3, 8)</code></dt><dd>Raíz n-ésima (índice, número)</dd>
@@ -438,6 +459,8 @@
         <button type="button" data-action="restore">Restaurar mazo</button>
         <button type="button" data-action="delete" class="danger">Eliminar mazo</button>
     </div>
+
+    <div class="popover menu starter-menu" id="starter-menu" popover aria-label="Plantillas dinámicas"></div>
 
     <dialog class="confirm" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
         <h2 id="confirm-title"></h2>
