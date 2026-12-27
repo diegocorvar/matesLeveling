@@ -6,6 +6,7 @@ import { loadPage } from './load-state.js';
 import { mexicoDay } from './srs.js';
 import { RANKS, weekDays, weekHint, weekView } from './gamification.js';
 import { applyTheme, decorateBar, frameSvg, setPalettes } from './ranks-theme.js';
+import { levelFor, levelHint } from './levels.js';
 import { cryOf, sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
 import { badgeSvg, recentFirst } from './achievement-emblems.js';
@@ -54,7 +55,7 @@ function renderWeek(data) {
     }));
 }
 
-function renderRank({ name, themeKey, next, missing, progress }) {
+function renderRank({ name, themeKey, next, missing, progress, level }) {
     const message = next
         ? `${missing === 1 ? 'Falta' : 'Faltan'} ${count(missing, 'punto', 'puntos')}`
         : 'Rango máximo alcanzado';
@@ -69,11 +70,25 @@ function renderRank({ name, themeKey, next, missing, progress }) {
     bar.setAttribute('aria-valuetext', `${progress} %. ${message}`);
     bar.style.setProperty('--rank-progress', progress / 100);
 
+    renderLevel(level);
+
     shown.themeKey = themeKey;
     applyTheme($('#rank-card'), themeKey);
     decorateBar($('#rank-bar'), themeKey);
     $('#avatar .avatar-frame')?.remove();
     $('#avatar').insertAdjacentHTML('beforeend', frameSvg(themeKey));
+}
+
+/** El nivel, del 1 al 100: la meta cercana mientras falta mucho para el siguiente rango. */
+function renderLevel(state) {
+    $('#level').hidden = !state;
+    if (!state) return;
+    const hint = levelHint(state);
+    $('#level-badge').textContent = `Nivel ${state.level}`;
+    $('#level-hint').textContent = hint;
+    $('#level-bar').setAttribute('aria-valuenow', state.progressPct);
+    $('#level-bar').setAttribute('aria-valuetext', `Nivel ${state.level}. ${hint}`);
+    $('#level-bar').style.setProperty('--done', state.progressPct / 100);
 }
 
 function renderTotals(totals, starCard) {
@@ -257,12 +272,16 @@ function previewHome() {
     const asked = Number(params.get('progress') || 65);
     const progress = next && Number.isFinite(asked) ? Math.min(100, Math.max(0, Math.round(asked))) : 100;
     const missing = next ? Math.max(1, Math.round((next.min - current.min) * (1 - progress / 100))) : 0;
+    const points = next ? next.min - missing : current.min;
     const days = weekDays(mexicoDay());
     return {
         themes: [],
-        rank: { name: nameOf(current), themeKey: current.themeKey, next: next && { name: nameOf(next) }, missing, progress },
+        rank: {
+            name: nameOf(current), themeKey: current.themeKey, next: next && { name: nameOf(next) }, missing, progress,
+            level: levelFor(points, RANKS.at(-1).min),
+        },
         study: { daily: 7, extended: 0, extendedNew: 0, unclosed: false, hasCards: true },
-        totals: { points: next ? next.min - missing : current.min, stars: 14, perfects: 9, app_perfects: 6, manual_perfects: 3 },
+        totals: { points, stars: 14, perfects: 9, app_perfects: 6, manual_perfects: 3 },
         starCard: { on_card: 6, pending_delivery: 1 },
         week: { active: days.slice(0, 3), perfect: days.slice(1, 2), stars: 1 },
         news: [],

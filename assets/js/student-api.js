@@ -8,6 +8,7 @@ import { ApiError, getClient, run } from './supabase-client.js';
 import { uuid } from './outbox.js';
 import { mexicoDay } from './srs.js';
 import { weekDays } from './gamification.js';
+import { levelFor } from './levels.js';
 import { fromRow } from './templates.js';
 
 const AVATARS = 'avatars';
@@ -30,7 +31,10 @@ async function getRanks() {
 
 const nameFor = (names, gender) => (names.find((n) => n.gender === gender) ?? names.find((n) => n.gender === 'male'))?.name ?? '';
 
-/** Junta la fila de student_ranks con el catálogo, que es quien sabe cómo se llama el siguiente. */
+/**
+ * Junta la fila de student_ranks con el catálogo, que es quien sabe cómo se llama el siguiente y cuánto pide
+ * el último: de ahí sale el nivel.
+ */
 export function rankState(row, ranks, gender) {
     const points = row.points;
     const next = ranks.find((rank) => rank.min_points === row.next_min_points) ?? null;
@@ -41,6 +45,7 @@ export function rankState(row, ranks, gender) {
         next: next && { name: nameFor(next.rank_names, gender) },
         missing: next ? next.min_points - points : 0,
         progress: next ? Math.max(0, Math.floor(((points - row.min_points) / span) * 100)) : 100,
+        level: levelFor(points, ranks.at(-1)?.min_points),
     };
 }
 

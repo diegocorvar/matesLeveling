@@ -36,6 +36,14 @@ test('en el último rango no hay siguiente', () => {
     assert.deepEqual([next, missing, progress], [null, 0, 100]);
 });
 
+test('el nivel sale de los puntos y del último rango que haya en la base', () => {
+    const row = { points: 2300, rank_name: 'x', theme_key: 'astral', min_points: 2300, next_min_points: 3500 };
+    assert.equal(rankState(row, RANK_ROWS, 'male').level.level, 75);
+    const raised = [...RANK_ROWS, { ...RANK_ROWS.at(-1), min_points: 5000 }];
+    assert.ok(rankState(row, raised, 'male').level.level < 75);
+    assert.equal(rankState({ ...row, points: 5000 }, raised, 'male').level.isMax, true);
+});
+
 test('cada rango de la vista previa tiene su dibujo', () => {
     assert.deepEqual(RANKS.map((rank) => rank.themeKey), THEME_KEYS);
 });
