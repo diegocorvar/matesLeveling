@@ -95,10 +95,12 @@ mute.addEventListener('click', () => {
 function renderCompanion() {
     const pet = equipped();
     const next = pet && nextStage(pet, book);
-    $('#companion').classList.toggle('is-empty', !pet);
     $('#companion').className = `companion${pet ? ` rarity-${pet.rarity}` : ' is-empty'}`;
-    if (pet) $('#companion-art').replaceChildren(cryButton(pet, pet.stage));
-    else $('#companion-art').innerHTML = chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
+    $('#companion-art').className = `companion-art${pet ? ' scene is-faded' : ' pedestal'}`;
+    if (pet) {
+        $('#companion-art').innerHTML = habitat(pet.key);
+        $('#companion-art').append(cryButton(pet, pet.stage));
+    } else $('#companion-art').innerHTML = chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
     $('#companion-name').textContent = pet ? stageName(pet) : 'Todavía no tienes familiar';
     $('#companion-stage').textContent = pet ? `${pet.name}, etapa ${pet.stage} de ${LAST_STAGE}` : '';
 
@@ -186,12 +188,14 @@ $('#invest-go').addEventListener('click', ({ currentTarget }) => act(currentTarg
     ($('#evolve').hidden ? $('#invest-toggle') : $('#evolve')).focus();
 }));
 
-$('#evolve').addEventListener('click', ({ currentTarget }) => act(currentTarget, async () => {
-    const pet = equipped();
+/** Evoluciona a esa criatura, esté equipada o no, y lo celebra. */
+const evolve = (button, pet) => act(button, async () => {
     const { stage, stage_name: title, new_achievements: unlocked } = await evolvePet(pet.key);
     const evolution = { kind: 'evolution', species_key: pet.key, rarity: pet.rarity, stage, title, refs: [] };
     await present(withAchievements([evolution], unlocked));
-}));
+});
+
+$('#evolve').addEventListener('click', ({ currentTarget }) => evolve(currentTarget, equipped()));
 
 /* ---------- Cofres, esencia y probabilidades ---------- */
 
@@ -266,16 +270,31 @@ function stageMarks(stage) {
     return marks;
 }
 
+/** La barra de experiencia con su texto debajo, del color de la rareza. text: 'label' o 'detail'. */
+function xpBar(pet, text) {
+    const xp = experience(pet, book);
+    const bar = create('div', 'xp-bar');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', `Experiencia de ${pet.name}`);
+    bar.setAttribute('aria-valuemin', 0);
+    bar.setAttribute('aria-valuemax', xp.goal);
+    bar.setAttribute('aria-valuenow', xp.now);
+    bar.setAttribute('aria-valuetext', xp.spoken);
+    bar.style.setProperty('--done', xp.progress);
+    bar.append(create('span'));
+    return [bar, create('p', `xp-text is-${xp.state}`, xp[text])];
+}
+
 function petCell(pet) {
     const cell = create('li', `pet rarity-${pet.rarity}${pet.owned ? ' is-owned' : ''}${pet.is_equipped ? ' is-equipped' : ''}`);
     cell.dataset.pet = pet.key;
-    const face = create(pet.owned ? 'button' : 'div', 'pet-face');
-    face.innerHTML = `<span class="pedestal">${petSprite(pet.key, pet.owned ? pet.stage : 1, { unknown: !pet.owned })}</span>`;
+    const face = create('button', 'pet-face');
+    face.type = 'button';
+    face.setAttribute('aria-haspopup', 'dialog');
+    // sin descubrir no se enseña dónde vive: solo el pedestal liso
+    face.innerHTML = `<span class="pedestal scene">${pet.owned ? habitat(pet.key) : ''}${petSprite(pet.key, pet.owned ? pet.stage : 1, { unknown: !pet.owned })}</span>`;
     const name = create('span', 'pet-name', pet.owned ? pet.name : '???');
-    if (pet.owned) {
-        face.type = 'button';
-        face.setAttribute('aria-haspopup', 'dialog');
-    } else {
+    if (!pet.owned) {
         // «???» no se lee en voz alta
         name.setAttribute('aria-hidden', 'true');
         face.append(create('span', 'sr-only', 'Especie sin descubrir'));
@@ -283,7 +302,7 @@ function petCell(pet) {
     face.append(name);
     cell.append(face, create('p', 'pet-rarity', PET_RARITIES[pet.rarity]));
     if (!pet.owned) return cell;
-    cell.append(stageMarks(pet.stage));
+    cell.append(stageMarks(pet.stage), ...xpBar(pet, 'label'));
     if (pet.is_equipped) {
         cell.append(create('p', 'pet-equipped', 'Equipada'));
     } else {
@@ -320,6 +339,16 @@ function filterBy(change) {
     $('#collection-status').textContent = `Rareza: ${rarityLabel(rarity)}. ${shown ? `${count(shown, 'especie', 'especies')}.` : emptyCollection(filters)}`;
 }
 
+$('#filter-rarity').addEventListener('click', () => { if (book) filterBy({ rarity: nextRarity(filters.rarity) }); });
+$('#filter-state').addEventListener('click', ({ target }) => {
+    const button = target.closest('button');
+    if (button && book) filterBy({ state: button.dataset.state });
+});
+$('#collection-reset').addEventListener('click', () => {
+    filterBy({ rarity: 'all', state: 'all' });
+    $('#filter-rarity').focus();
+});
+
 /** Equipa y deja el foco en la misma criatura. */
 const equip = (button, key) => act(button, async () => {
     await equipPet(key);
@@ -339,49 +368,85 @@ $('#pet-grid').addEventListener('click', ({ target }) => {
         const pet = book.species.find((one) => one.key === key);
         openSheet(pet);
         // salta la de la ficha: la de la colección ya quedó detrás
-$('#filter-rarity').addEventListener('click', () => { if (book) filterBy({ rarity: nextRarity(filters.rarity) }); });
-$('#filter-state').addEventListener('click', ({ target }) => {
-    const button = target.closest('button');
-    if (button && book) filterBy({ state: button.dataset.state });
-});
-$('#collection-reset').addEventListener('click', () => {
-    filterBy({ rarity: 'all', state: 'all' });
-    $('#filter-rarity').focus();
-});
-
-        cry($(`#pet-dialog-stages [data-stage="${pet.stage}"]`), key, pet.stage);
+        if (pet.owned) cry($('#pet-dialog-scene .pet-cry'), key, pet.stage);
     }
 });
 
 /* ---------- Ficha ---------- */
 
+const sheetPet = () => book.species.find((pet) => pet.key === $('#pet-dialog').dataset.key);
+
+/** Pone esa etapa en el escenario. Solo las que ya alcanzó. */
+function showStage(pet, stage) {
+    $('#pet-dialog-scene').innerHTML = habitat(pet.key);
+    $('#pet-dialog-scene').append(cryButton(pet, stage));
+    $('#pet-dialog-title').textContent = pet.stages[stage - 1];
+    for (const button of $('#pet-dialog-stages').querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', Number(button.dataset.stage) === stage);
+    }
+}
+
+/** Una de las tres etapas de la tira: la que se alcanzó se elige; la que no, es su silueta. */
+function stagePick(pet, stage) {
+    const reached = stage <= pet.stage;
+    const item = create('li');
+    const button = create('button', 'stage-pick');
+    button.type = 'button';
+    button.dataset.stage = stage;
+    button.disabled = !reached;
+    button.innerHTML = petSprite(pet.key, stage, { unknown: !reached });
+    button.append(create('span', '', pet.stages[stage - 1]));
+    if (!reached) button.append(create('span', 'sr-only', '(sin alcanzar)'));
+    item.append(button);
+    return item;
+}
+
 function openSheet(pet) {
     const dialog = $('#pet-dialog');
     dialog.className = `profile-dialog pet-dialog rarity-${pet.rarity}`;
     dialog.dataset.key = pet.key;
-    $('#pet-dialog-title').textContent = pet.name;
+    $('#pet-dialog-scene').className = `pet-dialog-scene scene${pet.owned ? ' is-faded' : ' is-unknown'}`;
+    $('#pet-dialog-species').textContent = pet.owned ? pet.name : '';
     $('#pet-dialog-rarity').textContent = PET_RARITIES[pet.rarity];
-    $('#pet-dialog-lore').textContent = pet.description;
-    $('#pet-dialog-stages').replaceChildren(...pet.stages.map((name, i) => {
-        const reached = i + 1 <= pet.stage;
-        const item = create('li', reached ? 'is-reached' : '');
-        if (reached) item.append(cryButton(pet, i + 1));
-        else item.innerHTML = petSprite(pet.key, i + 1, { unknown: true });
-        item.append(create('span', '', name));
-        if (!reached) item.append(create('span', 'sr-only', '(sin alcanzar)'));
-        return item;
-    }));
-    const next = nextStage(pet, book);
-    $('#pet-dialog-facts').textContent = `${next ? `${pet.xp} / ${next.goal} XP. ` : ''}`
-        + `Encontrada ${count(pet.times_obtained, 'vez', 'veces')}, la primera el ${unlockedDay(pet.first_obtained_at)}.`;
-    $('#pet-dialog-equip').textContent = pet.is_equipped ? 'Equipada' : 'Equipar';
-    $('#pet-dialog-equip').disabled = pet.is_equipped;
+    $('#pet-dialog-lore').textContent = pet.owned ? pet.description : 'Todavía no sale de tus cofres. Cuando la encuentres sabrás su nombre, su historia y dónde vive.';
+    for (const id of ['#pet-dialog-xp', '#pet-dialog-stages', '#pet-dialog-facts', '#pet-dialog-equip']) $(id).hidden = !pet.owned;
+    const ready = pet.owned && Boolean(nextStage(pet, book)?.ready);
+    $('#pet-dialog-evolve').hidden = !ready;
+    if (pet.owned) {
+        $('#pet-dialog-xp').replaceChildren(...xpBar(pet, 'detail'));
+        $('#pet-dialog-stages').replaceChildren(...[1, 2, 3].map((stage) => stagePick(pet, stage)));
+        showStage(pet, pet.stage);
+        $('#pet-dialog-facts').textContent = `Encontrada ${count(pet.times_obtained, 'vez', 'veces')}, la primera el ${unlockedDay(pet.first_obtained_at)}.`;
+        $('#pet-dialog-equip').textContent = pet.is_equipped ? 'Equipada' : 'Equipar';
+        $('#pet-dialog-equip').disabled = pet.is_equipped;
+        // una sola acción principal: si puede evolucionar, es esa
+        $('#pet-dialog-equip').className = ready ? 'button-secondary' : 'button-save';
+        if (ready) sound.prepare(...soundsOf({ kind: 'evolution', species_key: pet.key, stage: pet.stage + 1 }));
+    } else {
+        $('#pet-dialog-scene').innerHTML = petSprite(pet.key, 1, { unknown: true });
+        $('#pet-dialog-title').textContent = 'Especie sin descubrir';
+    }
     dialog.showModal();
+    dialog.scrollTop = 0;
 }
 
-$('#pet-dialog-stages').addEventListener('click', ({ target }) => {
+$('#pet-dialog-scene').addEventListener('click', ({ target }) => {
     const button = target.closest('.pet-cry');
     if (button) cry(button, $('#pet-dialog').dataset.key, button.dataset.stage);
+});
+
+$('#pet-dialog-stages').addEventListener('click', ({ target }) => {
+    const button = target.closest('button');
+    if (!button) return;
+    const stage = Number(button.dataset.stage);
+    showStage(sheetPet(), stage);
+    cry($('#pet-dialog-scene .pet-cry'), $('#pet-dialog').dataset.key, stage);
+});
+
+$('#pet-dialog-evolve').addEventListener('click', ({ currentTarget }) => {
+    const pet = sheetPet();
+    $('#pet-dialog').close();
+    evolve(currentTarget, pet);
 });
 
 $('#pet-dialog-equip').addEventListener('click', ({ currentTarget }) => {
@@ -427,7 +492,7 @@ async function load() {
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 
 initPetMotion($('#pet-pause'));
-/** Con un diálogo abierto, lo de atrás se queda quieto; en la ficha se mueven las etapas que ya alcanzó. */
+/** Con un diálogo abierto, lo de atrás se queda quieto; en la ficha se mueve la del escenario. */
 const unlessCovered = (selector) => () => [...document.querySelectorAll(document.querySelector('dialog[open]') ? '#pet-dialog[open] .pet-cry .sprite' : selector)];
 initGestures({
     hero: unlessCovered('#companion-art .is-pet'),

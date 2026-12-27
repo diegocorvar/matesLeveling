@@ -110,12 +110,17 @@
         <button type="button" class="big-button" id="load-retry">Reintentar</button>
     </main>
 
-    <dialog class="profile-dialog pet-dialog" id="pet-dialog" aria-labelledby="pet-dialog-title">
-        <h2 id="pet-dialog-title"></h2>
-        <p class="pet-dialog-rarity" id="pet-dialog-rarity"></p>
+    <dialog class="profile-dialog pet-dialog" id="pet-dialog" aria-labelledby="pet-dialog-title" aria-modal="true">
+        <div class="pet-dialog-scene" id="pet-dialog-scene"></div>
+        <div class="pet-dialog-title">
+            <h2 id="pet-dialog-title"></h2>
+            <p><span id="pet-dialog-species"></span> <span class="pet-dialog-rarity" id="pet-dialog-rarity"></span></p>
+        </div>
         <p class="pet-dialog-lore" id="pet-dialog-lore"></p>
-        <ol class="pet-dialog-stages" id="pet-dialog-stages"></ol>
+        <div class="pet-dialog-xp" id="pet-dialog-xp"></div>
+        <ol class="pet-dialog-stages" id="pet-dialog-stages" aria-label="Etapas"></ol>
         <p class="pet-dialog-facts" id="pet-dialog-facts"></p>
+        <button type="button" class="big-button" id="pet-dialog-evolve" hidden>Evolucionar</button>
         <div class="dialog-actions">
             <button type="button" class="button-secondary" data-close>Cerrar</button>
             <button type="button" class="button-save" id="pet-dialog-equip">Equipar</button>
