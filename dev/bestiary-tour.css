@@ -58,6 +58,50 @@
     min-width: 6.5rem;
 }
 
+/* ---------- Gestos ---------- */
+
+.try {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-5);
+    margin-top: var(--space-4);
+}
+
+/* siempre a 3×: aquí se mira una sola */
+.try-stage {
+    --u: 3px;
+    display: grid;
+    place-items: end center;
+    width: 17rem;
+    max-width: 100%;
+    padding: var(--space-6) 0 var(--space-4);
+    border-radius: 0.75rem;
+    background: #2a2a2a;
+}
+
+.try-controls {
+    display: grid;
+    flex: 1 1 18rem;
+    gap: var(--space-3);
+}
+
+.try-who,
+.try-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.try-who {
+    column-gap: var(--space-5);
+}
+
+.try-buttons button {
+    min-height: 2.75rem;
+}
+
 /* ---------- Láminas ---------- */
 
 .specimens {

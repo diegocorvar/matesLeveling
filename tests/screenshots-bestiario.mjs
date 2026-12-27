@@ -39,7 +39,7 @@ mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 let failed = 0;
 
-const position = (page) => page.$eval('.is-pet .pixels', (node) => getComputedStyle(node).backgroundPositionX);
+const position = (page) => page.$eval('#species .is-pet .pixels', (node) => getComputedStyle(node).backgroundPositionX);
 
 /** Cada vista en su propia página, para poder revisarlas a la vez. */
 async function view(name, { width, height = 900, reducedMotion = 'no-preference' }, act = async () => {}) {
@@ -90,7 +90,7 @@ const views = [
         await page.getByLabel('Fondo').selectOption('grid');
         await press(page, 'Cuadro 2');
         assert.equal(await position(page), '-192px');
-        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 192);
+        assert.equal(await page.$eval('#species .is-pet', (node) => node.offsetWidth), 192);
     }],
     ['1280-3x-242424-cuadro-3', { width: 1280 }, async (page) => {
         await press(page, '3×');
@@ -101,7 +101,7 @@ const views = [
     ['1280-1x', { width: 1280 }, async (page) => {
         await press(page, '1×');
         await press(page, 'Cuadro 1');
-        assert.equal(await page.$eval('.is-pet', (node) => node.offsetWidth), 64);
+        assert.equal(await page.$eval('#species .is-pet', (node) => node.offsetWidth), 64);
         assert.equal(await page.$eval('.is-chests .sprite', (node) => node.offsetWidth), 48, 'los cofres siguen a 48');
     }],
     ['1280-cofres-abiertos', { width: 1280 }, async (page) => {
@@ -114,14 +114,37 @@ const views = [
         await page.waitForFunction(() => document.querySelectorAll('.chest-live [data-state="open"]').length === 4);
         await page.waitForTimeout(500);
     }],
+    ...[360, 390, 1280].map((width) => [`${width}-gestos`, { width }, async (page) => {
+        await page.getByLabel('Especie').selectOption('murcielago_astral');
+        await press(page, 'Etapa 3');
+        const sprite = page.locator('#try-stage .sprite');
+        // en la página, no en la ventana: pulsar un botón la desplaza
+        const place = () => sprite.evaluate((node) => [node.getBoundingClientRect().top + scrollY, node.getBoundingClientRect().left, document.body.scrollHeight]);
+        const box = await place();
+        for (const name of ['Saltito', 'Ladeo', 'Sacudida', 'Doble bote', 'Flotar', 'Al tocarla', 'Estrella', 'Corazón', 'Nota', 'Sueño']) {
+            await press(page, name);
+            await page.waitForTimeout(200);
+            assert.ok(await sprite.getAttribute('data-gesture'), `${name}: se mueve`);
+            await page.waitForFunction(() => !document.querySelector('#try-stage .sprite').dataset.gesture);
+            assert.equal(await sprite.locator('.pixels').evaluate((node) => getComputedStyle(node).transform), 'none', `${name}: vuelve al reposo`);
+            assert.equal(await sprite.locator('> *').count(), 1, `${name}: no deja nada`);
+            assert.deepEqual(await place(), box, `${name}: no empuja nada`);
+        }
+        await press(page, 'Corazón');
+        await page.waitForTimeout(350);
+        await page.screenshot({ path: join(out, `gestos-${width}.png`) });
+    }]),
     ['390-movimiento-reducido', { width: 390, reducedMotion: 'reduce' }, async (page) => {
-        assert.equal(await page.$eval('.is-pet .pixels', (node) => getComputedStyle(node).animationName), 'none');
+        await press(page, 'Saltito');
+        assert.equal(await page.locator('.sprite[data-gesture], .pet-emote').count(), 0, 'sin gestos');
+        assert.equal(await page.locator('#status').textContent(), 'Con movimiento reducido no hay gestos.');
+        assert.equal(await page.$eval('#species .is-pet .pixels', (node) => getComputedStyle(node).animationName), 'none');
         await press(page, 'Abrir cofre mítico');
         assert.equal(await page.locator('.chest-live [data-state="open"]').count(), 1, 'se abre sin sacudirse');
     }],
     ['1280-selector-reducido', { width: 1280 }, async (page) => {
         await page.getByLabel('Movimiento').selectOption('reduced');
-        assert.equal(await page.$eval('.is-pet .pixels', (node) => getComputedStyle(node).animationName), 'none');
+        assert.equal(await page.$eval('#species .is-pet .pixels', (node) => getComputedStyle(node).animationName), 'none');
     }],
 ];
 

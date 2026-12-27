@@ -5,6 +5,8 @@
 
 import { RARITIES, badgeSvg } from '../assets/js/achievement-emblems.js';
 import { chestSprite, petSprite } from '../assets/js/bestiary.js';
+import { EMOTE_KEYS, GESTURES } from '../assets/js/pet-gestures.js';
+import { cheer, playGesture } from '../assets/js/pet-motion.js';
 
 const GROUPS = [
     { title: 'Comunes', species: [
@@ -139,6 +141,48 @@ $('#motion').addEventListener('change', ({ target }) => { dataset.motion = targe
 // el navegador recuerda los selectores al recargar
 dataset.back = $('#back').value;
 dataset.motion = $('#motion').value;
+
+/* ---------- Gestos ---------- */
+
+const GESTURE_NAMES = { hop: 'Saltito', tilt: 'Ladeo', wiggle: 'Sacudida', bounce_double: 'Doble bote', float_bob: 'Flotar', cheer: 'Al tocarla' };
+const EMOTE_NAMES = { star: 'Estrella', heart: 'Corazón', note: 'Nota', sleep: 'Sueño' };
+/** La rareza de cada grupo, que le da color al destello y a la estrella. */
+const GROUP_RARITY = ['common', 'rare', 'epic', 'mythic'];
+const tried = { key: 'dragon_infinito', stage: 2 };
+
+$('#try-species').innerHTML = GROUPS.map(({ title, species }) => `<optgroup label="${title}">${
+    species.map(({ key, name }) => `<option value="${key}">${name}</option>`).join('')}</optgroup>`).join('');
+$('#try-gestures').innerHTML = Object.keys(GESTURES).map((key) => `<button type="button" data-gesture="${key}">${GESTURE_NAMES[key]}</button>`).join('');
+$('#try-emotes').innerHTML = EMOTE_KEYS.map((key) => `<button type="button" data-emote="${key}">${EMOTE_NAMES[key]}</button>`).join('');
+
+function showTried() {
+    const group = GROUPS.findIndex(({ species }) => species.some(({ key }) => key === tried.key));
+    const { name } = GROUPS[group].species.find(({ key }) => key === tried.key);
+    $('#try-stage').className = `try-stage rarity-${GROUP_RARITY[group]}`;
+    $('#try-stage').innerHTML = figure(`${name}, etapa ${tried.stage}`, petSprite(tried.key, tried.stage));
+    for (const button of $('#try-stages').querySelectorAll('button')) button.setAttribute('aria-pressed', Number(button.dataset.value) === tried.stage);
+}
+$('#try-species').value = tried.key;
+$('#try-species').addEventListener('change', ({ target }) => {
+    tried.key = target.value;
+    showTried();
+});
+$('#try-stages').addEventListener('click', ({ target }) => {
+    if (!target.dataset.value) return;
+    tried.stage = Number(target.dataset.value);
+    showTried();
+});
+/** Un gesto o un símbolo, sobre la criatura elegida. */
+function attempt({ target }) {
+    const { gesture, emote } = target.dataset;
+    if (!gesture && !emote) return;
+    const sprite = $('#try-stage .sprite');
+    const moved = gesture === 'cheer' ? cheer(sprite) : playGesture(sprite, gesture, { emote });
+    say(moved ? target.textContent : 'Con movimiento reducido no hay gestos.');
+}
+$('#try-gestures').addEventListener('click', attempt);
+$('#try-emotes').addEventListener('click', attempt);
+showTried();
 
 /* ---------- Abrir un cofre ---------- */
 

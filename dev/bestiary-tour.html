@@ -50,6 +50,27 @@
             <p id="status" class="sr-only" role="status"></p>
         </div>
 
+        <section aria-labelledby="gestures-title">
+            <h2 id="gestures-title">Gestos</h2>
+            <p class="lead">En la app salen solos. El ritmo está en <code>TIMING</code>, al inicio de <code>assets/js/pet-gestures.js</code>.</p>
+            <div class="try">
+                <div class="try-stage" id="try-stage"></div>
+                <div class="try-controls">
+                    <div class="try-who">
+                        <label class="pause">Especie <select id="try-species"></select></label>
+                        <fieldset class="choice" id="try-stages">
+                            <legend>Etapa</legend>
+                            <button type="button" data-value="1" aria-pressed="false" aria-label="Etapa 1">1</button>
+                            <button type="button" data-value="2" aria-pressed="true" aria-label="Etapa 2">2</button>
+                            <button type="button" data-value="3" aria-pressed="false" aria-label="Etapa 3">3</button>
+                        </fieldset>
+                    </div>
+                    <div class="try-buttons" id="try-gestures" role="group" aria-label="Gestos"></div>
+                    <div class="try-buttons" id="try-emotes" role="group" aria-label="Símbolos"></div>
+                </div>
+            </div>
+        </section>
+
         <section aria-labelledby="chests-title">
             <h2 id="chests-title">Cofres</h2>
             <div id="chests" class="specimens is-chests"></div>
