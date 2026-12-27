@@ -16,6 +16,7 @@
  *     node tests/screenshots-recorrido.mjs tienda-polvo-estelar   Tienda, canjes de 10 estrellas y panel, en .impeccable/capturas/tienda-polvo-estelar/
  *     node tests/screenshots-recorrido.mjs fullart-tienda   cartas del Bestiario y Tienda de un toque, en .impeccable/capturas/fullart-tienda/
  *     node tests/screenshots-recorrido.mjs fullart-desbloqueo-nivel   la carta al salir de un cofre y la subida de nivel, en .impeccable/capturas/fullart-desbloqueo-nivel/
+ *     node tests/screenshots-recorrido.mjs grupos-companeros   grupos en el panel, Compañeros y lo que ve cada grupo, en .impeccable/capturas/grupos-companeros/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -33,10 +34,11 @@ globalThis.math = createRequire(new URL('../supabase/tests/', import.meta.url))(
 const { createTemplate, examples, starters, toPayload } = await import('../assets/js/templates.js');
 const { mexicoDay } = await import('../assets/js/srs.js');
 const { weekDays } = await import('../assets/js/gamification.js');
+const { levelFor } = await import('../assets/js/levels.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel', 'inicio-escritorio'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel', 'inicio-escritorio', 'grupos-companeros'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -1967,6 +1969,11 @@ async function writeVideo(page, topic, { link, title, duration = '', description
     await form.locator('[type=submit]').click();
     await lessonsSay(page, 'Video agregado');
 }
+/** Un tema nuevo es solo de los grupos que se marquen: este lo ven todos. */
+async function forAll(page, title) {
+    await page.getByLabel(`Quién ve ${title}`, { exact: true }).selectOption('all');
+    await lessonsSay(page, `«${title}» es para todos`);
+}
 async function turn(page, title) {
     await toggleOf(page, title).click();
     await lessonsSay(page, `«${title}» quedó`);
@@ -1983,11 +1990,13 @@ const taught = () => teaching ??= (async () => {
     await writeVideo(page, 'Comparar números', { link: `https://www.youtube.com/shorts/${VIDEOS.signos}?feature=share`, title: 'Comparar con la recta numérica', duration: '3:15' });
     await turn(page, 'Comparar con la recta numérica');
     await turn(page, 'Comparar números');
+    await forAll(page, 'Comparar números');
     await writeTopic(page, { title: 'Fracciones mixtas', description: 'De mixta a impropia y de regreso.', deck: 'Fracciones' });
     await writeVideo(page, 'Fracciones mixtas', { link: `https://www.youtube.com/watch?v=${VIDEOS.repaso}&t=12s`, title: 'Repaso para el examen', duration: '1:02:30' });
     await writeVideo(page, 'Fracciones mixtas', { link: `https://youtu.be/${VIDEOS.mixtas}?si=abc`, title: 'De mixta a impropia', duration: '6:40', description: 'Multiplica el entero por el denominador y suma el numerador.' });
     await turn(page, 'De mixta a impropia');
     await turn(page, 'Fracciones mixtas');
+    await forAll(page, 'Fracciones mixtas');
 
     // reordenar conserva el foco en el botón, o en el otro al llegar a la orilla
     await page.getByRole('button', { name: 'Subir Fracciones mixtas', exact: true }).focus();
@@ -2958,10 +2967,10 @@ async function expectLayout(page) {
         };
         const selectors = { main: '#home', identity: '.avatar', greeting: '#greeting', rank: '.rank-container', stars: '.total-stars-container',
             perfects: '.perfects-container', week: '.week-container', points: '.total-points-container', shop: '#shop-card', lessons: '#lessons-card',
-            latest: '#latest', familiar: '#familiar', news: '#news', sprite: '#familiar-art .sprite.is-pet' };
+            mates: '#classmates-card', latest: '#latest', familiar: '#familiar', news: '#news', sprite: '#familiar-art .sprite.is-pet' };
         return { width: innerWidth, ...Object.fromEntries(Object.entries(selectors).map(([name, selector]) => [name, box(selector)])) };
     });
-    const { width, main, rank, stars, perfects, week, points, shop, lessons, latest, familiar, news, sprite } = found;
+    const { width, main, rank, stars, perfects, week, points, shop, lessons, mates, latest, familiar, news, sprite } = found;
     const near = (a, b) => Math.abs(a - b) <= 1;
     const wrong = [];
     const pair = (name, a, b) => {
@@ -2974,7 +2983,9 @@ async function expectLayout(page) {
     } else {
         pair('semana y puntos', week, points);
         pair('Tienda y clases', shop, lessons);
+        if (mates && shop && lessons && !(near(mates.width, rank.width) && mates.top > shop.top)) wrong.push('Compañeros no ocupa su propia fila');
     }
+    if (mates && lessons && !(mates.top > lessons.top)) wrong.push('Compañeros va después de las clases');
     if (sprite && sprite.width !== (width >= 960 ? 192 : 128)) wrong.push(`la criatura mide ${sprite.width}`);
     if (main.width > 1120) wrong.push(`el contenedor mide ${main.width}`);
     if (width >= 700 && width < 960 && !near(main.width, Math.min(width, 704))) wrong.push(`en tablet el contenedor mide ${main.width}`);
@@ -3054,9 +3065,9 @@ for (const [name, path, ready] of [
         return page;
     });
 }
-scene(ESCRITORIO, 'teclado', WIDTHS, 'Orden de Tab, con aviso, estudiar, pausa, familiar, Bestiario, Tienda, clases y «Ver todos»: baja por la columna izquierda y luego por la derecha. La foto queda con el foco en la Tienda.', async (size) => {
+scene(ESCRITORIO, 'teclado', WIDTHS, 'Orden de Tab, con aviso, estudiar, pausa, familiar, Bestiario, Tienda, clases, Compañeros y «Ver todos»: baja por la columna izquierda y luego por la derecha. La foto queda con el foco en la Tienda.', async (size) => {
     const page = await desk('escritorio.pendiente', size, MOVING);
-    const names = ['Inicio', 'Logros', 'Mis tarjetas', 'news-open', 'avatar', 'start-study-session-btn', 'pet-pause', 'pet-cry', 'bestiary-link', 'shop-card', 'lessons-card', 'latest-all'];
+    const names = ['Inicio', 'Logros', 'Mis tarjetas', 'news-open', 'avatar', 'start-study-session-btn', 'pet-pause', 'pet-cry', 'bestiary-link', 'shop-card', 'lessons-card', 'classmates-card', 'latest-all'];
     const seen = [];
     for (let i = 0; i < names.length; i++) {
         await page.keyboard.press('Tab');
@@ -3075,8 +3086,7 @@ scene(ESCRITORIO, 'teclado', WIDTHS, 'Orden de Tab, con aviso, estudiar, pausa, 
         const part = seen.slice(3).filter((one) => column === null || one.column === column);
         if (part.some((one, i) => i && one.top < part[i - 1].top - 1)) fail(`el foco salta hacia arriba: ${part.map((one) => `${one.name}@${Math.round(one.top)}`)}`);
     }
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
     if (!await page.evaluate(() => document.activeElement.id === 'shop-card')) fail('hacia atrás no vuelve a la Tienda');
     return page;
 });
@@ -4186,6 +4196,401 @@ scene(DESBLOQUEO, 'recorrido-efectos-nivel', 390, 'El botón de level_up suena, 
     return page;
 });
 
+/* ---------- Grupos y compañeros: lo arma el profesor en el panel y después lo ve cada alumno ---------- */
+
+const GRUPOS = 'grupos-companeros';
+const FOUR_SIZES = [360, 390, 768, 1280];
+/** [usuario, nombre, puntos, criatura [llave, etapa] o null] */
+const COHORT = [
+    ['grupo.zoe', 'Zoe Vidal', 0, null], ['grupo.sofia', 'Sofía Martínez López', 640, ['zorro_grafito', 2]],
+    ['grupo.angel', 'Ángel Núñez', 2450, ['dragon_infinito', 3]], ['grupo.bruno', 'Bruno Díaz', 40, ['ajolote_tinta', 1]],
+    ['grupo.camila', 'Camila Reyes', 1044, ['fenix_margen', 2]], ['grupo.elena', 'Elena Salas', 180, ['buho_papiro', 1]],
+    ['grupo.prueba', 'Prueba Profe', 3600, ['quimera_grimorio', 3]],
+];
+const OTHERS = [
+    ['otro.hector', 'Héctor Luna', 300, ['golem_angulos', 2]], ['otro.irene', 'Irene Paz', 90, ['tortuga_abaco', 1]],
+    ['viejo.karla', 'Karla Mora', 700, ['tigre_cuarzo', 2]], ['viejo.luis', 'Luis Peña', 120, null],
+    ['libre.marta', 'Marta Gil', 60, ['ajolote_tinta', 1]], ['solo.nico', 'Nico Ríos', 60, ['zorro_grafito', 1]],
+];
+const cohortIds = {};
+for (const [username, name, points, pet] of [...COHORT, ...OTHERS]) {
+    const who = await student(username, name, { gender: ['Bruno Díaz', 'Ángel Núñez'].includes(name) ? 'male' : 'female' });
+    cohortIds[username] = who;
+    if (points) await reward(who, 'points', points, 'adjustment', 'Saldo inicial');
+    if (pet) await bestiary(who, { pets: [[...pet, 30, 1]], equipped: pet[0] });
+}
+await sql("insert into groups (id, code, name) values ($1, 'TALLER-UNO', 'Clase particular')", uuid());
+await sql("update students set group_id = (select id from groups where code = 'TALLER-UNO') where id = $1", cohortIds['solo.nico']);
+
+/** Espera a que ahí se lea eso, aunque haya más texto. */
+const reads = (page, selector, text) => page.waitForFunction(([where, wanted]) => [...document.querySelectorAll(where)]
+    .some((node) => node.innerText.replace(/\s+/g, ' ').includes(wanted)), [selector, text])
+    .catch(() => fail(`${selector} no dice «${text}»`));
+const groupsSay = (page, text) => reads(page, '#group-detail .status', text);
+async function groupsTab(size, height) {
+    const page = await admin(size, 'grupos', height);
+    await page.waitForSelector('#group-rows tr, #groups-empty:not([hidden])');
+    return page;
+}
+async function openGroup(page, code) {
+    await page.click(`#group-rows tr:has(.group-code:text-is("${code}"))`);
+    await page.waitForSelector(`#group-detail h2:text-is("${code}")`);
+}
+async function writeGroup(page, { code, name, starts, ends }) {
+    await page.click('#new-group');
+    const form = page.locator('#group-detail .form');
+    await form.getByLabel('Código').fill(code);
+    await form.getByLabel('Nombre').fill(name);
+    if (starts) await form.getByLabel('Empieza (opcional)').fill(starts);
+    if (ends) await form.getByLabel('Termina (opcional)').fill(ends);
+    await form.locator('[type=submit]').click();
+    await groupsSay(page, 'Grupo creado');
+}
+const candidate = (page, name) => page.locator(`.group-add li:has-text("${name}") button`);
+async function addMember(page, name) {
+    await page.fill('.group-add input', name);
+    await candidate(page, name).click();
+    await groupsSay(page, `${name} ya está en`);
+}
+
+let grouping = null;
+/** Una sola vez, todo desde el panel. Las capturas de después solo leen. */
+const grouped = () => grouping ??= (async () => {
+    // «Clases» se llena primero: sus capturas cuentan los temas
+    await taught();
+    const page = await groupsTab(1280);
+    await writeGroup(page, { code: 'grupo 090127', name: 'Sábados Enero 2027', starts: '2027-01-09', ends: '2027-03-06' });
+    await reads(page, '#group-detail h2', 'GRUPO090127');
+
+    // un código repetido o mal escrito se explica y no se guarda
+    await page.click('#new-group');
+    await page.locator('#group-detail').getByLabel('Código').fill('GRUPO090127');
+    await page.locator('#group-detail').getByLabel('Nombre').fill('Otro');
+    await page.click('#group-detail [type=submit]');
+    await groupsSay(page, 'Ya existe un grupo con el código GRUPO090127.');
+    page.problems = page.problems.filter((text) => !text.includes('status of 400'));
+    await page.locator('#group-detail').getByLabel('Código').fill('grupo ñ');
+    await page.click('#group-detail [type=submit]');
+    await groupsSay(page, 'De 3 a 32 letras');
+    await page.click('#group-detail button:text-is("Cancelar")');
+    await writeGroup(page, { code: 'GRUPO150827', name: 'Domingos Agosto 2027' });
+    for (const name of ['Héctor Luna', 'Irene Paz', 'Bruno Díaz']) await addMember(page, name);
+    await writeGroup(page, { code: 'GRUPO050926', name: 'Sábados Septiembre 2026' });
+    for (const name of ['Karla Mora', 'Luis Peña']) await addMember(page, name);
+    await page.locator('#group-detail .check-row input').nth(0).check();
+    await groupsSay(page, 'ya llega a GRUPO050926');
+
+    await openGroup(page, 'GRUPO090127');
+    for (const [, name] of COHORT) {
+        if (name !== 'Bruno Díaz') await addMember(page, name);
+    }
+    // ya estaba en otro: pide confirmarlo en el mismo botón
+    await page.fill('.group-add input', 'bruno d');
+    await candidate(page, 'Bruno Díaz').click();
+    same(await candidate(page, 'Bruno Díaz').innerText(), '¿Mover de GRUPO150827?');
+    if ((await sql("select g.code from students s join groups g on g.id = s.group_id where s.username = 'grupo.bruno'"))[0].code !== 'GRUPO150827') fail('lo movió sin confirmar');
+    await candidate(page, 'Bruno Díaz').click();
+    await groupsSay(page, 'pasó de GRUPO150827 a GRUPO090127');
+    await page.fill('.group-add input', '');
+
+    // un mazo: sus sub-mazos salen marcados y no se pueden quitar aparte
+    const deckBox = (name) => page.locator(`#group-detail .check-row:has(span:text-is("${name}")) input`);
+    await deckBox('Fracciones').focus();
+    await page.keyboard.press('Space');
+    await groupsSay(page, '«Fracciones» ya llega a GRUPO090127');
+    if (await page.evaluate(() => document.activeElement.type) !== 'checkbox') fail('marcar un mazo perdió el foco');
+    if (!await deckBox('Suma y resta').isChecked() || !await deckBox('Suma y resta').isDisabled()) fail('el sub-mazo no viene con el suyo');
+
+    // un tema solo para este grupo; los que ya había son de todos
+    await page.click('[data-tab=clases]');
+    await page.waitForSelector('#lessons-body:not([hidden])');
+    await writeTopic(page, { title: 'Fracciones de la cohorte', description: 'Lo que vimos el sábado.', deck: 'Fracciones' });
+    await writeVideo(page, 'Fracciones de la cohorte', { link: VIDEOS.mixtas, title: 'Sumar fracciones', duration: '6:40' });
+    await turn(page, 'Sumar fracciones');
+    await turn(page, 'Fracciones de la cohorte');
+    if (!/Ningún grupo lo ve/.test(await topicRow(page, 'Fracciones de la cohorte').innerText())) fail('no avisa que nadie lo ve');
+    const audienceBox = (code) => topicRow(page, 'Fracciones de la cohorte').locator(`.assign-topics li:has(span:text-is("${code}")) input`);
+    if (await audienceBox('GRUPO050926').count() !== 1) fail('falta un grupo activo');
+    await audienceBox('GRUPO150827').check();
+    await lessonsSay(page, 'habilitado para GRUPO150827');
+    await page.getByRole('switch', { name: 'Habilitado para GRUPO150827: Fracciones de la cohorte' }).click();
+    await lessonsSay(page, 'oculto para GRUPO150827');
+
+    await page.click('[data-tab=grupos]');
+    await page.waitForSelector('#group-detail h2:text-is("GRUPO090127")');
+    await page.locator('#group-detail .assign-topics li:has-text("Fracciones de la cohorte") input').check();
+    await groupsSay(page, 'habilitado para GRUPO090127');
+
+    // archivar pregunta ahí mismo
+    await openGroup(page, 'GRUPO050926');
+    await page.click('#group-detail button:text-is("Archivar grupo")');
+    if ((await sql("select is_archived from groups where code = 'GRUPO050926'"))[0].is_archived) fail('archivó sin confirmar');
+    await page.click('#group-detail button:text-is("Sí, archivar")');
+    await groupsSay(page, 'Grupo archivado');
+    same(await page.locator('#group-state').inputValue(), 'archived');
+    if (await page.locator('.group-add').isVisible()) fail('un archivado deja agregar alumnos');
+
+    // la cuenta de prueba se oculta en su detalle
+    await page.click('[data-tab=alumnos]');
+    await page.waitForSelector('#student-rows tr');
+    await openStudent(page, 'grupo.prueba');
+    await page.getByRole('switch', { name: 'Ocultar de Compañeros' }).click();
+    await reads(page, '#student-detail .status', 'Ya no aparece');
+    // y un nombre corto distinto
+    await openStudent(page, 'grupo.elena');
+    await page.fill('#student-companions .form-line input', 'Ele S.');
+    await page.click('button:text-is("Guardar nombre corto")');
+    await reads(page, '#student-detail .status', 'verán «Ele S.»');
+
+    if (page.problems.length) fail(page.problems.join('; '));
+    await page.context().close();
+})();
+
+scene(GRUPOS, 'panel-grupos', FOUR_SIZES, 'Pestaña «Grupos»: código, nombre, alumnos, mazos y temas de cada grupo activo. En computadora, con uno abierto.', async (size) => {
+    await grouped();
+    const page = await groupsTab(size);
+    await reads(page, '#group-count', '3 grupos');
+    if (size === 1280) await openGroup(page, 'GRUPO090127');
+    return page;
+});
+scene(GRUPOS, 'panel-grupo', FOUR_SIZES, 'El detalle de un grupo: sus datos y archivar; sus alumnos con el buscador; sus mazos con los sub-mazos que arrastran; y sus temas, cada uno habilitado u oculto.', async (size) => {
+    await grouped();
+    const page = await groupsTab(size, size === 1280 ? 1900 : 2500);
+    await openGroup(page, 'GRUPO090127');
+    await reads(page, '#group-members', 'grupo.prueba');
+    return page;
+});
+scene(GRUPOS, 'panel-grupo-nuevo', [360, 1280], 'Crear un grupo: dice cómo quedará el código antes de guardarlo.', async (size) => {
+    await grouped();
+    const page = await groupsTab(size);
+    await page.click('#new-group');
+    await page.locator('#group-detail').getByLabel('Código').fill('grupo 100428');
+    await reads(page, '#group-detail .field small', 'Se guardará como GRUPO100428');
+    return page;
+});
+scene(GRUPOS, 'panel-grupo-archivar', [360, 1280], 'Archivar pregunta en su lugar y explica qué se conserva y qué se detiene.', async (size) => {
+    await grouped();
+    const page = await groupsTab(size);
+    await openGroup(page, 'GRUPO150827');
+    await page.click('#group-detail button:text-is("Archivar grupo")');
+    await reads(page, '#group-archive', 'conservan todo su historial');
+    return page;
+});
+scene(GRUPOS, 'panel-grupo-mover', [360, 1280], 'Agregar a quien ya está en otro grupo: avisa de cuál se va a mover.', async (size) => {
+    await grouped();
+    const page = await groupsTab(size, 1200);
+    await openGroup(page, 'GRUPO150827');
+    await page.fill('.group-add input', 'camila');
+    await candidate(page, 'Camila Reyes').click();
+    same(await candidate(page, 'Camila Reyes').innerText(), '¿Mover de GRUPO090127?');
+    return page;
+});
+scene(GRUPOS, 'panel-archivados', FOUR_SIZES, 'Los grupos archivados, en su propio filtro. Conservan sus alumnos.', async (size) => {
+    await grouped();
+    const page = await groupsTab(size, 1100);
+    await page.selectOption('#group-state', 'archived');
+    await openGroup(page, 'GRUPO050926');
+    await reads(page, '#group-members', 'Karla Mora');
+    return page;
+});
+scene(GRUPOS, 'panel-alumnos', FOUR_SIZES, '«Alumnos» filtrado por un grupo, con su código en cada fila.', async (size) => {
+    await grouped();
+    const page = await admin(size, 'alumnos');
+    await page.waitForSelector('#student-rows tr');
+    await page.selectOption('#student-group', { label: 'GRUPO090127' });
+    await reads(page, '#student-count', '7 alumnos');
+    await page.selectOption('#student-group', 'none');
+    if (/GRUPO/.test(await page.locator('#student-rows').innerText())) fail('«Sin grupo» enseña a alguien con grupo');
+    await page.selectOption('#student-group', { label: 'GRUPO090127' });
+    return page;
+});
+scene(GRUPOS, 'panel-alumno-grupo', FOUR_SIZES, 'En el detalle del alumno: su grupo, cómo lo ven sus compañeros y «Ocultar de Compañeros». Debajo, sus asignaciones cuentan los mazos del grupo.', async (size) => {
+    await grouped();
+    const page = await admin(size, 'alumnos', 1500);
+    await page.waitForSelector('#student-rows tr');
+    await openStudent(page, 'grupo.prueba');
+    for (const key of ['profile', 'rewards', 'shop', 'packs']) await page.click(`#student-detail [aria-controls=student-${key}]`);
+    await reads(page, '#student-detail', 'Sus compañeros verán: Prueba P.');
+    await reads(page, '#student-assignments', 'Incluido (grupo)');
+    return page;
+});
+scene(GRUPOS, 'panel-clases', FOUR_SIZES, '«Clases»: quién ve cada tema. Uno es de todos; otro, solo de los grupos marcados, y en uno de ellos sigue oculto.', async (size) => {
+    await grouped();
+    const page = await classes(size, 2300);
+    await reads(page, '#lesson-topics', 'Lo ven: GRUPO090127');
+    for (const image of await page.locator('.lesson-thumb img').all()) await image.evaluate((node) => node.decode());
+    return page;
+});
+
+/** Entra desde la tarjeta del inicio. */
+async function matesPage(username, size, options) {
+    await grouped();
+    const page = await home(username, size, options);
+    const answered = page.waitForResponse((response) => response.url().includes('get_classmates') && response.request().method() === 'POST');
+    await page.click('#classmates-card');
+    await page.waitForURL(/classmates\.html/);
+    page.payload = await (await answered).json();
+    await page.waitForSelector('#classmates[aria-busy=false]');
+    return page;
+}
+const matesShown = (page) => page.locator('.mate-name').allInnerTexts().then((names) => names.map((name) => name.replace(/\s+/g, ' ').trim()));
+/** Ni una llave de más en lo que llegó, ni una palabra que compare en lo que se ve. */
+async function nothingLeaks(page) {
+    const allowed = ['display_name', 'equipped_pet', 'is_self', 'level', 'rank_name', 'theme_key'];
+    for (const mate of page.payload.members) {
+        same(Object.keys(mate).sort(), allowed);
+        if (mate.equipped_pet) same(Object.keys(mate.equipped_pet).sort(), ['description', 'rarity', 'species_key', 'species_name', 'stage', 'stage_name']);
+    }
+    const text = await page.locator('#classmates').innerText();
+    if (/#\d|punto|estrella|racha|Perfect|XP|@|lugar/i.test(text)) fail(`compara o cuenta de más: ${text}`);
+}
+scene(GRUPOS, 'inicio', [360, 390, 768, 1024, 1280, 1440], 'El inicio con las tres tarjetas de acceso: Tienda y clases a la par, y Compañeros en su fila con el código y cuántos son. Siguen siendo tres pestañas.', async (size) => {
+    await grouped();
+    const page = await home('grupo.sofia', size);
+    await reads(page, '#classmates-count', 'GRUPO090127 · 5 compañeros');
+    await reads(page, '#lessons-count', '3 temas disponibles');
+    await reads(page, '#pending-cards', 'pendiente');
+    if (await page.locator('.site-nav a').count() !== 3) fail('no son tres pestañas');
+    await expectLayout(page);
+    return page;
+});
+scene(GRUPOS, 'inicio-sin-grupo', [360, 1280], 'Sin grupo, la tarjeta lo dice.', async (size) => {
+    await grouped();
+    const page = await home('libre.marta', size);
+    await reads(page, '#classmates-count', 'Aún sin grupo');
+    return page;
+});
+scene(GRUPOS, 'clases', FOUR_SIZES, '«Clases y repaso» de alguien de GRUPO090127: los temas de todos y el de su grupo.', async (size) => {
+    await grouped();
+    const page = await home('grupo.sofia', size);
+    await page.goto(`${BASE}/lessons.html`);
+    await page.waitForSelector('#lessons[aria-busy=false]');
+    same(await page.locator('.topic').count(), 3);
+    await openTopic(page, 'Fracciones de la cohorte');
+    return page;
+});
+scene(GRUPOS, 'clases-otro-grupo', [360, 1280], 'En GRUPO150827 el tema está asignado pero oculto; sin grupo tampoco se ve. Su título no llega al navegador.', async (size) => {
+    await grouped();
+    const page = await home(size === 360 ? 'otro.hector' : 'libre.marta', size);
+    await page.goto(`${BASE}/lessons.html`);
+    await page.waitForSelector('#lessons[aria-busy=false]');
+    if (/cohorte|Sumar fracciones/.test(await page.content())) fail('ve un tema de otro grupo');
+    same(await page.locator('.topic').count(), 2);
+    return page;
+});
+scene(GRUPOS, 'estudio', FOUR_SIZES, 'El estudio de GRUPO090127: las tarjetas del mazo del grupo, sin ninguna asignación propia.', async (size) => {
+    await grouped();
+    const page = await study('grupo.sofia', size);
+    if (!await visible(page, '#card')) fail('no le llegó ninguna tarjeta');
+    return page;
+});
+scene(GRUPOS, 'mis-tarjetas', [360, 1280], '«Mis tarjetas» no cambia con el grupo: son sus estrellas y sus paquetes.', async (size) => {
+    await grouped();
+    return cardsPage('grupo.sofia', size);
+});
+scene(GRUPOS, 'estudio-archivado', [360, 1280], 'Con el grupo archivado ya no hay tarjetas del grupo.', async (size) => {
+    await grouped();
+    const page = await home('viejo.karla', size);
+    await reads(page, '#pending-cards', 'Todavía no hay tarjetas');
+    return page;
+});
+scene(GRUPOS, 'companeros', FOUR_SIZES, 'Compañeros de GRUPO090127 en orden alfabético, con nombre corto, familiar, rango y nivel. No sale la cuenta de prueba, ni nadie de otro grupo, ni una sola cifra que compare.', async (size) => {
+    const page = await matesPage('grupo.sofia', size);
+    same(await matesShown(page), ['Ángel N.', 'Bruno D.', 'Camila R.', 'Ele S.', 'Sofía L. Tú', 'Zoe V.']);
+    await nothingLeaks(page);
+    const images = page.locator('#mates .habitat img');
+    for (const image of await images.all()) await image.evaluate((node) => node.decode());
+    return page;
+});
+scene(GRUPOS, 'companeros-cuenta-oculta', 390, 'La cuenta de prueba, oculta para los demás, sí ve a todo el grupo y a sí misma.', async (size) => {
+    const page = await matesPage('grupo.prueba', size);
+    const names = await matesShown(page);
+    same(names.length, 7);
+    same(names[4], 'Prueba P. Tú');
+    return page;
+});
+scene(GRUPOS, 'companeros-otro-grupo', [360, 1280], 'GRUPO150827 solo ve a los suyos: Bruno ya no está aquí.', async (size) => {
+    const page = await matesPage('otro.hector', size);
+    same(await matesShown(page), ['Héctor L. Tú', 'Irene P.']);
+    return page;
+});
+scene(GRUPOS, 'companeros-archivado', FOUR_SIZES, 'Un grupo archivado: «Grupo finalizado». Se siguen viendo entre ellos y a nadie más.', async (size) => {
+    const page = await matesPage('viejo.karla', size);
+    await reads(page, '#group-done', 'Grupo finalizado');
+    same(await matesShown(page), ['Karla M. Tú', 'Luis P.']);
+    return page;
+});
+scene(GRUPOS, 'companeros-sin-grupo', FOUR_SIZES, 'Sin grupo: dice qué falta y quién lo hace.', async (size) => {
+    const page = await matesPage('libre.marta', size);
+    await reads(page, '#note', 'Tu profe aún no te asigna a un grupo.');
+    same(JSON.stringify(page.payload), '{"group":null,"members":[]}');
+    if (await visible(page, '#switches')) fail('ofrece pausar y callar sin criaturas');
+    return page;
+});
+scene(GRUPOS, 'companeros-solo', [360, 1280], 'Una sola persona en el grupo.', async (size) => {
+    const page = await matesPage('solo.nico', size);
+    await reads(page, '#note', 'Por ahora solo estás tú.');
+    return page;
+});
+scene(GRUPOS, 'companeros-anchos', 1280, 'La cuadrícula pasando por 320, 359, 703, 704, 895, 896 y 1920 px, y con el texto al doble: ningún nombre ni rango se sale de su tarjeta.', async (size) => {
+    const page = await matesPage('grupo.sofia', size);
+    const columns = { 320: 2, 359: 2, 703: 2, 704: 3, 895: 3, 896: 4, 1920: 4 };
+    const spills = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth
+        || [...document.querySelectorAll('.mate')].some((mate) => [...mate.querySelectorAll('.mate-name, .mate-rank, .level-badge')].some((node) => {
+            const [inner, outer] = [node.getBoundingClientRect(), mate.getBoundingClientRect()];
+            return inner.left < outer.left - 1 || inner.right > outer.right + 1;
+        })));
+    for (const [width, wanted] of Object.entries(columns)) {
+        await page.setViewportSize({ width: Number(width), height: 800 });
+        same(await page.locator('#mates').evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length), wanted);
+        if (await spills()) fail(`a ${width} px algo se sale`);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    if (await spills()) fail('con el texto al doble algo se sale');
+    return page;
+});
+const openMate = (page, name) => page.locator(`.mate:has-text("${name}") button`).click();
+scene(GRUPOS, 'carta', FOUR_SIZES, 'Al tocar a un compañero: su familiar en la carta del Bestiario, solo para mirar. Dice de quién es, su rango y su nivel. Al abrir y al tocarlo suena.', async (size) => {
+    const page = await matesPage('grupo.sofia', size, MOVING);
+    await listen(page);
+    await openMate(page, 'Ángel N.');
+    await page.waitForSelector('#mate-dialog[open]');
+    await reads(page, '#mate-owner', 'Familiar de Ángel N.');
+    await reads(page, '#mate-rank', `Sabio Astral, nivel ${levelFor(2450, 3500).level}`);
+    if (await page.locator('#mate-dialog').locator('.xp-bar, .stage-pick, :text("Equipar"), :text("Evolucionar")').count()) fail('deja hacer algo');
+    await quiet(page);
+    await page.click('#mate-dialog .pet-cry');
+    if (!await page.locator('#mate-dialog [data-gesture]').count()) fail('no salta');
+    await quiet(page);
+    same(await played(page), ['sfx/pets/dragon_infinito@3', 'sfx/pets/dragon_infinito@3']);
+    const fits = await page.locator('#mate-dialog').evaluate((node) => node.scrollHeight <= node.clientHeight + 1);
+    if (!fits) fail('la carta no cabe entera');
+    await page.waitForTimeout(900);
+    return page;
+});
+scene(GRUPOS, 'carta-propia', [360, 1280], 'La propia dice «Tu familiar». Con movimiento reducido no hay entrada ni destello.', async (size) => {
+    const page = await matesPage('grupo.sofia', size);
+    await page.locator('.mate:has-text("Sofía L.") button').focus();
+    await page.keyboard.press('Enter');
+    await reads(page, '#mate-owner', 'Tu familiar');
+    await still(page);
+    // Escape la cierra y el foco vuelve a su tarjeta
+    await page.keyboard.press('Escape');
+    if (!await page.evaluate(() => document.activeElement.matches('.mate-face'))) fail('perdió el foco al cerrar');
+    await page.keyboard.press('Enter');
+    return page;
+});
+scene(GRUPOS, 'companeros-movimiento', [390, 1280], 'Con movimiento: cada criatura respira a destiempo; en pausa se quedan quietas y al ocultar la pestaña no queda ningún gesto. Quien no tiene familiar no es un botón.', async (size) => {
+    const page = await matesPage('grupo.sofia', size, MOVING);
+    const delays = await page.locator('#mates .pixels').evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).animationDelay));
+    if (new Set(delays).size < 3) fail(`respiran a la vez: ${delays}`);
+    if (await page.locator('.mate:has-text("Zoe V.") button').count()) fail('sin familiar abre algo');
+    await page.click('#pet-pause');
+    same(await page.locator('#mates .pixels').first().evaluate((node) => getComputedStyle(node).animationPlayState), 'paused');
+    return page;
+});
+
 // en las demás pantallas las novedades no vienen al caso
 for (const { id } of await sql('select id from students where deactivated_at is null')) {
     if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
@@ -4241,7 +4646,8 @@ async function shoot(item) {
         const fullPage = await page.locator('dialog[open]').count() === 0;
         await page.screenshot({ path: `${OUT}${item.file}`, fullPage });
     } catch (error) {
-        item.problems = [`no se pudo capturar: ${error.message.split('\n')[0]}`];
+        const line = /recorrido\.mjs:(\d+)/.exec(error.stack)?.[1];
+        item.problems = [`no se pudo capturar: ${error.message.split('\n')[0]}${line ? ` (línea ${line})` : ''}`];
     }
     await page?.context().close();
     console.log(`${item.problems.length ? '✗' : '✓'} ${item.file}${item.problems.map((text) => `\n    ${text}`).join('')}`);
@@ -4263,6 +4669,7 @@ const TITLES = {
     'fullart-tienda': 'Cartas del Bestiario y Tienda de un toque',
     'fullart-desbloqueo-nivel': 'Carta al salir de un cofre y subida de nivel',
     'inicio-escritorio': 'Inicio en tablet y computadora',
+    'grupos-companeros': 'Grupos, Compañeros y lo que ve cada grupo',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
