@@ -53,20 +53,14 @@
         </div>
         <hr class="section-divider">
         <section class="familiar" id="familiar" aria-labelledby="familiar-title" hidden>
-            <div class="familiar-head">
-                <h2 id="familiar-title">Tu familiar</h2>
-                <button type="button" class="pet-pause" id="pet-pause" aria-label="Pausar animación" aria-pressed="false" hidden></button>
-            </div>
-            <div class="familiar-body">
-                <div class="familiar-art" id="familiar-art"></div>
-                <div class="familiar-copy">
-                    <p class="familiar-name" id="familiar-name"></p>
-                    <p class="familiar-stage" id="familiar-stage"></p>
-                    <div class="pet-bar" id="familiar-bar" role="progressbar" aria-label="Experiencia para la siguiente etapa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
-                    <p class="stat-hint" id="familiar-hint"></p>
-                </div>
-            </div>
-            <ul class="familiar-alerts" id="familiar-alerts"></ul>
+            <h2 class="sr-only" id="familiar-title">Tu familiar</h2>
+            <button type="button" class="pet-pause" id="pet-pause" aria-label="Pausar animación" aria-pressed="false" hidden></button>
+            <div class="familiar-art" id="familiar-art"></div>
+            <p class="familiar-name" id="familiar-name"></p>
+            <p class="familiar-stage" id="familiar-stage"></p>
+            <div class="pet-bar" id="familiar-bar" role="progressbar" aria-label="Experiencia de tu familiar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+            <p class="familiar-hint" id="familiar-hint"></p>
+            <p class="familiar-chests" id="familiar-chests"></p>
             <a class="button-secondary familiar-link" href="./pets.html">Ver Bestiario</a>
         </section>
         <a class="lessons-card" id="lessons-card" href="./lessons.html" hidden>

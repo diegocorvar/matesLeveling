@@ -11,7 +11,7 @@ import { cryOf, sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
 import { badgeSvg, recentFirst } from './achievement-emblems.js';
 import { VOICE_FOLDERS, celebrate, digest } from './celebrations.js';
-import { LAST_STAGE, chestSprite, habitat, nextStage, petSprite } from './bestiary.js';
+import { LAST_STAGE, chestSprite, experience, habitat, petSprite } from './bestiary.js';
 import { cheer, initGestures, initPetMotion } from './pet-motion.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -136,47 +136,40 @@ function familiarButton(pet) {
     return button;
 }
 
-/** La criatura equipada y lo que la espera en el Bestiario. Sin datos, la tarjeta no sale. */
+/** Lo que se lee bajo la barra del familiar. */
+function familiarHint(pet, { state, goal }) {
+    if (state === 'max') return 'Etapa máxima';
+    return state === 'ready' ? '¡Lista para evolucionar!' : `${pet.xp} / ${goal} XP para la etapa ${pet.stage + 1}`;
+}
+
+/** La criatura equipada en su hábitat y lo que la espera en el Bestiario. Sin datos, no sale nada. */
 function renderFamiliar(book) {
     $('#familiar').hidden = !book;
     if (!book) return;
     const pet = book.species.find((species) => species.is_equipped);
-    const next = pet && nextStage(pet, book);
     const chests = book.chests.length;
 
-    $('#familiar').classList.toggle(`rarity-${pet?.rarity}`, Boolean(pet));
-    $('#familiar-art').className = `familiar-art${pet ? ' scene is-faded' : ''}`;
+    $('#familiar').className = `familiar ${pet ? `rarity-${pet.rarity}` : 'is-empty'}`;
+    $('#familiar-art').className = `familiar-art${pet ? ' scene' : ''}`;
+    $('#pet-pause').hidden = !pet;
+    for (const id of ['name', 'stage', 'bar']) $(`#familiar-${id}`).hidden = !pet;
     if (pet) {
+        const xp = experience(pet, book);
         $('#familiar-art').innerHTML = habitat(pet.key);
         $('#familiar-art').append(familiarButton(pet));
-    } else $('#familiar-art').innerHTML = chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
-    $('#pet-pause').hidden = !pet;
-    $('#familiar-name').textContent = pet ? pet.stages[pet.stage - 1] : 'Todavía no tienes ninguno';
-    $('#familiar-stage').textContent = pet ? `${pet.name}, etapa ${pet.stage} de ${LAST_STAGE}` : '';
-    $('#familiar-stage').hidden = !pet;
-    $('#familiar-bar').hidden = !next;
-    if (next) {
-        const percent = Math.floor(next.progress * 100);
-        $('#familiar-bar').setAttribute('aria-valuenow', percent);
-        $('#familiar-bar').setAttribute('aria-valuetext', `${pet.xp} de ${next.goal} de experiencia`);
-        $('#familiar-bar').style.setProperty('--done', next.progress);
+        $('#familiar-name').textContent = pet.stages[pet.stage - 1];
+        $('#familiar-stage').textContent = `${pet.name} · Etapa ${pet.stage} de ${LAST_STAGE}`;
+        $('#familiar-bar').setAttribute('aria-valuenow', xp.percent);
+        $('#familiar-bar').setAttribute('aria-valuetext', xp.spoken);
+        $('#familiar-bar').style.setProperty('--done', xp.progress);
+        $('#familiar-hint').textContent = familiarHint(pet, xp);
+        $('#familiar-hint').classList.toggle('is-ready', xp.state === 'ready');
+    } else {
+        $('#familiar-art').innerHTML = chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
+        $('#familiar-hint').textContent = `${chests ? 'Abre tu primer cofre' : 'Termina tu primera sesión'} para conseguir tu primer familiar`;
     }
-    let hint = chests ? 'Sale de tu primer cofre.' : 'Termina tu primera sesión para abrir un cofre.';
-    if (next) hint = `${pet.xp} / ${next.goal} XP para la etapa ${next.stage}`;
-    else if (pet) hint = 'Llegó a su etapa máxima.';
-    $('#familiar-hint').textContent = hint;
-
-    const alerts = [
-        next?.ready && ['¡Listo para evolucionar!', 'is-ready'],
-        chests > 0 && [count(chests, 'cofre por abrir', 'cofres por abrir'), 'is-chest-alert'],
-    ].filter(Boolean);
-    $('#familiar-alerts').hidden = !alerts.length;
-    $('#familiar-alerts').replaceChildren(...alerts.map(([text, className]) => {
-        const item = document.createElement('li');
-        item.className = className;
-        item.textContent = text;
-        return item;
-    }));
+    $('#familiar-chests').hidden = !chests;
+    $('#familiar-chests').textContent = `Tienes ${count(chests, 'cofre por abrir', 'cofres por abrir')}`;
 }
 
 /** Cuántos temas hay en «Clases y repaso». Sin datos, la tarjeta no sale. */
