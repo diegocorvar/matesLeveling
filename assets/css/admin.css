@@ -2124,6 +2124,10 @@ button.assign-name:hover .cut {
         grid-area: 1 / 2 / span 2;
     }
 
+    .student-detail .lines li > .line-main:has(+ .btn) {
+        grid-row: 1 / span 2;
+    }
+
     .slots {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
@@ -2546,6 +2550,11 @@ button.assign-name:hover .cut {
     .admin .browse-bar select {
         flex: 1;
         max-width: none;
+    }
+
+    /* grupo y estado, a la par; el botón y la cuenta, debajo */
+    .admin [data-view="alumnos"] .browse-bar select {
+        flex-basis: 40%;
     }
 }
 

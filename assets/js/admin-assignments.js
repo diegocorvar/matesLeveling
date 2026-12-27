@@ -64,9 +64,9 @@ export function assignmentsSection(body, say, student, content) {
         const own = (kind === 'deck' ? rules.decks : rules.cards).get(target.id) ?? '';
         const inherited = kind === 'deck' ? inheritedRule(byId, rules.decks, groupDecks(), target.id) : cardRule(target.deckId);
         const effective = own || inherited?.access || 'none';
-        const inherits = !inherited ? 'Sin asignar' : inherited.byGroup ? 'Por su grupo: incluido' : `Hereda: ${ACCESS[inherited.access]}`;
+        const inherits = !inherited ? 'Sin asignar' : inherited.byGroup ? 'Incluido (grupo)' : `Hereda: ${ACCESS[inherited.access]}`;
         // al quitar su regla vuelve a lo que diga el mazo de arriba, o su grupo
-        const back = !inherited ? 'Quitar regla' : inherited.byGroup ? 'Como su grupo (incluido)' : `Heredar (${ACCESS[inherited.access]})`;
+        const back = !inherited ? 'Quitar regla' : inherited.byGroup ? 'Como su grupo' : `Heredar (${ACCESS[inherited.access]})`;
         return el('select', {
             class: `slim access is-${effective}${own ? ' is-own' : ''}`,
             'data-key': `${kind}-${target.id}`,

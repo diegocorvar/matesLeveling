@@ -26,8 +26,6 @@ const view = () => $('[data-view="grupos"]');
 const sayList = (message, isError) => status($('#groups-status'), message, isError);
 const groupOf = (id) => list.groups.find((group) => group.id === id);
 const membersOf = (id) => list.roster.filter((student) => student.group_id === id);
-/** Los temas que de verdad le llegan: los suyos y los que ven todos. */
-const topicsOf = (group) => list.topics.filter((topic) => topic.audience === 'all' || group.topics.has(topic.id));
 
 /* ================= Lista ================= */
 
@@ -423,7 +421,7 @@ function topicsSection(body, say, group, changed, rename) {
     }
 
     function paint() {
-        rename(`Videos asignados (${topicsOf(group()).length})`);
+        rename(`Videos asignados (${group().topics.size})`);
         repaint(rows, ...(list.topics.length ? list.topics.map(topicRow) : [el('li', { class: 'auto-note' }, 'Todavía no hay temas. Créalos en «Clases».')]));
     }
     body.append(el('p', { class: 'section-hint' }, 'Marca los temas del grupo. «Oculto» lo deja listo sin que lo vean todavía. '
