@@ -5,9 +5,10 @@
 
 import { ApiError } from './supabase-client.js';
 import { all, db, query, rpc } from './admin-client.js';
+import { byName } from './groups.js';
 import { levelFor } from './levels.js';
 
-const STUDENT = 'id, username, display_name, gender, avatar_path, daily_card_limit, created_at, deactivated_at';
+const STUDENT = 'id, username, display_name, gender, avatar_path, daily_card_limit, created_at, deactivated_at, group_id, hide_from_classmates, display_name_short';
 /** Más que en las consultas: la función puede tardar en despertar y hace varios pasos. */
 const FUNCTION_TIMEOUT_MS = 30000;
 
@@ -37,8 +38,24 @@ export async function getStudents(id = null) {
         active_packs: packs.filter((pack) => pack.student_id === student.id).length,
         // tarjetas de 10 estrellas canjeadas en la app que esperan algo en clase
         pending_redemptions: owed.filter((row) => row.student_id === student.id).length,
-    })).sort((a, b) => a.display_name.localeCompare(b.display_name, 'es') || a.username.localeCompare(b.username));
+    })).sort(byName);
 }
+
+/** Solo quién es cada alumno y en qué grupo está, para la pestaña «Grupos». */
+export async function getRoster() {
+    const rows = await all(() => db().from('students').select('id, username, display_name, deactivated_at, group_id, hide_from_classmates').order('id'));
+    return rows.sort(byName);
+}
+
+/* ---------- Grupo y compañeros ---------- */
+
+/** groupId null = sin grupo. Nada de lo suyo cambia. */
+export const setStudentGroup = (id, groupId) => rpc('admin_set_student_group', { p_student_id: id, p_group_id: groupId });
+
+/** Si aparece ante sus compañeros y con qué nombre (vacío = el automático). Devuelve cómo lo ven. */
+export const setClassmateProfile = (id, { hidden, shortName }) => rpc('admin_set_classmate_profile', {
+    p_student_id: id, p_hidden: hidden, p_short_name: shortName || null,
+});
 
 /* ---------- Cuenta ---------- */
 
@@ -71,15 +88,23 @@ export const updateStudent = (id, changes) => query(db().from('students').update
 
 /* ---------- Asignaciones ---------- */
 
-/** Reglas propias del alumno, como Map de id → 'included' | 'excluded'. */
+/**
+ * Reglas propias del alumno, como Map de id → 'included' | 'excluded', y su grupo, o null: { code, is_archived,
+ * decks: los mazos que le da, ninguno si está archivado }.
+ */
 export async function getAssignments(id) {
-    const [decks, cards] = await Promise.all([
+    const [decks, cards, { groups: group }] = await Promise.all([
         all(() => db().from('deck_assignments').select('deck_id, access').eq('student_id', id).order('deck_id')),
         all(() => db().from('card_assignments').select('card_id, access').eq('student_id', id).order('card_id')),
+        query(db().from('students').select('groups(code, is_archived, group_decks(deck_id))').eq('id', id).single()),
     ]);
     return {
         decks: new Map(decks.map((row) => [row.deck_id, row.access])),
         cards: new Map(cards.map((row) => [row.card_id, row.access])),
+        group: group && {
+            code: group.code, is_archived: group.is_archived,
+            decks: new Set(group.is_archived ? [] : group.group_decks.map((row) => row.deck_id)),
+        },
     };
 }
 

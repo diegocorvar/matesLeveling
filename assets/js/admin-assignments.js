@@ -4,7 +4,7 @@
  */
 
 import { getAssignments, setAssignment } from './admin-students-api.js';
-import { inheritedRule, deckRule, hasCard } from './assignments.js';
+import { deckRule, groupDeck, hasCard, inheritedRule } from './assignments.js';
 import { el, plural, failed } from './admin-ui.js';
 import { subtree } from './decks.js';
 import { loader } from './admin-forms.js';
@@ -12,19 +12,25 @@ import { loader } from './admin-forms.js';
 const oneLine = (text) => text.replace(/(?<!\\)\$/g, '').replace(/\s+/g, ' ').trim();
 const ACCESS = { included: 'incluido', excluded: 'excluido' };
 
+const NONE = new Set();
+
 /** Mazos abiertos: se recuerda al pasar de un alumno a otro. */
 const open = new Set();
 
 export function assignmentsSection(body, say, student, content) {
     const tree = el('ul', { class: 'assign-tree' });
     const summary = el('p', { class: 'auto-note' });
+    const groupNote = el('p', { class: 'auto-note' });
     let rules = null;
     let saving = Promise.resolve();
 
     body.append(
         el('p', { class: 'section-hint' }, 'Gana la regla más cercana: tarjeta, sub-mazo y luego mazo. Si alguien faltó, excluye solo la '
             + 'tarjeta nueva. Excluir no borra su repaso: al volver a incluirla sigue donde iba.'),
-        summary, tree);
+        summary, groupNote, tree);
+
+    const groupDecks = () => rules.group?.decks ?? NONE;
+    const sees = (card) => hasCard(content.byId, rules.decks, rules.cards, groupDecks(), card);
 
     /** Los cambios se guardan de uno en uno y en orden, aunque se elijan rápido. */
     function change(kind, target, access) {
@@ -45,20 +51,30 @@ export function assignmentsSection(body, say, student, content) {
         });
     }
 
+    /** Lo que le toca a una tarjeta sin regla propia. */
+    function cardRule(deckId) {
+        const rule = deckRule(content.byId, rules.decks, deckId);
+        if (rule) return { ...rule, byGroup: false };
+        const from = groupDeck(content.byId, groupDecks(), deckId);
+        return from && { access: 'included', from, byGroup: true };
+    }
+
     function control(kind, target, label) {
         const { byId } = content;
         const own = (kind === 'deck' ? rules.decks : rules.cards).get(target.id) ?? '';
-        const inherited = kind === 'deck' ? inheritedRule(byId, rules.decks, target.id) : deckRule(byId, rules.decks, target.deckId);
+        const inherited = kind === 'deck' ? inheritedRule(byId, rules.decks, groupDecks(), target.id) : cardRule(target.deckId);
         const effective = own || inherited?.access || 'none';
-        const inherits = inherited ? `Hereda: ${ACCESS[inherited.access]}` : 'Sin asignar';
+        const inherits = !inherited ? 'Sin asignar' : inherited.byGroup ? 'Por su grupo: incluido' : `Hereda: ${ACCESS[inherited.access]}`;
+        // al quitar su regla vuelve a lo que diga el mazo de arriba, o su grupo
+        const back = !inherited ? 'Quitar regla' : inherited.byGroup ? 'Como su grupo (incluido)' : `Heredar (${ACCESS[inherited.access]})`;
         return el('select', {
             class: `slim access is-${effective}${own ? ' is-own' : ''}`,
             'data-key': `${kind}-${target.id}`,
             'aria-label': label,
-            title: !own && inherited ? `Por la regla de «${inherited.from.path}»` : false,
+            title: !own && inherited ? `${inherited.byGroup ? `Por el mazo de ${rules.group.code}:` : 'Por la regla de'} «${inherited.from.path}»` : false,
             onchange: (event) => change(kind, target, event.target.value || null),
         },
-        el('option', { value: '' }, own ? (inherited ? `Heredar (${ACCESS[inherited.access]})` : 'Quitar regla') : inherits),
+        el('option', { value: '' }, own ? back : inherits),
         el('option', { value: 'included', selected: own === 'included' }, 'Incluido'),
         el('option', { value: 'excluded', selected: own === 'excluded' }, 'Excluido'));
     }
@@ -69,7 +85,7 @@ export function assignmentsSection(body, say, student, content) {
         const children = live.filter((d) => d.parentId === deck.id);
         const ids = subtree(live, deck.id);
         const all = cards.filter((card) => ids.has(card.deckId));
-        const seen = all.filter((card) => hasCard(content.byId, rules.decks, rules.cards, card)).length;
+        const seen = all.filter(sees).length;
         const expandable = own.length + children.length > 0;
         const toggle = () => {
             if (isOpen) open.delete(deck.id);
@@ -101,9 +117,16 @@ export function assignmentsSection(body, say, student, content) {
         const active = tree.contains(document.activeElement) ? document.activeElement.dataset.key : null;
         const live = content.tree.filter((deck) => !deck.archived);
         const cards = content.cards.filter((card) => !card.archivedAt && !content.byId.get(card.deckId).archived);
-        const seen = cards.filter((card) => hasCard(content.byId, rules.decks, rules.cards, card)).length;
+        const seen = cards.filter(sees).length;
         summary.textContent = live.length ? `Tiene ${plural(seen, 'tarjeta asignada', 'tarjetas asignadas')} de ${cards.length}.`
             : 'Todavía no hay mazos. Créalos en «Mazos» o carga los ejemplos.';
+        const { group } = rules;
+        groupNote.hidden = !group;
+        if (group) {
+            groupNote.textContent = group.is_archived
+                ? `Su grupo ${group.code} está archivado: ya no le da tarjetas. Solo recibe las que le asignes aquí.`
+                : `Recibe los mazos de ${group.code} y además lo que asignes aquí. Una regla suya le gana al grupo.`;
+        }
         tree.replaceChildren(...live.filter((deck) => !deck.parentId).map((deck) => deckItem(deck, live, cards)));
         if (active) tree.querySelector(`[data-key="${active}"]`)?.focus({ preventScroll: true });
     }

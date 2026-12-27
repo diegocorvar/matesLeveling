@@ -55,16 +55,35 @@ test('mover un mazo: a la raíz, dentro de otro, y nunca dentro de sí mismo', (
     assert.equal(planMove(TREE, 'fr', 'FRACCIONES').error, undefined);
 });
 
+/** Sin mazos de grupo. */
+const NONE = new Set();
+
 test('gana la regla más cercana: tarjeta, sub-mazo y luego mazo', () => {
     const rules = new Map([['fr', 'included'], ['su', 'excluded']]);
     const card = { id: 'c', deckId: 'ig', archivedAt: null };
     assert.deepEqual([deckRule(BY_ID, rules, 'ig').access, deckRule(BY_ID, rules, 'ig').from.id], ['excluded', 'su']);
-    assert.equal(inheritedRule(BY_ID, rules, 'su').access, 'included');
-    assert.equal(inheritedRule(BY_ID, rules, 'fr'), null);
-    assert.equal(hasCard(BY_ID, rules, new Map(), card), false);
-    assert.equal(hasCard(BY_ID, rules, new Map([['c', 'included']]), card), true);
-    assert.equal(hasCard(BY_ID, rules, new Map([['c', 'included']]), { ...card, archivedAt: 'x' }), false);
-    assert.equal(hasCard(BY_ID, new Map([['vi', 'included']]), new Map(), { id: 'd', deckId: 'de' }), false);
+    assert.equal(inheritedRule(BY_ID, rules, NONE, 'su').access, 'included');
+    assert.equal(inheritedRule(BY_ID, rules, NONE, 'fr'), null);
+    assert.equal(hasCard(BY_ID, rules, new Map(), NONE, card), false);
+    assert.equal(hasCard(BY_ID, rules, new Map([['c', 'included']]), NONE, card), true);
+    assert.equal(hasCard(BY_ID, rules, new Map([['c', 'included']]), NONE, { ...card, archivedAt: 'x' }), false);
+    assert.equal(hasCard(BY_ID, new Map([['vi', 'included']]), new Map(), NONE, { id: 'd', deckId: 'de' }), false);
+});
+
+test('los mazos del grupo se suman, y una regla propia les gana', () => {
+    const group = new Set(['fr']);
+    const card = { id: 'c', deckId: 'ig', archivedAt: null };
+    const none = new Map();
+    assert.equal(hasCard(BY_ID, none, none, group, card), true, 'también los sub-mazos');
+    assert.equal(hasCard(BY_ID, none, none, group, { id: 'x', deckId: 'al' }), false);
+    assert.equal(hasCard(BY_ID, new Map([['al', 'included']]), none, group, { id: 'x', deckId: 'al' }), true, 'su refuerzo');
+    assert.equal(hasCard(BY_ID, new Map([['su', 'excluded']]), none, group, card), false);
+    assert.equal(hasCard(BY_ID, none, new Map([['c', 'excluded']]), group, card), false);
+    assert.equal(hasCard(BY_ID, none, none, new Set(['vi']), { id: 'd', deckId: 'de' }), false, 'archivado');
+    const rule = inheritedRule(BY_ID, none, group, 'fr');
+    assert.deepEqual([rule.access, rule.from.id, rule.byGroup], ['included', 'fr', true]);
+    assert.equal(inheritedRule(BY_ID, new Map([['fr', 'excluded']]), group, 'su').byGroup, false);
+    assert.equal(inheritedRule(BY_ID, none, group, 'al'), null);
 });
 
 test('una tarjeta guardada se lee igual', () => {
