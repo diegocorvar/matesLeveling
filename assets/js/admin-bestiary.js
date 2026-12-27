@@ -1,4 +1,4 @@
-/* Bestiario de un alumno: solo se mira. Los cofres, la esencia y las evoluciones son cosa suya. */
+/* Bestiario de un alumno: solo se mira. Lo que lo cambia está en «Pruebas» (admin-sandbox.js). */
 
 import { getBestiary } from './admin-students-api.js';
 import { el } from './admin-ui.js';

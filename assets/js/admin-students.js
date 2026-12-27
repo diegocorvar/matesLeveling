@@ -15,6 +15,7 @@ import { rewardsSection } from './admin-rewards.js';
 import { packsSection } from './admin-packs.js';
 import { achievementsSection } from './admin-achievements.js';
 import { bestiarySection } from './admin-bestiary.js';
+import { sandboxSection } from './admin-sandbox.js';
 import { getPhotoUrl } from './student-api.js';
 
 const NAME_MAX = 24;
@@ -217,7 +218,7 @@ function cancelNew() {
 /* ================= Detalle ================= */
 
 /** Qué secciones están cerradas (los logros y el bestiario, de entrada): vale para todos los alumnos. */
-const closed = new Set(['achievements', 'bestiary']);
+const closed = new Set(['achievements', 'bestiary', 'sandbox']);
 
 /** Sección plegable. build(body, say, rename) la llena y devuelve, si hace falta, cómo refrescarla. */
 function section(key, title, build) {
@@ -266,20 +267,23 @@ function openDetail(student) {
     };
     paintPhoto(student.avatar_path);
 
-    let achievements = null;
-    let bestiary = null;
     // un premio o una clase sellada pueden desbloquear un logro al instante, y los puntos alimentan al familiar
     const changed = () => Promise.all([reloadStudent(student.id), achievements.refresh(), bestiary.refresh()]);
+    // una prueba cambia además los puntos y el historial
+    const tried = () => Promise.all([changed(), rewards.refresh()]);
     const profile = section('profile', 'Cuenta y perfil', (body, say) => profileSection(body, say, student));
+    const rewards = section('rewards', 'Premios y tarjetita física', (body, say) => rewardsSection(body, say, student, changed));
+    const achievements = section('achievements', 'Logros', (body, say, rename) => achievementsSection(body, student, rename));
+    const bestiary = section('bestiary', 'Bestiario', (body, say, rename) => bestiarySection(body, student, rename));
     const parts = [
         profile,
         section('assignments', 'Asignaciones', (body, say) => assignmentsSection(body, say, student, content)),
-        section('rewards', 'Premios y tarjetita física', (body, say) => rewardsSection(body, say, student, changed)),
+        rewards,
         section('packs', 'Paquetes de 8 clases', (body, say) => packsSection(body, say, student, () => settings, changed)),
-        section('achievements', 'Logros', (body, say, rename) => achievementsSection(body, student, rename)),
-        section('bestiary', 'Bestiario', (body, say, rename) => bestiarySection(body, student, rename)),
+        achievements,
+        bestiary,
+        section('sandbox', 'Pruebas / Vista previa', (body, say) => sandboxSection(body, say, student, tried)),
     ];
-    [achievements, bestiary] = parts.slice(-2);
     detail = {
         paintHead,
         say: line.say,

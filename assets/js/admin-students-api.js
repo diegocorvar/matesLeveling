@@ -187,7 +187,7 @@ export async function getAchievements(studentId) {
     return catalog.map((row) => ({ ...row, unlocked_at: when.get(row.key) ?? null }));
 }
 
-/* ---------- Bestiario (solo lectura) ---------- */
+/* ---------- Bestiario ---------- */
 
 /** Las especies del catálogo, las que tiene este alumno, su familiar, su esencia y sus cofres. */
 export async function getBestiary(studentId) {
@@ -217,3 +217,30 @@ export async function getBestiary(studentId) {
         chests: { opened, pending: chests.length - opened },
     };
 }
+
+/* ---------- Pruebas ---------- */
+
+/** Los rangos de menor a mayor, con el nombre que le toca a este alumno, y cuál tiene hoy. */
+export async function getRankChoices(studentId) {
+    const [ranks, student, [now]] = await Promise.all([
+        query(db().from('ranks').select('id, min_points, rank_names(gender, name)').order('min_points')),
+        query(db().from('students').select('gender').eq('id', studentId).single()),
+        query(db().from('student_ranks').select('rank_id').eq('student_id', studentId)),
+    ]);
+    const nameFor = (names, gender) => names.find((row) => row.gender === gender)?.name;
+    return {
+        ranks: ranks.map(({ rank_names: names, ...rank }) => ({ ...rank, name: nameFor(names, student.gender) ?? nameFor(names, 'male') })),
+        current: now?.rank_id ?? null,
+    };
+}
+
+/** Sin «stage» no toca las criaturas. Devuelve { granted, raised, chests, essence_balance, equipped, new_achievements }. */
+export const grantPets = (studentId, { stage = null, chests = false, essence = 0, evaluate = false }) => rpc('admin_grant_pets', {
+    p_student_id: studentId, p_stage: stage, p_grant_chests: chests, p_essence_bonus: essence, p_evaluate_achievements: evaluate,
+});
+
+/** { previous, current, delta }, con id, nombre y puntos de cada rango. */
+export const setStudentRank = (studentId, rankId) => rpc('admin_set_student_rank', { p_student_id: studentId, p_rank_id: rankId });
+
+/** { pets, chests }: cuántos borró. */
+export const resetBestiary = (studentId) => rpc('admin_reset_student_bestiary', { p_student_id: studentId });
