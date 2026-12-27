@@ -1,0 +1,308 @@
+/*
+ * «Clases y repaso»: un desplegable por tema y, dentro, sus videos. La vista previa ocupa el mismo
+ * 16:9 que el reproductor, así que al tocarla nada se mueve de lugar en el teléfono.
+ */
+
+.lessons {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: 26rem;
+    padding:
+        var(--space-5)
+        max(var(--space-5), env(safe-area-inset-right))
+        max(var(--space-6), env(safe-area-inset-bottom))
+        max(var(--space-5), env(safe-area-inset-left));
+}
+
+.lessons h1 {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.lessons-lead {
+    max-width: 60ch;
+    margin-top: var(--space-2);
+    color: var(--color-text-muted);
+    line-height: 1.5;
+    text-wrap: pretty;
+}
+
+.lessons[aria-busy='true'] p[data-load] {
+    margin-inline: 0;
+}
+
+.lessons :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+/* ---------- Temas ---------- */
+
+.topics {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.topic {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+}
+
+.topic summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 4rem;
+    padding: var(--space-3) var(--space-4);
+    border-radius: calc(var(--radius) - 1px);
+    cursor: pointer;
+    list-style: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* por dentro: abierto, el anillo taparía el primer renglón del tema */
+.topic summary:focus-visible {
+    outline-offset: -3px;
+}
+
+.topic summary::-webkit-details-marker {
+    display: none;
+}
+
+.topic summary::after {
+    content: '';
+    flex: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    margin-top: -0.3rem;
+    margin-right: var(--space-1);
+    border: solid var(--color-text-muted);
+    border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg);
+}
+
+.topic[open] summary::after {
+    margin-top: 0.3rem;
+    transform: rotate(225deg);
+}
+
+.topic-title {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.topic h2 {
+    color: var(--color-text);
+    font-size: 1.125rem;
+    font-weight: 800;
+    line-height: 1.3;
+}
+
+.topic-count {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.topic-body {
+    padding: 0 var(--space-4) var(--space-4);
+}
+
+.topic-text {
+    max-width: 60ch;
+    margin-bottom: var(--space-3);
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.topic-text:last-child {
+    margin-bottom: 0;
+}
+
+/* ---------- Videos ---------- */
+
+.videos {
+    list-style: none;
+}
+
+.video {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+}
+
+.video + .video {
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border);
+}
+
+.video-frame {
+    align-self: start;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.75rem;
+    background: #000;
+}
+
+.video-player {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+}
+
+.video-preview {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: inherit;
+    /* lo que se ve si la miniatura no llega */
+    background: #2b2d45;
+    color: var(--color-text);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+/* la miniatura llega en 4:3 con franjas negras: se ve solo el 16:9 del centro */
+.video-preview img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.play-icon {
+    position: relative;
+    width: 4rem;
+    height: 4rem;
+}
+
+.play-icon circle {
+    fill: var(--color-primary);
+    stroke: var(--color-text);
+    stroke-width: 2;
+    r: 23px;
+}
+
+.play-icon path {
+    fill: var(--color-text);
+}
+
+.video-duration {
+    position: absolute;
+    right: var(--space-2);
+    bottom: var(--space-2);
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    background: #191919;
+    font: 700 0.8125rem/1.4 var(--font-body);
+    font-variant-numeric: tabular-nums;
+}
+
+.video h3 {
+    font-size: 1rem;
+    font-weight: 800;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.video-text {
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.video-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+}
+
+.video-action {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-color: #6f6f6f;
+    text-underline-offset: 0.25em;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.video-action[hidden] {
+    display: none;
+}
+
+@media (hover: hover) {
+    .video-action:hover,
+    .topic summary:hover .topic-count {
+        color: var(--color-text);
+    }
+
+    .video-preview:hover .play-icon circle {
+        fill: var(--color-primary-hover);
+    }
+}
+
+/* con espacio, la explicación va al lado; al reproducirlo, el video se queda con todo el ancho */
+@media (min-width: 48rem) {
+    .lessons {
+        max-width: 48rem;
+    }
+
+    .video {
+        grid-template-columns: 18rem minmax(0, 1fr);
+        gap: var(--space-4) var(--space-5);
+    }
+
+    .video.is-playing {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .topic summary::after {
+        transition: transform 0.18s ease-out, margin-top 0.18s ease-out;
+    }
+
+    .topic[open] .topic-body {
+        animation: topic-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .video-preview:active .play-icon {
+        transform: scale(0.94);
+    }
+}
+
+@keyframes topic-in {
+    from {
+        opacity: 0;
+        transform: translateY(-0.375rem);
+    }
+}

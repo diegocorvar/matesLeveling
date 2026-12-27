@@ -141,6 +141,12 @@ function renderFamiliar(book) {
     }));
 }
 
+/** Cuántos temas hay en «Clases y repaso». Sin datos, la tarjeta no sale. */
+function renderLessons(topics) {
+    $('#lessons-card').hidden = topics === undefined || topics === null;
+    $('#lessons-count').textContent = topics ? count(topics, 'tema disponible', 'temas disponibles') : 'Todavía no hay temas';
+}
+
 /** El aviso de novedades. El diálogo espera a que lo abra: sin un toque, el móvil no deja sonar nada. */
 function renderNews(events) {
     shown.news = events;
@@ -207,6 +213,7 @@ function render(home) {
     renderTotals(home.totals, home.starCard);
     renderWeek(home.week);
     renderFamiliar(home.bestiary);
+    renderLessons(home.lessonTopics);
     renderLatest(home.achievements);
     renderNews(home.news);
 }

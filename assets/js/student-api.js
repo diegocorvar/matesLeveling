@@ -148,10 +148,30 @@ async function chestOf(sessionId) {
     return row ?? null;
 }
 
+/* ---------- Clases ---------- */
+
+/** Los temas habilitados en su orden, con sus videos habilitados; lo oculto no sale de la base. */
+export async function getLessons() {
+    const [rows, paths] = await Promise.all([
+        run(db().from('lesson_topics')
+            .select('id, title, description, deck_id, lesson_videos(id, title, description, youtube_video_id, duration_label, sort_order, created_at)')
+            .order('sort_order').order('created_at')
+            .order('sort_order', { referencedTable: 'lesson_videos' }).order('created_at', { referencedTable: 'lesson_videos' })),
+        run(db().from('deck_paths').select('deck_id, path')),
+    ]);
+    // el mazo solo se nombra si el alumno también lo ve al estudiar
+    const pathOf = new Map(paths.map((row) => [row.deck_id, row.path]));
+    return rows.map(({ lesson_videos: videos, deck_id: deckId, ...topic }) => ({ ...topic, videos, deck: pathOf.get(deckId) ?? null }));
+}
+
+async function countTopics() {
+    return (await run(db().from('lesson_topics').select('id'))).length;
+}
+
 /* ---------- Inicio ---------- */
 
 export async function getHome(gender) {
-    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, bestiary, news] = await Promise.all([
+    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, bestiary, lessonTopics, news] = await Promise.all([
         getRank(gender),
         run(db().from('student_totals').select('points, stars, perfects, app_perfects, manual_perfects').single()),
         getStarCard(),
@@ -169,6 +189,10 @@ export async function getHome(gender) {
             console.warn(`Sin Bestiario: ${error.message}`);
             return null;
         }),
+        countTopics().catch((error) => {
+            console.warn(`Sin clases: ${error.message}`);
+            return null;
+        }),
         getCelebrations(),
     ]);
     const daily = queue.filter((row) => row.session_kind === 'daily').length;
@@ -180,6 +204,7 @@ export async function getHome(gender) {
         week,
         achievements,
         bestiary,
+        lessonTopics,
         news: news ?? [],
         study: {
             daily,
