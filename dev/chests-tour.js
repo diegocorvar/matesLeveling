@@ -1,5 +1,5 @@
 /*
- * Recorrido local de los cofres y las evoluciones, con celebrations.js, sus estilos, los dibujos y los
+ * Recorrido local de los cofres, las evoluciones y las subidas de nivel, con celebrations.js, sus estilos, los dibujos y los
  * sonidos de la app: cada cofre se abre tocándolo. En vez de open_chest(), lo que sale lo elige cada botón.
  *
  *     http://127.0.0.1:5501/dev/chests-tour.html (Live Server)
@@ -7,6 +7,8 @@
 
 import { sound, voiceEvents } from '../assets/js/audio.js';
 import { VOICE_FOLDERS, celebrate } from '../assets/js/celebrations.js';
+import { RANKS } from '../assets/js/gamification.js';
+import { levelThreshold, levelUp } from '../assets/js/levels.js';
 import { CHESTS, SPECIES } from './bestiary-names.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -59,6 +61,12 @@ function evolution(stage) {
     const key = $('#species').value;
     return { kind: 'evolution', species_key: key, rarity: SPECIES[key][1], stage, title: SPECIES[key][1 + stage], refs: [] };
 }
+/** La subida que habría al pasar de un nivel al otro, con los rangos de la semilla. */
+const CATALOG = RANKS.map((rank) => ({ min_points: rank.min, theme_key: rank.themeKey }));
+function level(from, to) {
+    const [before, after] = [from, to].map((n) => levelThreshold(n, CATALOG.at(-1).min_points) + (n < 100 ? 1 : 0));
+    return levelUp({ total: after, gained: after - before }, CATALOG);
+}
 const award = (kind, source, amount) => ({ kind, source, amount, awarded_on: ['2026-12-24'], refs: [`ejemplo:${kind}`] });
 const achievement = (row) => ({ ...row, kind: 'achievement', refs: [`achievement:${row.key}`] });
 
@@ -83,6 +91,12 @@ const VARIANTS = {
         'Épica, +40': () => [chest('astral', 'hipogrifo_runico', { is_duplicate: true })],
         'Mítica, +80': () => [chest('mitico', 'quimera_grimorio', { is_duplicate: true })],
     },
+    'Subida de nivel': {
+        'Nivel 1 → 2': () => [level(1, 2)],
+        'Nivel 1 → 3': () => [level(1, 3)],
+        'Nivel 24 → 25': () => [level(24, 25)],
+        'Nivel 99 → 100': () => [level(99, 100)],
+    },
     'Evolución (la criatura del selector)': {
         'De la etapa 1 a la 2': () => [evolution(2)],
         'De la etapa 2 a la 3': () => [evolution(3)],
@@ -94,9 +108,9 @@ const VARIANTS = {
         'Sin internet al abrir': () => [chest('pergamino', 'escarabajo_compas', { failing: true })],
     },
 };
-/** Puntos → Perfect → Estrella → Rango → Cofre → Logro (el logro lo da el cofre). */
+/** Puntos → Perfect → Estrella → Nivel → Rango → Cofre → Logro (el logro lo da el cofre). */
 const sequence = () => [
-    award('points_class', 'class', 15), award('perfect', 'app', 1), award('star', 'app', 1),
+    award('points_class', 'class', 15), award('perfect', 'app', 1), award('star', 'app', 1), level(17, 19),
     { kind: 'rank_up', title: 'Tejedora de Cifras', theme_key: 'weaver', refs: ['ejemplo:rank'] },
     chest('cuarzo', 'tigre_cuarzo', { is_equipped: true, new_achievements: [FIRST_PACT] }),
 ];

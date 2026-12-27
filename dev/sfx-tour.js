@@ -1,5 +1,5 @@
 /*
- * Recorrido local de los efectos del Bestiario, con audio.js, los dibujos y las mismas cadenas que arma
+ * Recorrido local de los efectos del Bestiario y del nivel, con audio.js, los dibujos y las mismas cadenas que arma
  * celebrations.js. Lo que se ilumina y lo que dice el estado es lo que sonó de verdad.
  *
  *     http://127.0.0.1:5501/dev/sfx-tour.html (Live Server)
@@ -60,6 +60,12 @@ $('#reveals').append(
     ...Object.entries(PET_RARITIES).map(([rarity, name]) => (
         effect(`sfx/chest/reveal_${rarity}`, name, `<i class="swatch rarity-${rarity}"></i>`))),
     effect('sfx/chest/essence_gain', 'Esencia, si es repetida', ESSENCE_ICON),
+);
+
+$('#levels').append(
+    effect('sfx/level/level_up', 'Subir de nivel', '<span class="level-badge">12</span>'),
+    effect('milestone/star/estrella_ganada', 'Estrella (la anterior)', '★'),
+    effect('milestone/rank_up/subiste_de_rango', 'Subir de rango (la siguiente)', '♛'),
 );
 
 const chosen = () => $('#chain-pet').value;
