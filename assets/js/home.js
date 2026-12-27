@@ -341,7 +341,8 @@ initProfileEditor({
     current: () => ({ name: shown.student.display_name, photoUrl: shown.photoUrl, themeKey: shown.themeKey }),
     async save(changes) {
         shown.student = await saveProfile(shown.student, changes);
-        if (changes.photo !== undefined) shown.photoUrl = await getPhotoUrl(shown.student.avatar_path);
+        // sin ruta también se repinta: el profesor pudo quitar la foto mientras esta página seguía abierta
+        if (changes.photo !== undefined || !shown.student.avatar_path) shown.photoUrl = await getPhotoUrl(shown.student.avatar_path);
         renderIdentity();
     },
     async leave() {
