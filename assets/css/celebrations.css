@@ -330,7 +330,99 @@
     background: radial-gradient(closest-side, rgb(255 198 41 / 0.32), transparent);
 }
 
-/* ---------- 4 · Subida de rango ---------- */
+/* ---------- 4 · Subida de nivel: más breve que la de rango ---------- */
+
+.is-level-up {
+    --glow: var(--rank-light);
+}
+
+.is-level-up.is-max {
+    --glow: var(--color-star);
+    --rank-metal: #ffe08a;
+    --rank-shade: #a86a12;
+    --rank-deep: #2e2208;
+    --rank-light: var(--color-star);
+}
+
+.is-level-up .celebration-art {
+    height: 12.5rem;
+}
+
+.is-level-up .rays {
+    width: 12.5rem;
+    height: 12.5rem;
+    /* solo se ven mientras salen */
+    opacity: 0;
+}
+
+/* la placa de .level-badge (ranks.css) en grande: el metal es el fondo y el interior va encima */
+.level-plate {
+    --point: polygon(1.5rem 0, calc(100% - 1.5rem) 0, 100% 50%, calc(100% - 1.5rem) 100%, 1.5rem 100%, 0 50%);
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    width: 12rem;
+    height: 7rem;
+    background: linear-gradient(var(--rank-metal), var(--rank-shade));
+    clip-path: var(--point);
+    color: var(--rank-light);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.level-plate::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 4px 5px;
+    background: var(--rank-deep);
+    clip-path: var(--point);
+}
+
+.level-plate b {
+    grid-area: 2 / 1;
+    margin-top: var(--space-1);
+    font-family: var(--font-display);
+    font-size: 3.5rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.level-from {
+    opacity: 0;
+}
+
+.level-before {
+    color: var(--color-text-muted);
+}
+
+.level-now {
+    color: var(--glow);
+}
+
+.level-track {
+    align-self: center;
+    width: 13rem;
+    max-width: 100%;
+    height: 0.625rem;
+    margin-block: var(--space-2);
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--color-track);
+}
+
+.level-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--glow);
+    transform: scaleX(var(--to));
+    transform-origin: left;
+}
+
+/* ---------- 5 · Subida de rango ---------- */
 
 .is-rank-up {
     --glow: var(--rank-base);
@@ -372,7 +464,7 @@
     font-size: 1.875rem;
 }
 
-/* ---------- 5 · Cofre y evolución ---------- */
+/* ---------- 6 · Cofre y evolución ---------- */
 
 /* dibujos a 3×: 144 px el cofre y 192 px la criatura */
 :is(.is-chest, .is-evolution) .celebration-art {
@@ -551,7 +643,7 @@
     text-wrap: balance;
 }
 
-/* ---------- 6 · Logros ---------- */
+/* ---------- 7 · Logros ---------- */
 
 .is-achievement .celebration-art {
     height: 12rem;
@@ -648,6 +740,35 @@
 
     [data-motion='full'] .glint:nth-of-type(3) {
         animation-delay: 0.85s;
+    }
+
+    /* el número de antes sube y se va; el nuevo entra con el remate del arpegio (scripts/audio/levels.py) */
+    [data-motion='full'] .level-plate {
+        animation: figure-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+
+    [data-motion='full'] .level-from {
+        animation: level-out 0.36s ease-in;
+    }
+
+    [data-motion='full'] .level-to {
+        animation: level-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.34s backwards;
+    }
+
+    [data-motion='full'] .is-level-up .wave {
+        animation: wave-out 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.36s;
+    }
+
+    [data-motion='full'] .is-level-up .rays {
+        animation: level-rays 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.36s;
+    }
+
+    [data-motion='full'] .level-track span {
+        animation: level-fill 0.9s 0.1s backwards;
+    }
+
+    [data-motion='full'] .is-level-up.is-max .level-track span {
+        animation-name: level-top;
     }
 
     [data-motion='full'] .halo {
@@ -799,6 +920,33 @@
 @keyframes glint {
     from { opacity: 0; transform: scale(0); }
     50% { opacity: 1; transform: scale(1.35); }
+}
+
+@keyframes level-out {
+    from { opacity: 1; }
+    60% { opacity: 1; transform: none; }
+    to { opacity: 0; transform: translateY(-1.5rem) scale(0.7); }
+}
+
+@keyframes level-in {
+    from { opacity: 0; transform: translateY(1.25rem) scale(0.5); }
+    55% { opacity: 1; transform: scale(1.18); }
+}
+
+@keyframes level-rays {
+    from { opacity: 0; transform: scale(0.6); }
+    40% { opacity: 0.8; }
+    to { opacity: 0; transform: scale(1.25); }
+}
+
+@keyframes level-fill {
+    from { transform: scaleX(var(--from)); animation-timing-function: ease-in; }
+    35% { transform: scaleX(1); animation-timing-function: step-end; }
+    36% { transform: scaleX(0); animation-timing-function: ease-out; }
+}
+
+@keyframes level-top {
+    from { transform: scaleX(var(--from)); }
 }
 
 @keyframes card-flare {

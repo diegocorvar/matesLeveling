@@ -2,8 +2,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_CHESTS, MAX_SINGLE_ACHIEVEMENTS, VOICE_FOLDERS, dayRange, describe, digest, revealOf, shakeOf, soundsOf, toSteps, withAchievements, wonIn } from '../assets/js/celebrations.js';
+import { MAX_CHESTS, MAX_SINGLE_ACHIEVEMENTS, VOICE_FOLDERS, classPoints, dayRange, describe, digest, revealOf, shakeOf, soundsOf, toSteps, withAchievements, withLevelUp, wonIn } from '../assets/js/celebrations.js';
 import { POOLS, SFX, fileAndRate } from '../assets/js/audio.js';
+import { levelUp } from '../assets/js/levels.js';
 
 const award = (kind, source, amount, dates = ['2026-12-23'], refs = dates.map((_, i) => `${kind}:${source}:${i}`)) => (
     { kind, source, amount, awarded_on: dates, title: null, refs });
@@ -64,6 +65,43 @@ test('el estudio celebra solo lo de esa sesión; lo de clase espera al inicio', 
     assert.deepEqual(kinds({ perfect: true, stars: 1, rankUp: true, achievements: [{ title: 'nuevo' }] }),
         ['perfect:app', 'star:app', 'Sabia Astral', 'nuevo']);
     assert.deepEqual(kinds({}), []);
+});
+
+const TOPPED = [{ min_points: 0, theme_key: 'void' }, { min_points: 3500, theme_key: 'infinite' }];
+const level = levelUp({ total: 16, gained: 16 }, TOPPED);
+
+test('la subida de nivel va después de las estrellas y antes del rango, el cofre y los logros', () => {
+    const chain = [award('points_class', 'class', 16), award('perfect', 'app', 1), award('star', 'app', 1), rank, chest(1), badge('a')];
+    assert.deepEqual(withLevelUp(chain, level).map((event) => event.kind),
+        ['points_class', 'perfect', 'star', 'level_up', 'rank_up', 'chest', 'achievement']);
+    assert.deepEqual(withLevelUp([chain[0], chain[5]], level).map((event) => event.kind), ['points_class', 'level_up', 'achievement']);
+    assert.deepEqual(withLevelUp([chain[0]], level).map((event) => event.kind), ['points_class', 'level_up']);
+    assert.deepEqual(withLevelUp([], level).map((event) => event.kind), ['level_up']);
+    assert.equal(withLevelUp(chain, null), chain);
+});
+
+test('la subida de nivel dice de cuál a cuál, aunque sean varios, y el 100 se dice distinto', () => {
+    const texts = describe(level);
+    assert.deepEqual([texts.title, ...texts.levels], ['¡Subiste de nivel!', 'Nivel 1', 'Nivel 3']);
+    assert.match(texts.text, /^Falta(n \d+ puntos| 1 punto) para el nivel 4\.$/);
+    assert.match(texts.spoken, /Del 1 al 3$/);
+    const top = describe(levelUp({ total: 3500, gained: 10 }, TOPPED));
+    assert.deepEqual([top.title, ...top.levels], ['¡Nivel máximo!', 'Nivel 99', 'Nivel 100']);
+    // no es algo guardado en la base: no hay nada que anotar al verla
+    assert.deepEqual(toSteps([level]).flatMap((step) => step.refs), []);
+});
+
+test('la subida de nivel tiene su propio sonido, distinto del rango y de la estrella', () => {
+    const [clip] = soundsOf(level);
+    assert.ok(SFX['sfx/level'].includes(clip.split('/').at(-1)), clip);
+    assert.notDeepEqual(soundsOf(level), soundsOf(rank));
+    assert.notDeepEqual(soundsOf(level), soundsOf(award('star', 'app', 1)));
+});
+
+test('los puntos de clase se suman; los demás premios no cuentan', () => {
+    assert.equal(classPoints([award('points_class', 'class', 10), award('points_class', 'class', 6), award('star', 'app', 2), rank]), 16);
+    assert.equal(classPoints([]), 0);
+    assert.equal(digest([award('points_class', 'class', 16), level, rank]), '+16 pts, nivel 3 y nuevo rango');
 });
 
 test('las voces de las celebraciones existen', () => {

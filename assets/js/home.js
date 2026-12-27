@@ -6,11 +6,11 @@ import { loadPage } from './load-state.js';
 import { mexicoDay } from './srs.js';
 import { RANKS, weekDays, weekHint, weekView } from './gamification.js';
 import { applyTheme, decorateBar, frameSvg, setPalettes } from './ranks-theme.js';
-import { levelFor, levelHint } from './levels.js';
+import { levelFor, levelHint, levelUp } from './levels.js';
 import { cryOf, sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
 import { badgeSvg, recentFirst } from './achievement-emblems.js';
-import { VOICE_FOLDERS, celebrate, digest } from './celebrations.js';
+import { VOICE_FOLDERS, celebrate, classPoints, digest, withLevelUp } from './celebrations.js';
 import { LAST_STAGE, chestSprite, experience, habitat, petSprite } from './bestiary.js';
 import { cheer, initGestures, initPetMotion } from './pet-motion.js';
 import { STARDUST_ICON, readyNotice, starsHint } from './stardust.js';
@@ -259,7 +259,9 @@ function render(home) {
     renderShop(home.shop);
     renderLessons(home.lessonTopics);
     renderLatest(home.achievements);
-    renderNews(home.news);
+    // los de una sesión a medias se celebran al cerrarla
+    const level = levelUp({ total: home.rank.points, gained: classPoints(home.news), later: home.openPoints }, home.ranks);
+    renderNews(withLevelUp(home.news, level));
 }
 
 /* ---------- Vista previa de rangos ---------- */

@@ -5,7 +5,7 @@
 
 import { leaveIfSignedOut, requireStudentSession } from './auth.js';
 import {
-    acknowledgeCelebrations, applyMark, completeSession, getCelebrations, getMarks, getPointRules, getQueue, getRank, getSrsConfig, getTemplates,
+    acknowledgeCelebrations, applyMark, completeSession, getCelebrations, getMarks, getOpenPoints, getPointRules, getQueue, getRank, getSrsConfig, getTemplates,
     getWeek, hasCards, openChest, submitAnswer,
 } from './student-api.js';
 import { toApiError } from './supabase-client.js';
@@ -20,7 +20,8 @@ import { weekHint, weekView } from './gamification.js';
 import { sound } from './audio.js';
 import { applyTheme, emblemSvg, setPalettes } from './ranks-theme.js';
 import { RARITIES, badgeSvg } from './achievement-emblems.js';
-import { celebrate, wonIn } from './celebrations.js';
+import { celebrate, classPoints, withLevelUp, wonIn } from './celebrations.js';
+import { levelUp } from './levels.js';
 
 const $ = (selector) => document.querySelector(selector);
 const ALLOWED = /[^\d\-./()√]/g;
@@ -783,19 +784,25 @@ async function present(events) {
 }
 
 async function showSummary(summary) {
-    const won = summary.perfect || summary.stars || summary.rankUp || summary.chest || summary.achievements.length;
+    const won = summary.points > 0 || summary.perfect || summary.stars || summary.rankUp || summary.chest || summary.achievements.length;
     // la sesión ya está cerrada: si falla un adorno, el resultado se muestra igual
-    const [week, ranked, pending] = await Promise.all([
+    const [week, ranked, pending, open] = await Promise.all([
         getWeek().catch(() => null),
-        summary.rankUp ? getRank(student.gender).catch(() => null) : null,
+        summary.rankUp || summary.points > 0 ? getRank(student.gender).catch(() => null) : null,
         won ? getCelebrations() : [],
+        summary.points > 0 ? getOpenPoints().catch(() => null) : null,
     ]);
+    // lo de clase se celebra en el inicio, y lo de otra sesión a medias, al cerrarla. Sin saber cuánto es, aquí no se
+    // dice nada del nivel: mejor callar que celebrarlo dos veces
+    const level = ranked && pending && open !== null
+        ? levelUp({ total: ranked.rank.points, gained: summary.points, later: classPoints(pending) + open }, ranked.ranks)
+        : null;
     // sin la lista no hay diálogo: el resumen lo cuenta todo, y el inicio lo celebrará después
-    const events = pending && wonIn(summary, pending);
+    const events = pending && withLevelUp(wonIn(summary, pending), level);
     const extended = summary.kind === 'extended';
     showOnly('#summary');
     sound.sessionEnd(summary, { rankUp: summary.rankUp, milestones: !events });
-    const news = [ranked && renderRankUp(ranked), renderUnlocked(summary.achievements)].filter(Boolean);
+    const news = [summary.rankUp && ranked && renderRankUp(ranked), renderUnlocked(summary.achievements)].filter(Boolean);
     if (news.length && !events?.length) announce(news.join(' '));
     $('#summary-title').textContent = extended ? '¡Sesión extra completada!' : '¡Sesión completada!';
     $('#sum-first').textContent = summary.firstTry;

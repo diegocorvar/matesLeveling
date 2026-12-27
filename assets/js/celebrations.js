@@ -5,14 +5,16 @@
  * «refs» de lo mostrado para que la página los confirme, y un cofre lo abre la función que le pasen.
  *
  * Un evento es una fila de get_pending_celebrations(): { kind, source, amount, awarded_on, title,
- * description, rarity, icon_key, theme_key, refs }. «evolution» no viene de ahí: la arma pets.html con
- * { kind, species_key, stage, title, rarity, refs }. La primera mitad son funciones puras.
+ * description, rarity, icon_key, theme_key, refs }. Dos no vienen de ahí: «evolution» la arma pets.html con
+ * { kind, species_key, stage, title, rarity, refs }, y «level_up», levelUp() de levels.js. La primera mitad son
+ * funciones puras.
  */
 
 import { CHIME, cryOf, sound } from './audio.js';
 import { RARITIES, badgeSvg } from './achievement-emblems.js';
 import { applyTheme, emblemSvg } from './ranks-theme.js';
 import { ESSENCE_ICON, LAST_STAGE, PET_RARITIES, chestSprite, petSprite } from './bestiary.js';
+import { levelHint } from './levels.js';
 import { createCard, preloadCard } from './pet-card.js';
 import { canAnimate, initGestures, initPetMotion } from './pet-motion.js';
 
@@ -28,6 +30,7 @@ const VOICES = {
     points_class: CHIME,
     perfect: 'session/perfect/perfecto',
     star: 'milestone/star/estrella_ganada',
+    level_up: 'sfx/level/level_up',
     rank_up: 'milestone/rank_up/subiste_de_rango',
     achievement: 'milestone/achievement/logro',
     achievements: 'milestone/achievement/logro',
@@ -82,6 +85,20 @@ export const withAchievements = (steps, unlocked) => toSteps([
     ...unlocked.map((row) => ({ ...row, kind: 'achievement', refs: [`achievement:${row.key}`] })),
 ]);
 
+/** Los puntos de clase que hay en esos eventos. */
+export const classPoints = (events) => events
+    .filter((event) => event.kind === 'points_class').reduce((sum, event) => sum + event.amount, 0);
+
+/** Lo que va después de subir de nivel. */
+const AFTER_LEVEL = new Set(['rank_up', 'chest', 'achievement']);
+
+/** Los eventos con la subida de nivel en su sitio: después de las estrellas y antes del rango. level: levelUp() o null. */
+export function withLevelUp(events, level) {
+    if (!level) return events;
+    const at = events.findIndex((event) => AFTER_LEVEL.has(event.kind));
+    return at < 0 ? [...events, level] : [...events.slice(0, at), level, ...events.slice(at)];
+}
+
 const CHEST_ORIGIN = {
     daily: 'Por terminar tu sesión diaria.',
     extended: 'Por seguir estudiando con buena puntería.',
@@ -113,7 +130,7 @@ export function describeFind({ species_name: species, stage_name: name = species
 }
 
 /** Los textos de una tarjeta. «spoken» sustituye al título en el lector de pantalla. */
-export function describe({ kind, source, amount, awarded_on: dates, title, description, rarity, items, refs, stage, found }) {
+export function describe({ kind, source, amount, awarded_on: dates, title, description, rarity, items, refs, stage, found, from, to }) {
     const one = amount === 1;
     if (kind === 'points_class') {
         return {
@@ -141,6 +158,14 @@ export function describe({ kind, source, amount, awarded_on: dates, title, descr
             text: source === 'app' ? `${won} con tus días activos, ${dayRange(dates)}.` : `${given} el profe ${dayRange(dates)}.`,
         };
     }
+    if (kind === 'level_up') {
+        return {
+            title: to.isMax ? '¡Nivel máximo!' : '¡Subiste de nivel!',
+            levels: [`Nivel ${from.level}`, `Nivel ${to.level}`],
+            spoken: `${to.isMax ? '¡Nivel máximo!' : '¡Subiste de nivel!'} Del ${from.level} al ${to.level}`,
+            text: to.isMax ? 'Llegaste hasta arriba: no hay un nivel más alto.' : `${levelHint(to)}.`,
+        };
+    }
     if (kind === 'rank_up') return { title: '¡Subiste de rango!', name: title, text: 'Tu nuevo título en el Grimorio.' };
     if (kind === 'chest') return found ? describeFind(found) : {
         title: source === 'shop' ? 'Tu cofre está listo' : '¡Ganaste un cofre!', name: title, text: CHEST_ORIGIN[source],
@@ -157,15 +182,17 @@ export function describe({ kind, source, amount, awarded_on: dates, title, descr
     return { title: '¡Nuevo logro!', name: title, tag: RARITIES[rarity], text: description };
 }
 
-/** Lo que dice el aviso del inicio: «+15 pts, 1 Perfect, nuevo rango, 1 cofre por abrir y 2 logros». */
+/** Lo que dice el aviso del inicio: «+15 pts, 1 Perfect, nivel 3, nuevo rango, 1 cofre por abrir y 2 logros». */
 export function digest(events) {
     const total = (kind) => events.filter((event) => event.kind === kind).reduce((sum, event) => sum + (event.amount ?? 1), 0);
     const count = (n, one, many) => n > 0 && `${n} ${n === 1 ? one : many}`;
-    const points = total('points_class');
+    const points = classPoints(events);
+    const level = events.find((event) => event.kind === 'level_up');
     return LIST.format([
         points > 0 && `+${points} ${points === 1 ? 'pt' : 'pts'}`,
         count(total('perfect'), 'Perfect', 'Perfects'),
         count(total('star'), 'estrella', 'estrellas'),
+        level && `nivel ${level.to.level}`,
         total('rank_up') > 0 && 'nuevo rango',
         count(total('chest'), 'cofre por abrir', 'cofres por abrir'),
         count(total('achievement'), 'logro', 'logros'),
@@ -240,6 +267,9 @@ const RAYS = Array.from({ length: 12 }, (_, i) => `<path transform="rotate(${i *
 const ART = {
     perfect: ({ source }) => wave() + svg('0 0 120 120', SEALS[source], 'seal-art'),
     star: () => `<i class="warmth"></i>${svg('0 0 120 120', `${STAR_BODY}${glint(20, 30, 11)}${glint(101, 24, 8)}${glint(98, 98, 10)}`, 'star-art')}`,
+    // la placa del nivel, como la del inicio pero en grande: el número de antes sale y entra el nuevo
+    level_up: ({ from, to }) => `<i class="glow"></i>${svg('0 0 120 120', RAYS, 'rays')}${wave()}<div class="level-plate"><span>Nivel</span>`
+        + `<b class="level-to">${to.level}</b><b class="level-from">${from.level}</b></div>`,
     rank_up: ({ theme_key: theme }) => `<i class="halo"></i>${wave(0)}${wave(1)}${SPARKS}${emblemSvg(theme)}`,
     achievement: (event) => shiningBadge(event),
     // cerrado, el cofre es el botón: es lo que hay que tocar
@@ -313,6 +343,23 @@ function badgeList(items) {
 const BURST_AT = { 2: 0.65, 3: 1.1 };
 const CHEST_HINT = 'Toca el cofre para abrirlo';
 
+/** De un nivel al otro: el de antes, apagado, y el nuevo. */
+function levelsLine([from, to]) {
+    const line = create('p', 'celebration-name');
+    line.append(create('span', 'level-before', from), ' → ', create('span', 'level-now', to));
+    return line;
+}
+
+/** La barra de ese nivel: se llena y vuelve a empezar en el nuevo (--from y --to, de 0 a 1). */
+function levelTrack({ from, to }) {
+    const track = create('div', 'level-track');
+    track.setAttribute('aria-hidden', 'true');
+    track.style.setProperty('--from', from.progressPct / 100);
+    track.style.setProperty('--to', to.progressPct / 100);
+    track.append(create('span'));
+    return track;
+}
+
 /** ¿Es una especie nueva recién salida? Esa va en su carta, la misma del Bestiario. */
 const isNewSpecies = ({ found }) => Boolean(found && !found.is_duplicate);
 
@@ -336,9 +383,10 @@ function paint(stage, step, animated) {
     const heading = step.kind === 'points_class' ? pointsTitle(step, texts, animated) : create('h2', '', texts.title);
     heading.id = 'celebration-title';
     const rarity = step.found?.rarity ?? step.rarity;
-    stage.className = `celebration-step is-${step.kind.replaceAll('_', '-')}${step.found ? ' is-found' : ''}${isNewSpecies(step) ? ' is-card' : ''}${rarity ? ` rarity-${rarity}` : ''}`;
+    stage.className = `celebration-step is-${step.kind.replaceAll('_', '-')}${step.found ? ' is-found' : ''}${isNewSpecies(step) ? ' is-card' : ''}${step.to?.isMax ? ' is-max' : ''}${rarity ? ` rarity-${rarity}` : ''}`;
     stage.removeAttribute('style');
-    if (step.kind === 'rank_up') applyTheme(stage, step.theme_key);
+    // el nivel máximo va en oro, sea cual sea el rango (.is-max)
+    if (step.kind === 'rank_up' || (step.kind === 'level_up' && !step.to.isMax)) applyTheme(stage, step.theme_key);
     else delete stage.dataset.rank;
     if (step.kind === 'evolution') stage.style.setProperty('--burst', `${BURST_AT[step.stage]}s`);
     const sealed = isSealed(step);
@@ -361,6 +409,7 @@ function paint(stage, step, animated) {
     const copy = create('div', 'celebration-copy');
     copy.append(heading);
     if (texts.name) copy.append(create('p', 'celebration-name', texts.name));
+    if (texts.levels) copy.append(levelsLine(texts.levels), levelTrack(step));
     if (texts.tag) copy.append(create('p', 'celebration-tag', texts.tag));
     if (texts.essence) {
         const essence = create('p', 'celebration-essence');
