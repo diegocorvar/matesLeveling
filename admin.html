@@ -137,10 +137,17 @@
                 <p class="status" id="lessons-loading" role="status">Cargando…</p>
                 <div id="lessons-body" hidden>
                     <p class="auto-note">Los alumnos ven solo lo habilitado, en este orden, en «Clases y repaso». Ver un video no da puntos ni premios.</p>
+                    <!-- se queda arriba al deslizar: buscar, filtrar y crear -->
+                    <div class="lessons-tools" id="lessons-tools">
+                        <button type="button" class="btn btn-solid" id="new-topic" data-key="new-topic">+ Nuevo tema</button>
+                    </div>
+                    <div id="new-topic-form"></div>
                     <ul class="lesson-topics" id="lesson-topics"></ul>
                     <p class="empty" id="lessons-empty">Todavía no hay temas. Crea el primero y pega los enlaces de sus videos.</p>
-                    <div id="new-topic-form"></div>
-                    <button type="button" class="btn btn-solid" id="new-topic" data-key="new-topic">+ Nuevo tema</button>
+                    <div class="empty" id="lessons-none" hidden>
+                        <p>Ningún tema coincide.</p>
+                        <button type="button" class="btn btn-solid" id="lessons-clear">Quitar búsqueda y filtro</button>
+                    </div>
                     <p class="status" id="lessons-status" role="status"></p>
                 </div>
             </div>

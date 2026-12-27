@@ -5,7 +5,8 @@ import {
     setTopicEnabled, setVideoEnabled,
 } from './admin-api.js';
 import { content } from './admin-content.js';
-import { assignRow, field, onSubmit, saver, select, statusLine, switchButton, topicSaid } from './admin-forms.js';
+import { LESSON_FILTERS, matchLessons } from './admin-filters.js';
+import { assignRow, field, filterBar, onSubmit, saver, select, statusLine, switchButton, topicSaid } from './admin-forms.js';
 import { $, busy, confirmClick, el, failed, plural, status } from './admin-ui.js';
 import { uuid } from './outbox.js';
 import { isDuration, parseVideoId, thumbnailUrl } from './youtube.js';
@@ -16,9 +17,16 @@ const say = (message, isError) => status($('#lessons-status'), message, isError)
 let topics = null;
 /** Todos los grupos, también los archivados. */
 let groups = [];
-const push = saver(say, () => render());
-/** Temas plegados. Solo dura mientras la página está abierta. */
-const folded = new Set();
+const push = saver(say);
+/** Temas abiertos: de entrada van todos plegados, y solo el abierto construye sus videos. */
+const opened = new Set();
+/** El buscador y el filtro. */
+let bar = null;
+/**
+ * Lo que pasó la búsqueda y el filtro la última vez que se cambiaron (ver matchLessons): así, lo que se enciende o se
+ * oculta no desaparece de debajo del dedo.
+ */
+let shown = new Map();
 /**
  * El único formulario abierto: { node, dirty, topicId, videoId }. Sin topicId es un tema nuevo; con
  * topicId y videoId null, un video nuevo; con videoId undefined, el tema mismo.
@@ -40,8 +48,9 @@ function goToWanted() {
     const id = wanted;
     wanted = null;
     if (!id || !topicOf(id)) return;
-    folded.delete(id);
-    render();
+    bar.reset();
+    opened.add(id);
+    applyFilter();
     const toggle = $(`#lessons [data-key="fold-${id}"]`);
     toggle?.scrollIntoView({ block: 'start' });
     toggle?.focus({ preventScroll: true });
@@ -53,6 +62,11 @@ function goToWanted() {
 function openForm(create) {
     if (form?.dirty) {
         form.say('Guarda o cancela primero lo que estás escribiendo.', true);
+        // quizá su tema quedó plegado
+        if (form.topicId && !opened.has(form.topicId)) {
+            opened.add(form.topicId);
+            render();
+        }
         form.node.scrollIntoView({ block: 'nearest' });
         $('input', form.node).focus();
         return;
@@ -117,6 +131,12 @@ function topicForm(topic = null) {
             ...(!topic && { sort_order: nextPlace(topics) }),
         });
         await reload();
+        // uno nuevo se ve aunque el filtro no lo alcance, y abierto: faltan sus videos
+        if (!topic) {
+            bar.reset();
+            opened.add(id);
+            shown = matchLessons(topics, '');
+        }
         closeForm(topic ? back : `video-${id}`);
         return say(topic ? 'Tema guardado.' : 'Tema creado, todavía oculto. Agrega sus videos, marca qué grupos lo ven y enciéndelo.');
     });
@@ -210,7 +230,7 @@ function enabledSwitch(item, save) {
         onclick: () => busy(button, say, async () => {
             await save(item.id, !item.is_enabled);
             item.is_enabled = !item.is_enabled;
-            render();
+            renderTopic(item.topic_id ?? item.id);
             // un video encendido bajo un tema oculto sigue sin verse: se dice
             const unseen = item.is_enabled && item.topic_id && !topicOf(item.topic_id)?.is_enabled;
             say(`«${item.title}» quedó ${item.is_enabled ? 'habilitado' : 'oculto'}${unseen ? ', pero su tema está oculto: todavía no se ve' : ''}.`);
@@ -219,18 +239,21 @@ function enabledSwitch(item, save) {
     return button;
 }
 
-/** Subir, Bajar, Editar y Eliminar de un tema o de un video. */
-function actions(item, siblings, { reorder, edit, question, remove }) {
+/** Subir, Bajar, Editar y Eliminar de un tema o de un video. «locked»: con la lista filtrada no se reordena. */
+function actions(item, siblings, { reorder, edit, question, remove, locked = false }) {
     const index = siblings.indexOf(item);
+    const isVideo = Boolean(item.topic_id);
     const move = (label, key, step) => el('button', {
-        type: 'button', class: 'btn', 'data-key': `${key}-${item.id}`, 'aria-label': `${label} ${item.title}`, disabled: !siblings[index + step],
+        type: 'button', class: 'btn', 'data-key': `${key}-${item.id}`, 'aria-label': `${label} ${item.title}`, disabled: locked || !siblings[index + step],
         onclick: (event) => busy(event.currentTarget, say, async () => {
             const order = siblings.filter((other) => other !== item);
             order.splice(index + step, 0, item);
+            const swapped = siblings[index + step];
             await reorder(order.map((other) => other.id));
             order.forEach((other, place) => { other.sort_order = place; });
             siblings.splice(0, siblings.length, ...order);
-            render();
+            if (isVideo) renderTopic(item.topic_id);
+            else moveTopics(item.id, swapped.id);
             say(`«${item.title}» ahora es el ${index + step + 1} de ${siblings.length}.`);
         }),
     }, label);
@@ -247,9 +270,15 @@ function actions(item, siblings, { reorder, edit, question, remove }) {
                     await remove(item.id);
                     siblings.splice(siblings.indexOf(item), 1);
                     if (form?.topicId === item.id || form?.videoId === item.id) form = null;
-                    render();
                     const near = siblings[Math.min(index, siblings.length - 1)];
-                    focusOn(near ? `edit-${near.id}` : item.topic_id ? `video-${item.topic_id}` : 'new-topic');
+                    if (isVideo) {
+                        renderTopic(item.topic_id);
+                        focusOn(near ? `edit-${near.id}` : `video-${item.topic_id}`);
+                    } else {
+                        shown.delete(item.id);
+                        render();
+                        focusOn(near ? `fold-${near.id}` : 'new-topic');
+                    }
                     say(`«${item.title}» se eliminó.`);
                 }));
             },
@@ -286,7 +315,7 @@ function audience(topic) {
                 topic.audience = value;
                 say(value === 'all' ? `«${topic.title}» es para todos los grupos y para quien no tiene grupo.`
                     : `«${topic.title}» es solo para los grupos que marques.`);
-            });
+            }, () => renderTopic(topic.id));
         },
     }, topic.audience);
     // a uno archivado ya no se le asigna nada nuevo, pero lo que tiene se puede quitar
@@ -300,7 +329,7 @@ function audience(topic) {
             if (wanted === null) topic.groups.delete(group.id);
             else topic.groups.set(group.id, wanted);
             say(topicSaid(topic.title, group.code, wanted, !topic.is_enabled));
-        }),
+        }, () => renderTopic(topic.id)),
     }));
     return el('div', { class: 'lesson-audience' }, el('div', { class: 'form' }, field('Quién lo ve', choice)),
         ...(topic.audience === 'all' ? [] : [el('ul', { class: 'lines assign-topics', 'aria-label': `Grupos de ${topic.title}` },
@@ -315,34 +344,41 @@ function topicNotice(topic) {
     return '';
 }
 
-function topicRow(topic) {
-    const closed = folded.has(topic.id);
-    const body = `lesson-body-${topic.id}`;
+/** Lo que se lee con el tema plegado: cuántos videos, a quién llega y, al buscar, el video que coincidió. */
+function summary(topic) {
+    const reached = seenBy(topic).length;
+    const unreached = topic.audience === 'groups' && !reached;
+    const dark = topic.videos.length > 0 && !topic.videos.some((video) => video.is_enabled);
+    const match = shown.get(topic.id);
+    const parts = [
+        topic.videos.length ? plural(topic.videos.length, 'video') : 'Sin videos',
+        topic.audience === 'all' ? 'Todos los grupos' : reached ? plural(reached, 'grupo') : 'Ningún grupo lo ve',
+        ...(topic.is_enabled && dark ? ['ningún video a la vista'] : []),
+        ...(match ? [`video: «${match}»`] : []),
+    ];
+    const warns = topic.is_enabled && (unreached || dark || !topic.videos.length);
+    return el('span', { class: `lesson-summary${warns ? ' is-warning' : ''}` }, parts.join(' · '));
+}
+
+/** Lo de un tema abierto. */
+function topicDetails(topic) {
     const deck = content.byId.get(topic.deck_id)?.path;
-    const visible = topic.videos.filter((video) => video.is_enabled).length;
-    const count = topic.videos.length ? `${plural(topic.videos.length, 'video')}, ${plural(visible, 'habilitado')}` : 'Sin videos';
+    const enabled = topic.videos.filter((video) => video.is_enabled).length;
+    const count = topic.videos.length ? `${plural(topic.videos.length, 'video')}, ${plural(enabled, 'habilitado')}` : 'Sin videos';
     const reach = topic.audience === 'all' ? 'Lo ven todos los grupos' : `Lo ven: ${seenBy(topic).map((group) => group.code).join(', ') || 'nadie'}`;
     const notice = topicNotice(topic);
-    if (form?.topicId === topic.id && form.videoId === undefined) return el('li', { class: 'lesson-topic is-editing' }, form.node);
-    return el('li', { class: `lesson-topic section${closed ? ' is-collapsed' : ''}` },
-        el('div', { class: 'lesson-head' },
-            el('h2', { id: `lesson-${topic.id}` }, el('button', {
-                type: 'button', class: 'section-toggle', 'aria-expanded': String(!closed), 'aria-controls': body, 'data-key': `fold-${topic.id}`,
-                onclick: () => {
-                    if (!folded.delete(topic.id)) folded.add(topic.id);
-                    render();
-                },
-            }, el('span', {}, topic.title))),
-            enabledSwitch(topic, setTopicEnabled)),
+    return [
         el('p', { class: 'lesson-note' }, `${count}. ${reach}${deck ? `. Mazo: ${deck}` : ''}`),
         ...(notice ? [el('p', { class: 'lesson-note is-warning' }, notice)] : []),
+        ...(bar.active() ? [el('p', { class: 'lesson-note' }, 'Para reordenar temas, quita la búsqueda y el filtro.')] : []),
         actions(topic, topics, {
             reorder: reorderTopics,
             edit: () => openForm(() => topicForm(topic)),
             question: topic.videos.length ? `¿Eliminar con ${topic.videos.length === 1 ? 'su video' : `sus ${topic.videos.length} videos`}?` : '¿Eliminar este tema?',
             remove: deleteTopic,
+            locked: bar.active(),
         }),
-        el('div', { class: 'section-body', id: body },
+        el('div', { class: 'section-body', id: `lesson-body-${topic.id}` },
             ...(topic.description ? [el('p', { class: 'lesson-description' }, topic.description)] : []),
             audience(topic),
             el('ul', { class: 'lesson-videos' }, ...topic.videos.map((video) => videoRow(video, topic))),
@@ -350,7 +386,25 @@ function topicRow(topic) {
                 : el('button', {
                     type: 'button', class: 'btn', 'data-key': `video-${topic.id}`, 'aria-label': `+ Video en ${topic.title}`,
                     onclick: () => openForm(() => videoForm(topic)),
-                }, '+ Video')));
+                }, '+ Video')),
+    ];
+}
+
+function topicRow(topic) {
+    if (form?.topicId === topic.id && form.videoId === undefined) return el('li', { class: 'lesson-topic is-editing', 'data-id': topic.id }, form.node);
+    const open = opened.has(topic.id);
+    return el('li', { class: `lesson-topic section${open ? ' is-open' : ' is-collapsed'}`, 'data-id': topic.id },
+        el('div', { class: 'lesson-head' },
+            el('h2', { id: `lesson-${topic.id}` }, el('button', {
+                type: 'button', class: 'section-toggle', 'aria-expanded': String(open), 'aria-controls': `lesson-body-${topic.id}`,
+                'data-key': `fold-${topic.id}`,
+                onclick: () => {
+                    if (!opened.delete(topic.id)) opened.add(topic.id);
+                    renderTopic(topic.id);
+                },
+            }, el('span', { class: 'lesson-title' }, el('span', { class: 'lesson-label' }, topic.title), summary(topic)))),
+            enabledSwitch(topic, setTopicEnabled)),
+        ...(open ? topicDetails(topic) : []));
 }
 
 /** Lleva el foco a un control por su data-key; si está desactivado, al vecino que haga lo mismo. */
@@ -360,19 +414,57 @@ function focusOn(key) {
     (find(key) ?? find(other) ?? $('#lessons [data-key]:not(:disabled)'))?.focus();
 }
 
-/** Vuelve a pintar todo sin perder el foco ni lo que se esté escribiendo en el formulario. */
-function render() {
+/** Cambia algo sin perder el foco ni lo que se esté escribiendo en el formulario. */
+function keepingFocus(change) {
     const root = $('#lessons');
     const active = root.contains(document.activeElement) ? document.activeElement : null;
     const key = active?.dataset.key;
-    const creating = form && form.topicId === null;
-    $('#lesson-topics').replaceChildren(...topics.map(topicRow));
-    $('#lessons-empty').hidden = topics.length > 0 || creating;
-    $('#new-topic').hidden = creating;
-    $('#new-topic-form').replaceChildren(...(creating ? [form.node] : []));
+    change();
     if (!active || document.activeElement === active) return;
     if (active.isConnected && !active.disabled) active.focus({ preventScroll: true });
     else if (key) focusOn(key);
+}
+
+/** Los que se ven: los del filtro y el que tenga un formulario abierto. */
+const visibleTopics = () => topics.filter((topic) => shown.has(topic.id) || form?.topicId === topic.id);
+const rowOf = (id) => $(`#lesson-topics > [data-id="${id}"]`);
+
+/** Lo de alrededor de la lista: la cuenta, los avisos de vacío y el botón de un tema nuevo. */
+function paintAround() {
+    const creating = Boolean(form) && form.topicId === null;
+    const visible = visibleTopics().length;
+    bar.report(visible, topics.length);
+    $('#lessons-empty').hidden = topics.length > 0 || creating;
+    $('#lessons-none').hidden = !topics.length || visible > 0;
+    $('#new-topic').hidden = creating;
+}
+
+/** Toda la lista: al entrar, al filtrar y al abrir o cerrar un formulario. */
+function render() {
+    keepingFocus(() => {
+        $('#lesson-topics').replaceChildren(...visibleTopics().map(topicRow));
+        $('#new-topic-form').replaceChildren(...(form && form.topicId === null ? [form.node] : []));
+        paintAround();
+    });
+}
+
+/** Solo ese tema: lo abierto, el filtro, el desplazamiento y el foco se quedan como están. */
+function renderTopic(id) {
+    const old = rowOf(id);
+    if (!old) return;
+    keepingFocus(() => old.replaceWith(topicRow(topicOf(id))));
+}
+
+/** Después de cambiar el orden, sin filtro: se mueven las filas y se repintan las dos que cambiaron de lugar. */
+function moveTopics(moved, swapped) {
+    keepingFocus(() => $('#lesson-topics').append(...topics.map((topic) => rowOf(topic.id))));
+    renderTopic(swapped);
+    renderTopic(moved);
+}
+
+function applyFilter() {
+    shown = matchLessons(topics, bar.query(), bar.filter());
+    render();
 }
 
 async function reload() {
@@ -387,7 +479,7 @@ export async function showLessons() {
         await reload();
         $('#lessons-loading').hidden = true;
         $('#lessons-body').hidden = false;
-        render();
+        applyFilter();
         goToWanted();
     } catch (error) {
         failed(error, (message) => {
@@ -399,5 +491,16 @@ export async function showLessons() {
 }
 
 export function initLessons() {
-    $('#new-topic').addEventListener('click', () => openForm(() => topicForm()));
+    const create = $('#new-topic');
+    create.addEventListener('click', () => openForm(() => topicForm()));
+    bar = filterBar({
+        label: 'Buscar temas o videos', placeholder: 'Buscar tema o video', filterLabel: 'Qué temas se ven', filters: LESSON_FILTERS,
+        onChange: () => applyFilter(),
+    }, create);
+    $('#lessons-tools').append(bar.node);
+    $('#lessons-clear').addEventListener('click', () => {
+        bar.reset();
+        applyFilter();
+        bar.focus();
+    });
 }

@@ -65,11 +65,40 @@ export function createSections(prefix, closed = new Set()) {
  * Guarda de uno en uno y en orden, aunque se marquen varias casillas rápido, y vuelve a pintar: si uno falla, su
  * casilla regresa a como está en la base.
  */
-export function saver(say, paint) {
+export function saver(say, paint = () => {}) {
     let saving = Promise.resolve();
-    return (action) => {
-        saving = saving.then(action).catch((error) => failed(error, say)).then(paint);
+    // «after» repinta solo lo de ese cambio
+    return (action, after = paint) => {
+        saving = saving.then(action).catch((error) => failed(error, say)).then(after);
         return saving;
+    };
+}
+
+/**
+ * Buscador, filtro y cuántos se ven, para una lista larga. «filters» es { valor: texto }, con «all» como el que no
+ * filtra; «extra» va al final de la misma barra. report(vistos, total) dice la cuenta.
+ */
+export function filterBar({ label, placeholder, filterLabel, filters, onChange }, ...extra) {
+    const input = el('input', { type: 'search', placeholder, autocomplete: 'off', 'aria-label': label });
+    const choice = select(filters, { 'aria-label': filterLabel }, 'all');
+    const count = el('p', { class: 'count', role: 'status' });
+    input.addEventListener('input', onChange);
+    choice.addEventListener('change', onChange);
+    return {
+        node: el('div', { class: 'filter-bar' }, input, choice, count, ...extra),
+        query: () => input.value,
+        filter: () => choice.value,
+        active: () => Boolean(input.value.trim()) || choice.value !== 'all',
+        reset() {
+            input.value = '';
+            choice.value = 'all';
+        },
+        focus: () => input.focus(),
+        report(shown, total) {
+            const text = `Mostrando ${shown} de ${total}`;
+            // repetir el mismo texto se volvería a leer en voz alta
+            if (count.textContent !== text) count.textContent = text;
+        },
     };
 }
 
