@@ -1908,6 +1908,12 @@ button.assign-name:hover .cut {
     text-underline-offset: 3px;
 }
 
+/* en un aviso va en su renglón: dentro de la frase, sus 44 px separaban las líneas */
+.status a {
+    display: flex;
+    width: fit-content;
+}
+
 /* Sin asignar, Oculto o Habilitado: el estado se lee sin tocar nada */
 .segmented {
     display: flex;
