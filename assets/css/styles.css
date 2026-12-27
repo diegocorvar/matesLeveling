@@ -661,16 +661,55 @@ h2 {
     background: var(--rarity, var(--color-perfect));
 }
 
-.familiar-link {
-    display: grid;
-    place-items: center;
+/* Al Bestiario: cuero oscuro y filo de latón, como el tomo de su dibujo */
+.bestiary-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    min-height: 3.5rem;
     margin-top: var(--space-4);
+    padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
+    border: 1.5px solid #a67c34;
+    border-radius: var(--radius);
+    background: #2c1d13;
+    box-shadow: 0 4px 0 #120c08;
+    color: #ffe9bd;
+    font-size: 1.0625rem;
+    font-weight: 800;
     text-decoration: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s, transform 0.1s, box-shadow 0.1s;
 }
 
-.familiar-link:focus-visible {
+.bestiary-link svg {
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+}
+
+@media (hover: hover) {
+    .bestiary-link:hover {
+        border-color: #e8b84f;
+        background: #3a281a;
+    }
+}
+
+.bestiary-link:focus-visible {
     outline: 3px solid var(--color-focus);
-    outline-offset: 2px;
+    outline-offset: 4px;
+}
+
+.bestiary-link:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #120c08;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bestiary-link {
+        transition: none;
+    }
 }
 
 /* Clases y repaso: toda la tarjeta es el enlace */
