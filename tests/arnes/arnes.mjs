@@ -165,8 +165,18 @@ export async function startHarness() {
         return [404, {}];
     }
 
-    /** Solo lectura de fotos con URL firmada, comprobada con RLS. Varias de una vez: las que no puede ver salen con error. */
+    /** Fotos: URL firmada, y listar y borrar, todo comprobado con RLS. Lo que no puede ver o borrar no sale, sin error. */
     async function storage(method, path, body, who) {
+        if (path === 'object/list/avatars') {
+            const prefix = body.prefix ? `${body.prefix.replace(/\/$/, '')}/` : '';
+            const rows = await asUser(who, "select id, name from storage.objects where bucket_id = 'avatars' and starts_with(name, $1) order by name", prefix);
+            return [200, rows.map((row) => ({ id: row.id, name: row.name.slice(prefix.length) }))];
+        }
+        if (method === 'DELETE' && path === 'object/avatars') {
+            const rows = await asUser(who, "delete from storage.objects where bucket_id = 'avatars' and name = any($1) returning name", body.prefixes);
+            for (const { name } of rows) photos.delete(name);
+            return [200, rows];
+        }
         if (path === 'object/sign/avatars') {
             const allowed = new Set((await asUser(who, "select name from storage.objects where bucket_id = 'avatars' and name = any($1)", body.paths)).map((row) => row.name));
             return [200, body.paths.map((name) => (allowed.has(name) ? { error: null, path: name, signedURL: `/object/sign/avatars/${name}?token=x` }

@@ -174,6 +174,16 @@ async function main() {
     await P('update students set avatar_path = null where id = $1', [zoe]);
     check('si el profesor quita una foto, deja de verse', await readable(sofia) === fSofia && (await pathsOf(sofia)).at(-1) === null);
 
+    // «Quitar foto» del panel: su carpeta entera y la referencia, con los permisos que el profesor ya tenía
+    const worn = await wear(zoe);
+    const gone = await P("delete from storage.objects where bucket_id = 'avatars' and split_part(name, '/', 1) = $1 returning name", [zoe]);
+    check('el profesor borra todo lo de su carpeta, también lo viejo', gone.length === 4 && gone.some((r) => r.name === oldZoe), `${gone.length}`);
+    await P('update students set avatar_path = null where id = $1', [zoe]);
+    check('ni ella ni su grupo la siguen viendo', await readable(zoe) === fSofia && (await pathsOf(zoe)).at(-1) === null && await readable(sofia) === fSofia);
+    await denied('su página, si la tenía abierta, no puede volver a guardar la que ya no está', as_(zoe)("select update_my_profile('Zoe', $1)", [worn]), '22023');
+    await as_(zoe)("select update_my_profile((select display_name from students), null)");
+    check('y sí guarda sin foto', (await one('select avatar_path from students where id = $1', [zoe])).avatar_path === null);
+
     /* ---------- Entre alumnos, RLS sigue cerrada ---------- */
 
     const S = as_(sofia);

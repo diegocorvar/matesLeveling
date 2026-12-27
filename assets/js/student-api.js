@@ -518,6 +518,8 @@ export async function saveProfile(student, { name, photo }) {
     try {
         await rpc('update_my_profile', { p_display_name: name, p_avatar_path: path });
     } catch (error) {
+        // el profesor quitó la foto con esta página abierta: ya no existe, y el nombre se guarda sin ella
+        if (photo === undefined && before && error.code === '22023') return saveProfile({ ...student, avatar_path: null }, { name });
         // sin internet no se sabe si se guardó: borrarla podría dejar el perfil sin foto
         if (photo && error.kind !== 'network') {
             await removePhoto(path);

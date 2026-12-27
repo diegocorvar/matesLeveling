@@ -47,6 +47,26 @@ export async function getRoster() {
     return rows.sort(byName);
 }
 
+/* ---------- Foto ---------- */
+
+const AVATARS = 'avatars';
+
+/**
+ * Quita la foto de un alumno: borra todo lo de su carpeta del bucket privado y después la referencia. En ese orden,
+ * si algo falla el perfil sigue apuntando a una foto y el botón sigue ahí para repetirlo.
+ */
+export async function removeStudentPhoto(id) {
+    const bucket = db().storage.from(AVATARS);
+    for (;;) {
+        const files = await query(bucket.list(id, { limit: 100 }));
+        if (!files.length) break;
+        const removed = await query(bucket.remove(files.map((file) => `${id}/${file.name}`)));
+        // sin permiso, Storage no da error: simplemente no borra nada
+        if (!removed.length) throw new ApiError('server', { message: 'No se pudo borrar la foto. Vuelve a intentarlo.' });
+    }
+    await query(db().from('students').update({ avatar_path: null }).eq('id', id).select('id').single());
+}
+
 /* ---------- Grupo y compañeros ---------- */
 
 /** groupId null = sin grupo. Nada de lo suyo cambia. */

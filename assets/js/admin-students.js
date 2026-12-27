@@ -2,11 +2,12 @@
 
 import { content } from './admin-content.js';
 import {
-    changeUsername, createStudent, deleteStudent, getStudents, resetPassword, setActive, setClassmateProfile, setStudentGroup, updateStudent,
+    changeUsername, createStudent, deleteStudent, getStudents, removeStudentPhoto, resetPassword, setActive, setClassmateProfile,
+    setStudentGroup, updateStudent,
 } from './admin-students-api.js';
 import { getGroups, getSettings } from './admin-api.js';
 import {
-    $, ask, bindDivider, bindRows, busy, detailHead, el, failed, fold, isNarrow, markSelected, plural, showSplit, status,
+    $, ask, bindDivider, bindRows, busy, confirmClick, detailHead, el, failed, fold, isNarrow, markSelected, plural, showSplit, status,
 } from './admin-ui.js';
 import { createSections, field, onSubmit, saver, select, statusLine, switchButton } from './admin-forms.js';
 import { normalizeUsername } from './auth.js';
@@ -284,6 +285,7 @@ function openDetail(student) {
     paintHead(student);
     let shownPhoto = null;
     const paintPhoto = async (path) => {
+        unphoto.hidden = !path;
         if (path === shownPhoto) return;
         shownPhoto = path;
         const url = await getPhotoUrl(path);
@@ -291,6 +293,18 @@ function openDetail(student) {
         photo.src = url || NO_PHOTO;
         photo.classList.toggle('is-empty', !url);
     };
+    // moderación: se confirma en el mismo botón, y solo sale si hay foto
+    const unphoto = el('button', {
+        type: 'button', class: 'btn btn-quiet btn-danger unphoto', 'aria-describedby': 'student-photo-note', hidden: true,
+        onclick: () => confirmClick(unphoto, '¿Quitar su foto?', () => busy(unphoto, line.say, async () => {
+            await removeStudentPhoto(student.id);
+            const row = list.students.find((other) => other.id === student.id);
+            row.avatar_path = null;
+            paintPhoto(null);
+            title.focus({ preventScroll: true });
+            line.say('Se quitó su foto: su cuenta y sus compañeros ven la silueta.');
+        })),
+    }, 'Quitar foto');
     paintPhoto(student.avatar_path);
 
     // un premio o una clase sellada pueden desbloquear un logro al instante, y los puntos alimentan al familiar
@@ -338,7 +352,8 @@ function openDetail(student) {
     };
     $('#student-detail').replaceChildren(
         detailHead('back-to-students', title, backToList),
-        el('div', { class: 'student-head' }, photo, el('div', {}, facts)),
+        el('div', { class: 'student-head' }, photo, el('div', {}, facts),
+            unphoto, el('span', { class: 'sr-only', id: 'student-photo-note' }, 'Borra el archivo de la foto. No se puede deshacer.')),
         line.node,
         ...parts.map((part) => part.node));
 }

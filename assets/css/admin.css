@@ -1589,6 +1589,10 @@ button.twisty:hover {
     min-width: 0;
 }
 
+.student-head .unphoto {
+    margin-left: auto;
+}
+
 .avatar {
     flex: none;
     width: 2.5rem;
