@@ -336,7 +336,7 @@ erDiagram
         uuid id PK
         uuid student_id FK
         text chest_type FK
-        chest_source source
+        chest_source source "daily, extended, perfect_upgrade o admin_grant"
         uuid source_session_id FK
         date awarded_on
         timestamptz opened_at "null = por abrir"
@@ -348,7 +348,7 @@ erDiagram
     essence_ledger {
         uuid id PK
         uuid student_id FK
-        essence_reason reason
+        essence_reason reason "chest_duplicate, invest_evolution o admin_grant"
         int delta
         text species_key FK
         timestamptz created_at
@@ -834,6 +834,30 @@ después una especie activa de esa rareza, todas con la misma probabilidad.
   servicio; el panel solo los lee). Una especie nueva necesita sus dibujos en `assets/pets/` y su sombra en
   `bestiary.js`.
 
+### Herramientas de prueba
+
+«Pruebas / Vista previa», en el detalle de un alumno, sirve para ver la app con cualquier bestiario o rango sin esperar
+semanas. **Cambia los datos de verdad**: es para una cuenta de prueba. Solo las usa el profesor
+(`private.sandbox_student()` lo comprueba y bloquea al alumno).
+
+| Función | Qué hace |
+|---|---|
+| `admin_grant_pets(p_student_id, p_stage, p_grant_chests, p_essence_bonus, p_evaluate_achievements)` | Deja las 15 especies al menos en esa etapa, con la experiencia que pide. No baja ninguna, y si no tiene familiar equipa el Dragón del Infinito. Opcionales: un cofre sin abrir de cada tipo, de 1 a 10 000 de esencia, y evaluar logros |
+| `admin_set_student_rank(p_student_id, p_rank_id)` | Deja sus puntos justo en el mínimo de ese rango, con un ajuste. Devuelve el rango anterior, el nuevo y la diferencia |
+| `admin_reset_student_bestiary(p_student_id)` | Borra sus criaturas, cofres, esencia, familiar y seguros. No toca puntos, sesiones, repaso ni logros. No se puede deshacer |
+
+- **`p_stage` null** no toca las criaturas: así se dan solo cofres o solo esencia.
+- **El rango es `ranks.id`**, no `theme_key`: dos rangos pueden compartir dibujo.
+- Lo regalado queda marcado con `admin_grant` en `student_chests.source` y `essence_ledger.reason`. Esos cofres no cuentan como
+  el de la sesión ni como el de «Seguir estudiando».
+- **Un ajuste normal sí evalúa logros** (lo hace el disparador de `manual_rewards`). El de `admin_set_student_rank()` no: lo apaga
+  con `mates.sandbox` mientras inserta. Tampoco alimenta al familiar.
+- **Los logros quedan para después, no se evitan.** La siguiente vez que se evalúen (al terminar una sesión, con un premio, un
+  canje o un sello) se desbloquean los que cumpla: los del bestiario completo, o «Trono del cero al infinito» si sigue en el rango
+  más alto. Un logro no se retira.
+- Subir de rango se celebra en su inicio, como cualquier subida; bajarlo y volverlo a subir no lo repite.
+- Dar cofres o esencia dos veces da dos veces. Las criaturas y el rango, repetidos, no cambian nada.
+
 ### Clases en video
 
 Temas con videos de YouTube, en `lessons.html`. **No dan puntos, estrellas, logros ni cofres**, y no se guarda quién vio qué.
@@ -933,6 +957,7 @@ nombres de los rangos.
 | `get_study_queue`, `submit_answer`, `complete_session`, `update_my_profile` | RPC `SECURITY DEFINER` | El alumno no puede escribir tablas. Ninguna acepta un id de alumno: lo toman de la sesión |
 | `get_bestiary`, `open_chest`, `equip_pet`, `invest_essence`, `evolve_pet` | RPC `SECURITY DEFINER` | El sorteo y la esencia son del servidor. `get_bestiary()` no nombra las especies sin descubrir |
 | `grant_reward`, `redeem_prize` | RPC `SECURITY DEFINER` | Comprueban que llama el profesor y bloquean al alumno |
+| `admin_grant_pets`, `admin_set_student_rank`, `admin_reset_student_bestiary` | RPC `SECURITY DEFINER` | Igual. Nadie escribe directo en las tablas del Bestiario, tampoco el profesor |
 | Temas y videos de clase | Consulta directa | RLS: el alumno lee lo habilitado; el profesor, todo |
 | `reorder_lesson_topics`, `reorder_lesson_videos` | RPC normal | El orden completo o nada; decide RLS |
 | `extend_active_packs` | RPC `SECURITY DEFINER` | Comprueba que llama el profesor y bloquea los paquetes |
@@ -1112,6 +1137,11 @@ ahora.
 - Las estáticas de opción múltiple que ya existían y tenían «Valor a validar» con 1 o 2 distractores antes se
   autoevaluaban, y ahora se contestan eligiendo.
 
+**Herramientas de prueba**: la sección «Pruebas / Vista previa» del panel.
+
+- **Aplicar la migración y publicar la página seguido, en ese orden.** Con la página nueva sin la migración, esos botones dicen
+  que no se pudo; lo demás funciona. Con la migración y la página anterior no cambia nada.
+
 Aplicar las migraciones pendientes, desde la raíz del repositorio. Sin `--remote` la CLI trabaja
 sobre la base **local**:
 
@@ -1157,6 +1187,7 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `bestiary` | Qué cofre da cada sesión, pesos con el azar fijado, los dos seguros, repetidas y su esencia, saldo contra movimientos, experiencia, evolución, 15 logros, conexiones a la vez, RLS y retroactividad | 235 |
 | `formats` | Opción múltiple estática, comparaciones y fracciones: guardar, contestar, veredictos falsos y firmas inventadas, puntos, «casi», repaso, Perfect, `pentasello` y las tarjetas anteriores | 81 |
 | `lessons` | Qué ve cada quien de temas y videos, cero escritura del alumno, `CHECK` del identificador y la duración, orden, borrado en cascada y mazo borrado | 45 |
+| `sandbox` | Las tres herramientas de prueba: quién puede, etapas sin bajar ninguna, cofres y esencia con su renglón, logros solo si se piden, rango arriba y abajo sin alimentar ni desbloquear, limpieza, seis llamadas a la vez y la migración sobre datos previos | 85 |
 | `functions` | La Edge Function con Deno: permisos, CORS, cada acción, fallos a medias y `verify-live` | 89 |
 | `assignments` | 60 alumnos con reglas al azar: el panel (`assignments.js`) y el SQL ven las mismas tarjetas | 62 |
 | `parity` | Alumnos simulados 4 semanas en `srs.js` y `gamification.js`, y en el SQL: intervalos, facilidad, cola, premios y rangos. 0 diferencias | miles |
@@ -1199,6 +1230,6 @@ el 23, la 15, el 24, y la 16, el 26.
 13. Un paquete dura 6 semanas (42 días) si no se indica otra cosa, y el vencimiento de cada uno se
     puede editar. Al cancelar una clase se recorre el de todos los activos.
 14. Los logros son insignias: no dan puntos ni estrellas.
-15. Las sesiones anteriores al Bestiario no dan cofres, y el panel solo lo mira: el profesor no regala ni
-    quita criaturas, cofres o esencia.
+15. Las sesiones anteriores al Bestiario no dan cofres. El profesor no regala ni quita criaturas, cofres o
+    esencia, salvo con las herramientas de prueba y en una cuenta de prueba (desde el 26 de diciembre).
 16. Ver un video de clase no da puntos ni premios, y no se registra.

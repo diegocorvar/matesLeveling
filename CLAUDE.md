@@ -35,7 +35,8 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `assets/js/achievement-emblems.js` | Emblema SVG de cada logro, nombres de rareza y fechas (sin DOM) |
 | `pets.html` + `assets/js/pets.js` + `assets/css/pets.css` | «Bestiario»: familiar equipado, cofres, esencia, probabilidades y colección |
 | `assets/js/bestiary.js` + `assets/css/sprites.css` | Dibujo de criaturas y cofres, su animación y las cuentas de etapas y seguro (sin DOM) |
-| `assets/js/pet-motion.js` | Botón que pausa a las criaturas |
+| `assets/js/pet-gestures.js` | Gestos y símbolos de las criaturas: cuadros, cuál toca y cada cuánto (sin DOM) |
+| `assets/js/pet-motion.js` | Los ejecuta, y el botón que pausa a las criaturas |
 | `assets/pets/`, `assets/chests/` | Sprites del bestiario y los cofres. Los escribe `generate_bestiary.py`: no se editan a mano |
 | `assets/js/celebrations.js` + `assets/css/celebrations.css` | Diálogo de celebraciones, paso a paso, y el aviso del inicio. Lo que arma las tarjetas son funciones puras |
 | `lessons.html` + `assets/js/lessons.js` + `assets/css/lessons.css` | «Clases y repaso»: temas desplegables con sus videos |
@@ -46,6 +47,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `assets/js/admin-students.js` | Alumnos: lista, alta, detalle y su cuenta |
 | `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Otras tres secciones del detalle |
 | `assets/js/admin-achievements.js`, `admin-bestiary.js` | Las secciones «Logros» y «Bestiario» del detalle del alumno, de solo lectura |
+| `assets/js/admin-sandbox.js` | «Pruebas / Vista previa» del detalle: criaturas, cofres, esencia, rango y limpiar |
 | `assets/js/admin-lessons.js` | «Clases»: temas y videos, su orden y qué está habilitado |
 | `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes, repetición espaciada y clase cancelada |
 | `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas y formularios |
@@ -85,7 +87,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js`,
-`bestiary.js`, `achievement-emblems.js`, `fractions.js` y `youtube.js` no tocan DOM ni almacenamiento.
+`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js` y `youtube.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -143,6 +145,9 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
 - **Clases**: temas y videos nacen ocultos y se encienden con su interruptor. Un tema oculto esconde también sus videos, y
   se avisa. «Subir» y «Bajar» guardan el orden completo. Se pega cualquier enlace de YouTube y solo se guarda su identificador.
   Hay un único formulario abierto a la vez, para no perder lo escrito.
+- **Pruebas / Vista previa** (última sección del detalle, cerrada de entrada): da las 15 bestias en una etapa, 4 cofres o esencia,
+  pone un rango y limpia el bestiario. Cambia datos de verdad: es para una cuenta de prueba. No evalúa logros si no se pide, pero
+  los que cumpla se desbloquean en la siguiente evaluación. Reglas en «Herramientas de prueba» de `supabase/DESIGN.md`.
 - **Ajustes, «Repetición espaciada (Anki)»**: pasos, intervalos, facilidad, orden de las nuevas y
   adelanto. Valen para todo el taller desde la siguiente respuesta. «Vista alumno» y «Cerrar sesión»
   están una sola vez: arriba en computadora, al final de Ajustes en el teléfono.
@@ -407,12 +412,12 @@ Sintetizados en Python, estilo 16 bits, sin grabaciones: mono, 80 kbps, −17 LU
 |---|---|
 | Tocar un cofre | `chest/shake_<cofre>` → `chest/reveal_<rareza>` → grito de la cría, o `chest/essence_gain` si es repetida → al pasar a la tarjeta del logro, su voz |
 | Evolucionar | `evolution/evolve_s2` o `evolve_s3` → grito en la nueva etapa |
-| Tocar una criatura en `pets.html` (colección, ficha o familiar) | Su grito, con un saltito |
+| Tocar una criatura en `pets.html` (colección, ficha o familiar) o al familiar del inicio | Su grito, con salto y destello |
 
 - Un solo archivo por especie. La etapa cambia la velocidad y con ella el tono (`CRY_RATES`: 1.14, 1, 0.88); se
   pide con `cryOf(especie, etapa)`, que da `sfx/pets/<especie>@<etapa>`.
 - Van en la misma cola que las voces: nunca se enciman. Tocar algo corta lo anterior.
-- El silencio también está arriba en `pets.html`.
+- El silencio también está arriba en `pets.html`, y vale para el inicio.
 - **Cambiar uno**: editar su función en `scripts/audio/` (`chests.py`, `evolutions.py`, `cries.py`) y ejecutar
   `python scripts/generate_bestiary_sfx.py <nombre>` (`--check` para medir sin escribir). Revisa duración, volumen,
   pico y que se oiga en un teléfono; deja `medidas.md` y los espectrogramas en `.impeccable/capturas/sonidos-cofre/`.
@@ -439,8 +444,28 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
 - Las especies sin descubrir llegan sin nombre: se ven en silueta, con `???` y su rareza.
 - Los nombres salen de la base; el dibujo se elige por su llave. La rareza de una criatura es común, rara, épica o
   **mítica** (la de un logro, legendario).
-- Nada de esto lo edita el profesor desde el panel: solo lo mira.
+- El profesor solo lo mira, salvo con las herramientas de prueba del panel.
 - Las criaturas se mueven sin parar, así que donde salen hay un botón de pausa (WCAG 2.2.2).
+
+### Gestos
+
+Micro-gestos al azar sobre los mismos sprites, con `Element.animate()` y solo `transform` y `opacity`. **El ritmo se cambia en
+`TIMING`, al inicio de `pet-gestures.js`.**
+
+| Dónde | Cada cuánto | Qué |
+|---|---|---|
+| Familiar (inicio y Bestiario) y ficha abierta | 7 a 16 s (`hero`) | `hop`, `tilt`, `wiggle` y `bounce_double`; las que vuelan, `float_bob` en vez del último. La mitad trae un símbolo (`emoteChance`) |
+| Colección | 12 a 20 s (`grid`) | Una sola criatura obtenida, de las que se ven: `tilt`, y `hop` o `float_bob`. Sin símbolos |
+| Al tocarla | Al momento | `cheer`: salto y destello del color de su rareza |
+| Más de 45 s sin tocar nada (`sleepyAfter`) | Como el familiar | Gestos tranquilos y `zZ` |
+
+- Nunca el mismo gesto dos veces seguidas. Cada uno empieza y termina en `transform: none`. **Prohibido voltear en espejo**
+  (`scaleX(-1)`): varias especies no son simétricas.
+- En pausa, con la pestaña oculta o con movimiento reducido no queda ningún temporizador, y tocarla solo suena. Con un diálogo
+  abierto, lo de atrás no se mueve.
+- En la colección cada una respira a destiempo (`idleDelay()`).
+- **Un gesto nuevo**: sus cuadros en `GESTURES` y su nombre en `REPERTOIRE`; un símbolo, su dibujo en `EMOTES`. Se prueban sin
+  esperar en `http://127.0.0.1:5501/dev/bestiary-tour.html`, sección «Gestos» (ahí falta ponerles nombre en `GESTURE_NAMES`).
 
 ### Dibujos
 
@@ -464,7 +489,8 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
 la raíz. Necesita Chrome y `tests/arnes/bin/postgrest` (o `POSTGREST` con su ruta). Con `logros` como
 filtro, las imágenes y su índice quedan en `.impeccable/capturas/logros/`; con `celebraciones`, en
 `.impeccable/capturas/celebraciones/`; con `bestiario-sistema`, en `.impeccable/capturas/bestiario-sistema/`;
-con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `tarjetas-clases`, en
+con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vivo-sandbox`, en
+`.impeccable/capturas/bestiario-vivo-sandbox/`; con `tarjetas-clases`, en
 `.impeccable/capturas/tarjetas-clases/`: ahí el profesor crea las tarjetas y los videos en el panel y un alumno los usa.
 YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
@@ -498,16 +524,10 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
 - No hay `favicon.ico`; todas las páginas declaran `star.webp` como icono.
 - Al publicar en otro dominio hay que sumarlo al secreto `ALLOWED_ORIGINS` de `admin-students`; si no,
   el panel no puede crear, dar de baja ni borrar alumnos.
-- **Falta aplicar `20261223180000_srs_anki.sql` en el proyecto real**, antes de usar o publicar esta
-  versión de la página.
-- **Falta aplicar `20261223213000_logros_grimorio.sql` en el proyecto real**, antes de publicar. Los
-  comandos están en «Al conectar la app» de `supabase/DESIGN.md`.
-- **Falta aplicar `20261223230000_celebraciones_grimorio.sql` en el proyecto real**, justo antes de
-  publicar: con la página anterior, la subida de rango se repetiría en cada cierre.
-- **Falta aplicar `20261224120000_bestiario_cofres.sql` en el proyecto real**, junto con las anteriores y justo antes
-  de publicar.
-- **Falta aplicar `20261226120000_tarjetas_y_clases.sql` en el proyecto real**, junto con las anteriores y justo antes de
-  publicar.
+- El profesor confirmó el 26 de diciembre de 2026 que ya aplicó en el proyecto real las migraciones hasta
+  `20261226120000_tarjetas_y_clases.sql`. `migration list --remote` lo dice con certeza.
+- **Falta aplicar `20261227120000_admin_sandbox.sql` en el proyecto real**, justo antes de publicar. Sin ella, los botones de
+  «Pruebas / Vista previa» fallan y lo demás funciona.
 - Una variable de tipo «Fracción» con denominador mínimo negativo hace fallar la tarjeta («Invalid argument»). Es anterior a
   los formatos nuevos.
 - `node --test` cubre los formatos de tarjeta, los enlaces de YouTube, el repaso, la elección de voz, la
