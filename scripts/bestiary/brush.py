@@ -65,13 +65,15 @@ def around(mask):
 
 
 class Brush:
-    """Un cuadro. Guarda letras de la paleta; '' es transparente."""
+    """Un cuadro. Guarda letras de la paleta; '' es transparente. Los hábitats cambian WIDTH y HEIGHT."""
+
+    WIDTH = HEIGHT = SIZE
 
     def __init__(self, palette, ramps):
         self.palette = palette
         self.darker = {light: dark for ramp in ramps for dark, light in zip(ramp[:-1], ramp[1:])}
-        self.grid = np.full((SIZE, SIZE), '', dtype='<U1')
-        self.hand = np.zeros((SIZE, SIZE), dtype=bool)
+        self.grid = np.full((self.HEIGHT, self.WIDTH), '', dtype='<U1')
+        self.hand = np.zeros((self.HEIGHT, self.WIDTH), dtype=bool)
         self.dx = self.dy = 0.0
         self.axis = None
 
@@ -99,9 +101,9 @@ class Brush:
     # ---------- Máscaras ----------
 
     def _cover(self, draw, least=7):
-        image = Image.new('L', (SIZE * FINE, SIZE * FINE), 0)
+        image = Image.new('L', (self.WIDTH * FINE, self.HEIGHT * FINE), 0)
         draw(ImageDraw.Draw(image))
-        grid = np.asarray(image).reshape(SIZE, FINE, SIZE, FINE).astype(int)
+        grid = np.asarray(image).reshape(self.HEIGHT, FINE, self.WIDTH, FINE).astype(int)
         return grid.sum(axis=(1, 3)) >= least
 
     def _fine(self, x, y):
@@ -142,7 +144,7 @@ class Brush:
         píxeles de la sombra de abajo y de la luz de arriba. Devuelve la máscara.
         """
         base = tones[min(1, len(tones) - 1)]
-        paint = np.full((SIZE, SIZE), base, dtype='<U1')
+        paint = np.full((self.HEIGHT, self.WIDTH), base, dtype='<U1')
         if len(tones) > 1 and shade:
             paint[mask & ~shift(mask, round(sun[0] * shade), round(sun[1] * shade))] = tones[0]
         if len(tones) > 2 and shine:
@@ -168,7 +170,7 @@ class Brush:
     def px(self, color, *points, within=None):
         for x, y in points:
             i, j = cell(self._x(x)), cell(y + self.dy)
-            if 0 <= i < SIZE and 0 <= j < SIZE and (within is None or within[j, i]):
+            if 0 <= i < self.WIDTH and 0 <= j < self.HEIGHT and (within is None or within[j, i]):
                 self.grid[j, i] = color
                 self.hand[j, i] = bool(color)
 
@@ -207,12 +209,12 @@ class Brush:
         low = solid & ~shift(solid, 0, -1) & shift(solid, 0, 1) & ~self.hand
         for y, x in np.argwhere(low):
             self.grid[y, x] = self.darker.get(self.grid[y, x], self.grid[y, x])
-        edge = np.ones((SIZE, SIZE), dtype=bool)
+        edge = np.ones((self.HEIGHT, self.WIDTH), dtype=bool)
         edge[1:-1, 1:-1] = False
         return int((edge & solid).sum())
 
     def rgba(self):
-        out = np.zeros((SIZE, SIZE, 4), dtype=np.uint8)
+        out = np.zeros((self.HEIGHT, self.WIDTH, 4), dtype=np.uint8)
         for char in np.unique(self.grid):
             if char:
                 value = self.palette[char].lstrip('#')
