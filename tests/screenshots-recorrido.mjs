@@ -18,6 +18,7 @@
  *     node tests/screenshots-recorrido.mjs fullart-desbloqueo-nivel   la carta al salir de un cofre y la subida de nivel, en .impeccable/capturas/fullart-desbloqueo-nivel/
  *     node tests/screenshots-recorrido.mjs grupos-companeros   grupos en el panel, Compañeros y lo que ve cada grupo, en .impeccable/capturas/grupos-companeros/
  *     node tests/screenshots-recorrido.mjs companeros-avatares   las fotos en Compañeros, en .impeccable/capturas/companeros-avatares/
+ *     node tests/screenshots-recorrido.mjs panel-agil   listas largas del panel, estados de un tema y «Quitar foto», en .impeccable/capturas/panel-agil/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -39,7 +40,7 @@ const { levelFor } = await import('../assets/js/levels.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel', 'inicio-escritorio', 'grupos-companeros', 'companeros-avatares'];
+const ALBUMS = ['panel-agil', 'logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel', 'inicio-escritorio', 'grupos-companeros', 'companeros-avatares'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -1950,6 +1951,14 @@ async function classes(size, height) {
     await page.waitForSelector('#lessons-body:not([hidden])');
     return page;
 }
+/** Los temas entran plegados: lo de dentro se construye al abrirlos. */
+async function unfold(page, title) {
+    const head = topicRow(page, title).locator('.lesson-head .section-toggle');
+    if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
+}
+/** El radio de un grupo en un tema abierto: none, hidden u on. */
+const audienceBox = (page, title, code, state = 'on') => topicRow(page, title)
+    .locator(`.assign-topics li:has(span:text-is("${code}")) input[value=${state}]`);
 async function writeTopic(page, { title, description = '', deck: path = null }) {
     await page.click('#new-topic');
     const form = lessonForm(page);
@@ -1960,6 +1969,7 @@ async function writeTopic(page, { title, description = '', deck: path = null }) 
     await lessonsSay(page, 'Tema creado');
 }
 async function writeVideo(page, topic, { link, title, duration = '', description = '' }) {
+    await unfold(page, topic);
     await page.getByRole('button', { name: `+ Video en ${topic}`, exact: true }).click();
     const form = lessonForm(page);
     await form.getByLabel('Enlace de YouTube').fill(link);
@@ -1972,6 +1982,7 @@ async function writeVideo(page, topic, { link, title, duration = '', description
 }
 /** Un tema nuevo es solo de los grupos que se marquen: este lo ven todos. */
 async function forAll(page, title) {
+    await unfold(page, title);
     await page.getByLabel(`Quién ve ${title}`, { exact: true }).selectOption('all');
     await lessonsSay(page, `«${title}» es para todos`);
 }
@@ -2000,6 +2011,7 @@ const taught = () => teaching ??= (async () => {
     await forAll(page, 'Fracciones mixtas');
 
     // reordenar conserva el foco en el botón, o en el otro al llegar a la orilla
+    await unfold(page, 'Fracciones mixtas');
     await page.getByRole('button', { name: 'Subir Fracciones mixtas', exact: true }).focus();
     for (const place of [2, 1]) {
         await page.keyboard.press('Enter');
@@ -2008,6 +2020,7 @@ const taught = () => teaching ??= (async () => {
     if (await page.evaluate(() => document.activeElement.getAttribute('aria-label')) !== 'Bajar Fracciones mixtas') fail('reordenar perdió el foco');
     await page.click('[aria-label="Subir De mixta a impropia"]');
     await lessonsSay(page, 'es el 1 de 2');
+    await unfold(page, 'Ecuaciones de primer grado');
     await page.click('[aria-label="Bajar Ecuaciones de primer grado"]');
     await lessonsSay(page, 'es el 3 de 3');
 
@@ -2035,9 +2048,11 @@ const taught = () => teaching ??= (async () => {
     if (page.problems.length) fail(page.problems.join('; '));
     await page.context().close();
 })();
-scene(CLASES, 'panel-clases', ALL_SIZES, 'Pestaña «Clases»: temas en orden con sus videos, qué está habilitado y el aviso de un tema oculto.', async (size) => {
+scene(CLASES, 'panel-clases', ALL_SIZES, 'Pestaña «Clases»: temas plegados en orden, con un tema abierto, sus videos y el aviso de un tema oculto.', async (size) => {
     await taught();
     const page = await classes(size, size === 1280 ? 1100 : 1700);
+    await unfold(page, 'Fracciones mixtas');
+    await unfold(page, 'Ecuaciones de primer grado');
     for (const image of await page.locator('.lesson-thumb img').all()) await image.evaluate((node) => node.decode());
     return page;
 });
@@ -2059,6 +2074,7 @@ scene(CLASES, 'panel-tema', [360, 1280], 'Crear un tema: título, descripción y
     return page;
 });
 const videoDraft = async (page, link) => {
+    await unfold(page, 'Fracciones mixtas');
     await page.click('[aria-label="+ Video en Fracciones mixtas"]');
     await lessonForm(page).getByLabel('Enlace de YouTube').fill(link);
 };
@@ -2093,6 +2109,7 @@ scene(CLASES, 'panel-clases-sin-guardar', 1280, 'Con un formulario a medias no s
     await taught();
     const page = await classes(size);
     await videoDraft(page, VIDEOS.mixtas);
+    await unfold(page, 'Comparar números');
     await page.click('[aria-label="Editar Comparar números"]');
     if (await lessonForm(page).getByLabel('Enlace de YouTube').inputValue() !== VIDEOS.mixtas) fail('perdió lo escrito');
     return page;
@@ -4315,16 +4332,16 @@ const grouped = () => grouping ??= (async () => {
     await turn(page, 'Sumar fracciones');
     await turn(page, 'Fracciones de la cohorte');
     if (!/Ningún grupo lo ve/.test(await topicRow(page, 'Fracciones de la cohorte').innerText())) fail('no avisa que nadie lo ve');
-    const audienceBox = (code) => topicRow(page, 'Fracciones de la cohorte').locator(`.assign-topics li:has(span:text-is("${code}")) input`);
-    if (await audienceBox('GRUPO050926').count() !== 1) fail('falta un grupo activo');
-    await audienceBox('GRUPO150827').check();
+    const cohort = (code, state) => audienceBox(page, 'Fracciones de la cohorte', code, state);
+    if (await cohort('GRUPO050926').count() !== 1) fail('falta un grupo activo');
+    await cohort('GRUPO150827').check();
     await lessonsSay(page, 'habilitado para GRUPO150827');
-    await page.getByRole('switch', { name: 'Habilitado para GRUPO150827: Fracciones de la cohorte' }).click();
+    await cohort('GRUPO150827', 'hidden').check();
     await lessonsSay(page, 'oculto para GRUPO150827');
 
     await page.click('[data-tab=grupos]');
     await page.waitForSelector('#group-detail h2:text-is("GRUPO090127")');
-    await page.locator('#group-detail .assign-topics li:has-text("Fracciones de la cohorte") input').check();
+    await page.locator('#group-detail .assign-topics li:has-text("Fracciones de la cohorte") input[value=on]').check();
     await groupsSay(page, 'habilitado para GRUPO090127');
 
     // archivar pregunta ahí mismo
@@ -4423,6 +4440,8 @@ scene(GRUPOS, 'panel-alumno-grupo', FOUR_SIZES, 'En el detalle del alumno: su gr
 scene(GRUPOS, 'panel-clases', FOUR_SIZES, '«Clases»: quién ve cada tema. Uno es de todos; otro, solo de los grupos marcados, y en uno de ellos sigue oculto.', async (size) => {
     await grouped();
     const page = await classes(size, 2300);
+    await unfold(page, 'Fracciones de la cohorte');
+    await unfold(page, 'Fracciones mixtas');
     await reads(page, '#lesson-topics', 'Lo ven: GRUPO090127');
     for (const image of await page.locator('.lesson-thumb img').all()) await image.evaluate((node) => node.decode());
     return page;
@@ -4759,6 +4778,209 @@ async function drawPhoto() {
     return Buffer.from(url.split(',')[1], 'base64');
 }
 
+/* ---------- El panel ágil: listas largas, estados honestos y «Quitar foto» ---------- */
+
+const AGIL = 'panel-agil';
+const HIDDEN_TOPIC = 'Proporciones del sábado';
+let agileSetup = null;
+/** Sobre los grupos de arriba: un tema oculto, un mazo con sub-mazos y alguien con foto a quien quitársela. */
+const agile = () => agileSetup ??= (async () => {
+    await grouped();
+    const group = uuid();
+    await sql("insert into groups (id, code, name) values ($1, 'GRUPO310127', 'Domingos Enero 2027')", group);
+    const ids = {};
+    for (const [username, name, pet, hue] of [['foto.pablo', 'Pablo Ortiz', 'golem_angulos', 200], ['foto.rita', 'Rita Sol', 'ajolote_tinta', 20]]) {
+        ids[username] = await student(username, name, { gender: username === 'foto.pablo' ? 'male' : 'female' });
+        await reward(ids[username], 'points', 120, 'adjustment', 'Saldo inicial');
+        await bestiary(ids[username], { pets: [[pet, 1, 30, 1]], equipped: pet });
+        await addPhoto(ids[username], await drawPortrait(256, 256, hue));
+        await sql('update students set group_id = $2 where id = $1', ids[username], group);
+    }
+    const page = await classes(1280);
+    await writeTopic(page, { title: HIDDEN_TOPIC });
+    await page.click('[data-tab=grupos]');
+    await openGroup(page, 'GRUPO150827');
+    await page.locator('#group-detail .check-row:has(span:text-is("Álgebra")) input').check();
+    await groupsSay(page, '«Álgebra» ya llega a GRUPO150827');
+    await page.context().close();
+    return ids;
+})();
+/** Lo que de verdad se puede tocar y mide menos de 44 px. */
+const smallTargets = (page) => page.evaluate(() => [...document.querySelectorAll('#panel :is(button, a[href], select, input, summary, textarea)')]
+    .map((node) => {
+        // una casilla o un radio se tocan también por su etiqueta
+        const target = node.matches('[type=checkbox], [type=radio]') ? node.closest('label') ?? node : node;
+        const { width, height } = target.getBoundingClientRect();
+        const shown = width > 1 && height > 1 && getComputedStyle(target).visibility !== 'hidden';
+        return shown && (height < 43.5 || width < 43.5) ? `${target.tagName}.${target.className} «${target.textContent.trim().slice(0, 30)}» ${Math.round(width)}×${Math.round(height)}` : null;
+    }).filter(Boolean));
+async function reachable(page) {
+    if (page.viewportSize().width >= 768) return;
+    const found = await smallTargets(page);
+    if (found.length) fail(`miden menos de 44 px: ${[...new Set(found)].slice(0, 6).join(' | ')}`);
+}
+/** El encabezado del detalle está a la vista, por más que se haya bajado. */
+async function headStays(page, scope, title) {
+    const head = page.locator(`${scope} .detail-head`);
+    const { top, bottom } = await head.evaluate((node) => node.getBoundingClientRect().toJSON());
+    if (top < -1 || bottom > page.viewportSize().height) fail(`el encabezado se fue: ${top}`);
+    same(await head.locator('h2').innerText(), title);
+}
+const scrolled = (page, selector) => page.locator(selector).evaluate((node) => node.scrollTop);
+/** El panel desliza por dentro: la captura es de lo que se ve, con la ventana tal cual. */
+const windowOnly = (page) => { page.viewportShot = true; return page; };
+
+scene(AGIL, 'segundo-grupo', [360, 390], 'En el teléfono, el segundo grupo abre desde arriba aunque el primero quedara abajo, con el foco en su código; al bajar, el código y «Volver a la lista» siguen ahí.', async (size) => {
+    await agile();
+    const page = await groupsTab(size);
+    await openGroup(page, 'GRUPO090127');
+    await page.locator('#group-detail').evaluate((node) => node.scrollTo(0, node.scrollHeight));
+    await page.click('#back-to-groups');
+    await openGroup(page, 'GRUPO150827');
+    same(await scrolled(page, '#group-detail'), 0);
+    if (!await page.evaluate(() => document.activeElement.matches('#group-detail h2'))) fail('el foco no quedó en el encabezado');
+    const { height } = await page.locator('#back-to-groups').boundingBox();
+    if (height < 44) fail(`«Volver a la lista» mide ${height}`);
+    await page.locator('#group-detail').evaluate((node) => node.scrollTo(0, 420));
+    await headStays(page, '#group-detail', 'GRUPO150827');
+    await reachable(page);
+    return windowOnly(page);
+});
+for (const [size, code] of [[360, 'GRUPO150827'], [390, 'TALLER-UNO'], [1280, 'GRUPO310127']]) {
+    scene(AGIL, 'oculto-en-clases', size, 'Un tema oculto en «Clases» se puede asignar, y lo dice: en su renglón y en el aviso, con el enlace para ir a encenderlo.', async () => {
+        await agile();
+        const page = await groupsTab(size);
+        await openGroup(page, code);
+        const row = page.locator(`#group-topics li:has(span:text-is("${HIDDEN_TOPIC}"))`);
+        await row.locator('input[value=on]').check();
+        await groupsSay(page, 'oculto en Clases');
+        await reads(page, '#group-topics', 'Asignado, pero oculto en Clases');
+        same(await row.locator('input[value=on] + *').innerText(), 'En espera');
+        await row.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+        await reachable(page);
+        return windowOnly(page);
+    });
+}
+scene(AGIL, 'estados-de-un-tema', 360, 'Tres estados a la vista: sin asignar, oculto y habilitado. Ocultar no quita el tema, y al volver a la pestaña sigue oculto.', async (size) => {
+    await agile();
+    const page = await groupsTab(size);
+    await openGroup(page, 'GRUPO310127');
+    const row = page.locator('#group-topics li:has(span:text-is("Fracciones de la cohorte"))');
+    await row.locator('input[value=on]').check();
+    await groupsSay(page, 'quedó habilitado');
+    await row.locator('input[value=hidden]').check();
+    await groupsSay(page, 'oculto para GRUPO310127');
+    await page.click('[data-tab=clases]');
+    await page.click('[data-tab=grupos]');
+    if (!await row.locator('input[value=hidden]').isChecked()) fail('volvió a encenderse solo');
+    await row.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await reachable(page);
+    return windowOnly(page);
+});
+scene(AGIL, 'clases-plegada', [360, 390, 1280], '«Clases» entra plegada: cada tema en un renglón, con el buscador, los filtros y cuántos se muestran arriba.', async (size) => {
+    await agile();
+    const page = await classes(size);
+    if (await page.locator('.lesson-video, .lesson-thumb').count()) fail('construyó videos sin abrirlos');
+    await reads(page, '#lessons-tools', 'Mostrando');
+    await reachable(page);
+    return page;
+});
+scene(AGIL, 'clases-busqueda', [360, 1280], 'Buscar sin acentos ni mayúsculas, en el título del tema y en los de sus videos, combinado con un filtro.', async (size) => {
+    await agile();
+    const page = await classes(size);
+    await page.getByRole('searchbox').fill('SUMAR FRACCIONES');
+    await reads(page, '#lessons-tools', 'Mostrando 1 de');
+    await reads(page, '#lesson-topics', 'video: «Sumar fracciones»');
+    await unfold(page, 'Fracciones de la cohorte');
+    await reachable(page);
+    return page;
+});
+scene(AGIL, 'mazos-del-grupo', [360, 390, 1280], 'Un mazo sin tarjetas propias dice cuántas reparten sus sub-mazos, con buscador y filtro.', async (size) => {
+    await agile();
+    const page = await groupsTab(size);
+    await openGroup(page, 'GRUPO150827');
+    const row = page.locator('#group-detail .check-row:has(span:text-is("Álgebra"))');
+    const said = await row.evaluate((node) => node.closest('li').innerText);
+    if (!/en sub-mazos/.test(said) || /\b0 tarjetas/.test(said)) fail(`Álgebra dice «${said}»`);
+    await row.evaluate((node) => node.closest('.section').scrollIntoView());
+    await reachable(page);
+    return windowOnly(page);
+});
+scene(AGIL, 'origen-de-tarjeta', [360, 390, 1280], 'En el detalle del alumno, cada tarjeta dice de dónde le llega, en texto y en dos líneas.', async (size) => {
+    await agile();
+    const page = await admin(size, 'alumnos');
+    await openStudent(page, 'otro.irene');
+    await onlySection(page, 'assignments');
+    for (const deck of ['Álgebra', 'Ecuaciones de primer grado']) {
+        await page.locator(`.assign-tree button.assign-name:has-text("${deck}")`).click();
+    }
+    await reads(page, '.assign-tree', 'Del mazo «Álgebra» de GRUPO150827');
+    // desde el título de la sección: nada queda a medias debajo del encabezado pegajoso
+    await page.locator('#student-detail .section-toggle[aria-controls="student-assignments"]').evaluate((node) => node.closest('.section').scrollIntoView());
+    await reachable(page);
+    return windowOnly(page);
+});
+scene(AGIL, 'mazos-botones', [360, 390], 'En el teléfono, los botones de abrir y cerrar mazos miden 44 px y la tabla no se sale.', async (size) => {
+    await agile();
+    const page = await admin(size, 'mazos');
+    await page.waitForSelector('[data-view=mazos] .twisty');
+    await reachable(page);
+    return page;
+});
+scene(AGIL, 'quitar-foto', 390, '«Quitar foto» pide un segundo toque en el mismo botón.', async (size) => {
+    await agile();
+    const page = await admin(size, 'alumnos');
+    await openStudent(page, 'foto.pablo');
+    await page.click('#student-detail .unphoto');
+    same(await page.locator('#student-detail .unphoto').innerText(), '¿Quitar su foto?');
+    await reachable(page);
+    return windowOnly(page);
+});
+/** De punta a punta: la ve su compañera, el profesor la quita y ya nadie la ve. Escribe, por eso va en una sola captura. */
+scene(AGIL, 'foto-quitada', 390, 'Después de confirmar, Compañeros enseña la silueta (en el panel: [panel-sin-foto-390.png](panel-sin-foto-390.png)). El archivo y la referencia ya no existen, y su dueño puede seguir guardando su nombre.', async (size) => {
+    const ids = await agile();
+    const mate = await matesPage('foto.rita', size);
+    same(await photosShown(mate), ['foto', 'foto']);
+    // su propia pantalla ya estaba abierta cuando se la quitaron
+    const own = await home('foto.pablo', size);
+    const photoOf = (node) => node.locator('#avatar .profile-photo').getAttribute('src');
+    await own.waitForFunction(() => document.querySelector('#avatar .profile-photo').src.includes('token='));
+    const page = await admin(size, 'alumnos');
+    await openStudent(page, 'foto.pablo');
+    const button = page.locator('#student-detail .unphoto');
+    await button.click();
+    if ((await sql('select avatar_path from students where id = $1', ids['foto.pablo']))[0].avatar_path === null) fail('la quitó sin confirmar');
+    await button.click();
+    await reads(page, '#student-detail', 'Se quitó su foto');
+    if (await button.isVisible()) fail('el botón sigue sin haber foto');
+    const [{ avatar_path: path }] = await sql('select avatar_path from students where id = $1', ids['foto.pablo']);
+    same(path, null);
+    const [{ count }] = await sql("select count(*)::int as count from storage.objects where bucket_id = 'avatars' and name like $1", `${ids['foto.pablo']}/%`);
+    same(count, 0);
+
+    await own.click('.avatar');
+    await own.fill('#profile-name', 'Pablito');
+    await own.click('#profile-save');
+    await own.waitForSelector('#profile-dialog[open]', { state: 'detached' }).catch(() => fail('su diálogo no se cerró al guardar'));
+    same((await sql('select display_name from students where id = $1', ids['foto.pablo']))[0].display_name, 'Pablito');
+    // guardar ya repinta su inicio, y al volver a entrar sigue la silueta
+    same((await photoOf(own)).includes('user-profile-photo'), true);
+    await own.reload();
+    await homeReady(own);
+    same((await photoOf(own)).includes('user-profile-photo'), true);
+    // el primer intento de guardar se rechaza porque la foto ya no existe: ese 400 es el esperado
+    const extra = own.problems.filter((text) => !text.includes('status of 400'));
+    await own.context().close();
+
+    await mate.reload();
+    await mate.waitForSelector('#classmates[aria-busy=false]');
+    same(await photosShown(mate), ['silueta', 'foto']);
+    mate.problems.push(...extra);
+    await page.screenshot({ path: `${OUT}panel-sin-foto-390.png` });
+    await page.context().close();
+    return mate;
+});
+
 /* ================= Ejecución ================= */
 
 async function audit(page) {
@@ -4788,7 +5010,7 @@ async function shoot(item) {
         item.problems = await audit(page);
         await page.evaluate(() => window.scrollTo(0, 0));
         // un diálogo solo cubre la ventana: la página entera saldría a medio oscurecer
-        const fullPage = await page.locator('dialog[open]').count() === 0;
+        const fullPage = !page.viewportShot && await page.locator('dialog[open]').count() === 0;
         await page.screenshot({ path: `${OUT}${item.file}`, fullPage });
     } catch (error) {
         const line = /recorrido\.mjs:(\d+)/.exec(error.stack)?.[1];
@@ -4816,6 +5038,7 @@ const TITLES = {
     'inicio-escritorio': 'Inicio en tablet y computadora',
     'grupos-companeros': 'Grupos, Compañeros y lo que ve cada grupo',
     'companeros-avatares': 'La foto de cada quien en Compañeros',
+    'panel-agil': 'Panel: listas largas, estados de un tema y «Quitar foto»',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
