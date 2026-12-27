@@ -14,6 +14,7 @@
  *     node tests/screenshots-recorrido.mjs inicio-familiar-niveles   familiar sin caja, Bestiario y niveles, en .impeccable/capturas/inicio-familiar-niveles/
  *     node tests/screenshots-recorrido.mjs tienda-polvo-estelar   Tienda, canjes de 10 estrellas y panel, en .impeccable/capturas/tienda-polvo-estelar/
  *     node tests/screenshots-recorrido.mjs fullart-tienda   cartas del Bestiario y Tienda de un toque, en .impeccable/capturas/fullart-tienda/
+ *     node tests/screenshots-recorrido.mjs fullart-desbloqueo-nivel   la carta al salir de un cofre y la subida de nivel, en .impeccable/capturas/fullart-desbloqueo-nivel/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -34,7 +35,7 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -858,7 +859,7 @@ scene('logros', 'panel-al-instante', 1280, 'El profesor otorga un Perfect de cla
 const withNews = new Set();
 const RPC = 'get_pending_celebrations';
 const pendingOf = (id) => asUser(id, `select * from ${RPC}()`);
-/** Un premio de cada tipo: dos de puntos, Perfect y estrella de los dos orígenes, rango y un logro. */
+/** Un premio de cada tipo: dos de puntos (que lo suben al nivel 75), Perfect y estrella de los dos orígenes, rango y un logro. */
 async function gifted(username, name, gender) {
     const id = await student(username, name, { gender });
     withNews.add(id);
@@ -873,7 +874,7 @@ async function gifted(username, name, gender) {
     await sql("insert into student_achievements (student_id, achievement_key) values ($1, 'nudo_desatado')", id);
     return id;
 }
-const ORDER = ['pts en clase', 'Perfect en la app', 'Perfect de clase', '¡Ganaste una estrella!', '¡Subiste de rango!', '¡Nuevo logro!', '¡Nuevo logro!'];
+const ORDER = ['pts en clase', 'Perfect en la app', 'Perfect de clase', '¡Ganaste una estrella!', '¡Subiste de nivel!', '¡Subiste de rango!', '¡Nuevo logro!', '¡Nuevo logro!'];
 /** Abre el aviso y avanza hasta esa tarjeta (desde 1). */
 async function openNews(page, card = 1) {
     await page.click('#news-open');
@@ -891,7 +892,7 @@ const fail = (message) => { throw new Error(message); };
 await gifted('novedades', 'Sofía', 'female');
 scene('celebraciones', 'aviso', [360, 390, 1280], 'Inicio con el aviso «Tienes novedades en tu Grimorio»: resumen y botón «Abrir». Nada se abre ni suena solo.', async (size) => {
     const page = await home('novedades', size);
-    await expectText(page, '#news-digest', '+15 pts, 2 Perfects, 1 estrella, nuevo rango y 2 logros.');
+    await expectText(page, '#news-digest', '+15 pts, 2 Perfects, 1 estrella, nivel 75, nuevo rango y 2 logros.');
     if (await page.locator(CELEBRATION).count()) fail('el diálogo se abrió solo');
     return page;
 });
@@ -900,6 +901,7 @@ const STEPS = [
     ['perfect-app', 'Perfect en la app: sello de tinta.'],
     ['perfect-clase', 'Perfect de clase: sello de lacre.'],
     ['estrella-semanal', 'Estrella semanal, de la app.'],
+    ['nivel', 'Subida de nivel, del 74 al 75: más breve que la de rango, que viene después.'],
     ['rango-femenino', 'Subida de rango en femenino: Sabia Astral.'],
     ['logro-comun', 'Logro común: Pluma del maestro.'],
     ['logro-epico', 'Logro épico, la última tarjeta: marco, dibujo y rareza.'],
@@ -911,9 +913,9 @@ for (const [index, [name, about]] of STEPS.entries()) {
         await openNews(page, index + 1);
         const title = await shownTitle(page);
         if (!title.includes(ORDER[index])) fail(`en la tarjeta ${index + 1} dice «${title}»`);
-        await expectText(page, '.celebration-count', `${index + 1} / 7 Novedad ${index + 1} de 7`);
+        await expectText(page, '.celebration-count', `${index + 1} / 8 Novedad ${index + 1} de 8`);
         const focused = await page.evaluate(() => document.activeElement.textContent);
-        if (focused !== (index === 6 ? 'Listo' : 'Siguiente')) fail(`el foco está en «${focused}»`);
+        if (focused !== (index === 7 ? 'Listo' : 'Siguiente')) fail(`el foco está en «${focused}»`);
         if (name === 'logro-epico') await expectText(page, '.celebration-name', 'Nudo desatado');
         await page.waitForTimeout(2200);
         return page;
@@ -921,7 +923,7 @@ for (const [index, [name, about]] of STEPS.entries()) {
 }
 scene('celebraciones', 'movimiento-reducido', [360, 390], 'La subida de rango con prefers-reduced-motion: sin giros, ondas ni chispas, solo un fundido.', async (size) => {
     const page = await home('novedades', size, { reducedMotion: 'reduce' });
-    await openNews(page, 5);
+    await openNews(page, 6);
     const names = await page.evaluate(() => document.getAnimations().map((animation) => animation.animationName));
     if (names.some((name) => name !== 'celebration-fade')) fail(`se mueve: ${names}`);
     return page;
@@ -942,7 +944,7 @@ await sql("insert into student_achievements (student_id, achievement_key, unlock
 await reward(novato, 'stars', 2);
 scene('celebraciones', 'rango-masculino', [360, 1280], 'La misma subida en masculino: Sabio Astral.', async (size) => {
     const page = await home('novedades.el', size);
-    await openNews(page, 6);
+    await openNews(page, 7);
     await expectText(page, '.celebration-name', 'Sabio Astral');
     return page;
 });
@@ -954,7 +956,7 @@ scene('celebraciones', 'estrella-clase', 360, 'Dos estrellas otorgadas en clase.
 });
 scene('celebraciones', 'logro-legendario', [360, 390], 'Logro legendario.', async (size) => {
     const page = await home('novedades.el', size);
-    await openNews(page, 7);
+    await openNews(page, 8);
     await expectText(page, '.celebration-tag', 'Legendario');
     return page;
 });
@@ -1434,7 +1436,7 @@ const chestTour = async (size, options) => {
     return page;
 };
 scene(SISTEMA, 'recorrido', ALL_SIZES, 'Herramienta local: los cuatro cofres, cada rareza, repetidas, evoluciones y casos especiales.', (size) => chestTour(size));
-scene(SISTEMA, 'recorrido-secuencia', 1280, 'Puntos → Perfect → Estrella → Rango → Cofre → Logro, con sus sonidos en orden y sin solaparse.', async (size) => {
+scene(SISTEMA, 'recorrido-secuencia', 1280, 'Puntos → Perfect → Estrella → Nivel → Rango → Cofre → Logro, con sus sonidos en orden y sin solaparse.', async (size) => {
     const page = await chestTour(size, { reducedMotion: 'no-preference' });
     await listen(page);
     await page.click('#sequence');
@@ -1447,7 +1449,7 @@ scene(SISTEMA, 'recorrido-secuencia', 1280, 'Puntos → Perfect → Estrella →
     }
     await page.waitForFunction(() => document.querySelector('#status').textContent);
     const status = await page.locator('#status').innerText();
-    if (!status.includes('synth/chime → session/perfect/perfecto → milestone/star/estrella_ganada → milestone/rank_up/subiste_de_rango → sfx/chest/shake_cuarzo → sfx/chest/reveal_rare → sfx/pets/tigre_cuarzo@1 → milestone/achievement/logro')) fail(status);
+    if (!status.includes('synth/chime → session/perfect/perfecto → milestone/star/estrella_ganada → sfx/level/level_up → milestone/rank_up/subiste_de_rango → sfx/chest/shake_cuarzo → sfx/chest/reveal_rare → sfx/pets/tigre_cuarzo@1 → milestone/achievement/logro')) fail(status);
     await played(page);
     return page;
 });
@@ -1532,7 +1534,7 @@ scene(SONIDOS, 'cofre-revelado', ALL_SIZES, 'Tres toques seguidos abren una sola
     if (calls !== 1) fail(`open_chest se llamó ${calls} veces`);
     const [rarity] = await page.locator('.celebration-step').evaluate((node) => /rarity-(\w+)/.exec(node.className).slice(1));
     const name = await page.locator('.celebration-name').innerText();
-    const [{ key }] = await sql('select key from pet_species where name = $1', name);
+    const [{ key }] = await sql('select species_key as key from pet_species_stages where stage = 1 and name = $1', name);
     same(await played(page), ['sfx/chest/shake_cuarzo', `sfx/chest/reveal_${rarity}`, `sfx/pets/${key}@1`]);
     return page;
 });
@@ -1549,7 +1551,7 @@ scene(SONIDOS, 'cofre-repetida', ALL_SIZES, 'Abierto con la barra espaciadora: u
     if (heard[0] !== 'sfx/chest/shake_astral' || !heard[1].startsWith('sfx/chest/reveal_') || heard[2] !== 'sfx/chest/essence_gain') fail(`sonó ${heard}`);
     return page;
 });
-scene(SONIDOS, 'estudio', ALL_SIZES, 'Al terminar la sesión, el cofre espera a que lo toquen. Resultado, estrella, rango, cofre y logro suenan sin encimarse.', async (size) => {
+scene(SONIDOS, 'estudio', ALL_SIZES, 'Al terminar la sesión, el cofre espera a que lo toquen. Resultado, estrella, nivel, rango, cofre y logro suenan sin encimarse.', async (size) => {
     const page = await open(size, { reducedMotion: 'no-preference' });
     await signIn(page, `toca.estudia.${size}`);
     await page.waitForURL(/index\.html/);
@@ -1559,7 +1561,7 @@ scene(SONIDOS, 'estudio', ALL_SIZES, 'Al terminar la sesión, el cofre espera a 
     await listen(page);
     await finish(page, { celebrating: true });
     await page.waitForSelector(CELEBRATION);
-    if ((await effectsAsked(page)).some((url) => !url.includes('/chest/'))) fail('el estudio descarga gritos por adelantado');
+    if ((await effectsAsked(page)).some((url) => url.includes('/pets/'))) fail('el estudio descarga gritos por adelantado');
     // sin esperar a nadie: cada toque corta lo anterior, y tampoco se encima
     while (!await isSealed(page)) await pass(page);
     await played(page);
@@ -1568,7 +1570,7 @@ scene(SONIDOS, 'estudio', ALL_SIZES, 'Al terminar la sesión, el cofre espera a 
     await pass(page);
     await quiet(page);
     const heard = await played(page);
-    const tail = heard.slice(heard.findIndex((clip) => clip.startsWith('sfx/')));
+    const tail = heard.slice(heard.findIndex((clip) => clip.startsWith('sfx/chest/')));
     if (tail.length !== 4 || !tail[0].startsWith('sfx/chest/shake_') || !tail[1].startsWith('sfx/chest/reveal_') || !tail[2].startsWith('sfx/pets/') || tail[3] !== 'milestone/achievement/logro') fail(`sonó ${heard}`);
     return page;
 });
@@ -1637,8 +1639,8 @@ scene(SONIDOS, 'recorrido-sonidos-todo', 1280, 'Cada botón de dev/sfx-tour.html
     await page.locator('#all button').nth(2).click();
     for (const button of await page.locator('.cries .cry').all()) await button.click();
     const heard = new Set(await played(page));
-    // la cadena, once efectos y quince gritos: lo que se interrumpe también cuenta
-    if (heard.size !== 4 + 11 - 2 + 15) fail(`sonaron ${heard.size}`);
+    // la cadena, once efectos, el del nivel con los dos que se le parecen y quince gritos: lo que se interrumpe también cuenta
+    if (heard.size !== 4 + 11 - 2 + 3 + 15) fail(`sonaron ${heard.size}`);
     if (![...heard].filter((clip) => clip.endsWith('@3')).length) fail('la etapa 3 no suena');
     await page.click('#mute');
     const before = (await played(page)).length;
@@ -2663,7 +2665,7 @@ scene(HABITATS, 'ficha-sin-descubrir', ALL_SIZES, 'Ficha de una sin descubrir: s
     if (/quimera|grimorio/i.test(text) || await sheet.locator('.card-art, .pet-cry').count()) fail(`revela algo: ${text}`);
     same(await inspected(page), 'quimera_grimorio_s1');
     for (const id of ['xp', 'stages', 'facts', 'equip', 'evolve']) if (await page.locator(`#pet-dialog-${id}`).isVisible()) fail(`sobra ${id}`);
-    const [close, dialog] = await sheet.evaluate((node) => [node.querySelector('[data-close]').offsetWidth, node.querySelector('#pet-card').offsetWidth]);
+    const [close, dialog] = await sheet.evaluate((node) => [node.querySelector('[data-close]').offsetWidth, node.querySelector('#pet-dialog .pet-card').offsetWidth]);
     if (close < dialog) fail('«Cerrar» queda a medias');
     await page.waitForTimeout(300);
     if ((await played(page)).length) fail('suena sin haberla descubierto');
@@ -3269,9 +3271,9 @@ async function cardFits(page) {
     const at = await page.evaluate(() => {
         const box = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
         const dialog = document.querySelector('#pet-dialog');
-        const { offsetWidth, offsetHeight } = document.querySelector('#pet-card');
+        const { offsetWidth, offsetHeight } = document.querySelector('#pet-dialog .pet-card');
         const beastBox = box('#pet-dialog-scene .sprite');
-        return { gap: box('#pet-dialog-lore').top - (beastBox.top + beastBox.height * 61 / 64), ratio: offsetWidth / offsetHeight, card: box('#pet-card'), actions: box('.pet-card-actions'), beast: document.querySelector('#pet-dialog-scene .sprite').offsetWidth,
+        return { gap: box('#pet-dialog-lore').top - (beastBox.top + beastBox.height * 61 / 64), ratio: offsetWidth / offsetHeight, card: box('#pet-dialog .pet-card'), actions: box('.pet-card-actions'), beast: document.querySelector('#pet-dialog-scene .sprite').offsetWidth,
             slack: dialog.scrollHeight - dialog.clientHeight, width: innerWidth, height: innerHeight };
     });
     if (Math.abs(at.ratio - 5 / 7) > 0.002) fail(`la carta mide ${at.card.width}×${at.card.height}`);
@@ -3328,7 +3330,7 @@ scene(FULLART, 'carta-etapas', ALL_SIZES, 'Etapa 2 de una que llegó a la 2: la 
         same(await inspected(page), `zorro_grafito_s${stage}`);
     }
     await page.click('#pet-dialog-scene .pet-cry');
-    if (!await page.locator('#pet-card.is-shining').count()) fail('no destella al tocarla');
+    if (!await page.locator('#pet-dialog .pet-card.is-shining').count()) fail('no destella al tocarla');
     await quiet(page);
     same(await played(page), [2, 1, 2, 2].map((stage) => `sfx/pets/zorro_grafito@${stage}`));
     same((await gestures(page)).map(({ name }) => name).slice(0, 4), Array(4).fill('cheer'));
@@ -3374,8 +3376,8 @@ scene(FULLART, 'carta-inclinada', 1280, 'Con el ratón en la esquina de arriba a
     const page = await petsPage('carta', size, MOVING);
     await sheetOf(page, 'dragon_infinito');
     await cardFits(page);
-    const { left, top, right, bottom } = await page.locator('#pet-card').evaluate((node) => node.getBoundingClientRect().toJSON());
-    const tilt = () => page.locator('#pet-card').evaluate((node) => [getComputedStyle(node).transform, node.style.getPropertyValue('--tilt-x'), node.style.getPropertyValue('--tilt-y')]);
+    const { left, top, right, bottom } = await page.locator('#pet-dialog .pet-card').evaluate((node) => node.getBoundingClientRect().toJSON());
+    const tilt = () => page.locator('#pet-dialog .pet-card').evaluate((node) => [getComputedStyle(node).transform, node.style.getPropertyValue('--tilt-x'), node.style.getPropertyValue('--tilt-y')]);
     for (const [x, y] of [[left + 10, top + 10], [right - 10, bottom - 10]]) {
         await page.mouse.move(x, y, { steps: 4 });
         const [, a, b] = await tilt();
@@ -3560,6 +3562,433 @@ scene(FULLART, 'esencia-comprada', ALL_SIZES, 'Compra 150 de Esencia: los dos sa
     return page;
 });
 
+// ---------- Carta al salir de un cofre y subida de nivel ----------
+const DESBLOQUEO = 'fullart-desbloqueo-nivel';
+/** Decide lo que saldrá del cofre por abrir de ese alumno: queda como abierto con eso, y open_chest() lo repite tal cual. */
+async function rig(username, key) {
+    const [{ id }] = await sql('select id from students where username = $1', username);
+    const [{ repeated }] = await sql('select exists (select 1 from student_pets where student_id = $1 and species_key = $2) as repeated', id, key);
+    const [{ essence }] = await sql('select r.duplicate_essence as essence from pet_species s join pet_rarities r on r.key = s.rarity where s.key = $1', key);
+    await sql(`insert into student_pets as p (student_id, species_key) values ($1, $2)
+        on conflict (student_id, species_key) do update set times_obtained = p.times_obtained + 1`, id, key);
+    await sql(`insert into student_bestiary_state as b (student_id, equipped_species_key) values ($1, $2)
+        on conflict (student_id) do update set equipped_species_key = coalesce(b.equipped_species_key, excluded.equipped_species_key)`, id, key);
+    const done = await sql(`update student_chests set opened_at = now(), result_species_key = $2, result_is_duplicate = $3, result_essence = $4
+        where student_id = $1 and opened_at is null returning id`, id, key, repeated, repeated ? essence : 0);
+    if (done.length !== 1) fail(`tenía ${done.length} cofres por abrir`);
+    return key;
+}
+const DRAWN = Object.fromEntries((await sql(`select s.key, s.name, s.rarity, s.description, g.name as stage from pet_species s
+    join pet_species_stages g on g.species_key = s.key and g.stage = 1`)).map((row) => [row.key, row]));
+/** La carta entera entre la fila de arriba y «Siguiente», sin deslizar, con lo de esa especie y nada de la ficha. */
+async function revealFits(page, key) {
+    await page.waitForSelector('.celebration-step.is-card');
+    await page.waitForFunction(() => document.querySelector('.celebration .card-art')?.naturalWidth === 120
+        && document.getAnimations().every((one) => !/^card-/.test(one.animationName ?? '')));
+    const { name, stage, description, rarity } = DRAWN[key];
+    await expectText(page, '#celebration-title', '¡Nueva especie!');
+    await expectText(page, '.celebration-name', stage);
+    await expectText(page, '.celebration .pet-card-species', `${name}, etapa 1`);
+    await expectText(page, '.celebration .pet-card-lore', description);
+    await expectText(page, '.celebration .pet-card-rarity', { common: 'Común', rare: 'Rara', epic: 'Épica', mythic: 'Mítica' }[rarity]);
+    const at = await page.evaluate(() => {
+        const dialog = document.querySelector('.celebration');
+        const box = (selector) => dialog.querySelector(selector).getBoundingClientRect().toJSON();
+        const { offsetWidth, offsetHeight } = dialog.querySelector('.pet-card');
+        const beast = box('.pet-card-scene .sprite');
+        return {
+            ratio: offsetWidth / offsetHeight, card: box('.pet-card'), head: box('.celebration-head'), next: box('.celebration-next'), dialog: dialog.getBoundingClientRect().toJSON(),
+            names: box('.pet-card-species').bottom - beast.top, lore: box('.pet-card-lore').top - (beast.top + beast.height * 61 / 64), beast: beast.width,
+            slack: Math.max(dialog.scrollHeight - dialog.clientHeight, dialog.querySelector('.celebration-step').scrollHeight - dialog.querySelector('.celebration-step').clientHeight),
+            sideways: Math.max(dialog.scrollWidth - dialog.clientWidth, dialog.querySelector('.celebration-step').scrollWidth - dialog.querySelector('.celebration-step').clientWidth),
+            sharp: Number.isInteger(offsetWidth / 120 * 2), width: innerWidth, height: innerHeight,
+        };
+    });
+    if (Math.abs(at.ratio - 5 / 7) > 0.002 || !at.sharp) fail(`la carta mide ${at.card.width}×${at.card.height}`);
+    if (at.slack > 1 || at.sideways > 0) fail(`hay que deslizar: ${JSON.stringify(at)}`);
+    if (at.head.bottom > at.card.top + 1 || at.card.bottom > at.next.top || at.next.bottom > at.dialog.bottom) fail(`se encima: ${JSON.stringify(at)}`);
+    if (at.dialog.top < 0 || at.dialog.bottom > at.height || at.card.left < 0 || at.card.right > at.width) fail(`se sale: ${JSON.stringify(at)}`);
+    if (at.names > 0 || at.lore < 0) fail(`los textos pisan a la criatura: ${JSON.stringify(at)}`);
+    if (await page.locator('.celebration').locator('[id$=-stages], [id$=-xp], [id$=-equip], .chest-button').count()) fail('sobra algo de la ficha');
+    if (await page.evaluate(() => document.activeElement.className) !== 'big-button celebration-next') fail('el foco no está en el botón de avanzar');
+}
+/** Respira con sus cuatro cuadros. */
+const breathes = async (page) => same(await page.locator('.celebration .pixels').evaluate((node) => {
+    const { animationName, animationTimingFunction, animationPlayState } = getComputedStyle(node);
+    return [animationName, animationTimingFunction, animationPlayState].join(' ');
+}), 'pet-idle steps(4) running');
+/** Abre el inicio y va a la sesión, con movimiento si se pide. */
+async function studyWith(username, size, options) {
+    const page = await home(username, size, options);
+    await page.goto(`${BASE}/study.html`);
+    await screen(page);
+    return page;
+}
+/** Avanza hasta la tarjeta con ese título; devuelve los que pasó. */
+async function advance(page, title) {
+    const seen = [];
+    for (;;) {
+        const now = await shownTitle(page);
+        if (now === title) return seen;
+        if (await atEnd(page) || await isSealed(page)) fail(`no sale «${title}»: ${[...seen, now]}`);
+        seen.push(now);
+        await page.click('.celebration-next');
+    }
+}
+
+for (const size of ALL_SIZES) {
+    const first = await student(`carta.sale.${size}`, 'Nadia', { gender: 'female' });
+    await bestiary(first, { chests: [['pergamino', 'daily']] });
+    const second = await student(`carta.inicio.${size}`, 'Nadia', { gender: 'female' });
+    await bestiary(second, { pets: [['zorro_grafito', 1, 10, 1]], equipped: 'zorro_grafito', chests: [['cuarzo', 'admin_grant']] });
+    withNews.add(second);
+    await bestiary(await learner(`carta.estudia.${size}`, 'Nadia', [cards.minus]), { pets: [['zorro_grafito', 1, 10, 1]], equipped: 'zorro_grafito' });
+    await shopper(`carta.compra.${size}`, { dust: 120, name: 'Nadia', beasts: { pets: [['zorro_grafito', 1, 10, 1]], equipped: 'zorro_grafito' } });
+    for (const [name, chest] of [['quieta', 'pergamino'], ['repite', 'pergamino'], ['repite.m', 'mitico'], ['destella', 'mitico']]) {
+        const id = await student(`carta.${name}.${size}`, 'Nadia', { gender: 'female' });
+        await bestiary(id, { pets: [['zorro_grafito', 1, 10, 1], ['dragon_infinito', 1, 0, 1]], equipped: 'zorro_grafito', chests: [[chest, 'daily']] });
+    }
+}
+scene(DESBLOQUEO, 'carta-comun', ALL_SIZES, 'Especie nueva desde el Bestiario: la carta entera, marco de plata, y «Es tu familiar» porque es la primera. Suena la sacudida, su rareza y su grito.', async (size) => {
+    const who = `carta.sale.${size}`;
+    const page = await chestDialog(who, size, MOVING);
+    await listen(page);
+    await rig(who, 'ajolote_tinta');
+    await pass(page);
+    if (!await page.locator('.celebration .pet-card.is-shining').count()) fail('no destella al salir');
+    await revealFits(page, 'ajolote_tinta');
+    await breathes(page);
+    await expectText(page, '.pet-card-note', 'Es tu familiar: tus puntos nuevos la harán crecer.');
+    await quiet(page);
+    same(await played(page), ['sfx/chest/shake_pergamino', 'sfx/chest/reveal_common', 'sfx/pets/ajolote_tinta@1']);
+    return page;
+});
+scene(DESBLOQUEO, 'carta-rara', ALL_SIZES, 'Desde el aviso del inicio: marco de zafiro.', async (size) => {
+    const who = `carta.inicio.${size}`;
+    const page = await home(who, size, MOVING);
+    await openNews(page);
+    await rig(who, 'tigre_cuarzo');
+    await pass(page);
+    await revealFits(page, 'tigre_cuarzo');
+    await breathes(page);
+    await expectText(page, '.pet-card-note', 'Ya está en tu Bestiario.');
+    return page;
+});
+scene(DESBLOQUEO, 'carta-epica', ALL_SIZES, 'Al terminar la sesión en study.html: marco prismático.', async (size) => {
+    const who = `carta.estudia.${size}`;
+    const page = await studyWith(who, size, MOVING);
+    await finish(page, { celebrating: true });
+    await page.waitForSelector(CELEBRATION);
+    while (!await isSealed(page)) await page.click('.celebration-next');
+    await rig(who, 'golem_angulos');
+    await pass(page);
+    await revealFits(page, 'golem_angulos');
+    await breathes(page);
+    return page;
+});
+scene(DESBLOQUEO, 'carta-mitica', ALL_SIZES, 'Cofre comprado en la Tienda y abierto al momento: marco de oro y magenta con halo. Al cerrar, el foco vuelve a su precio.', async (size) => {
+    const who = `carta.compra.${size}`;
+    const page = await shopPage(who, size, MOVING);
+    await listen(page);
+    await purchase(page, 'chest_mitico');
+    await page.waitForSelector(CELEBRATION);
+    await rig(who, 'quimera_grimorio');
+    await pass(page);
+    await revealFits(page, 'quimera_grimorio');
+    await breathes(page);
+    await quiet(page);
+    same(await played(page), ['sfx/chest/shake_mitico', 'sfx/chest/reveal_mythic', 'sfx/pets/quimera_grimorio@1']);
+    return page;
+});
+scene(DESBLOQUEO, 'carta-destello', ALL_SIZES, 'El destello de una mítica a media carta. Cruza una vez al salir y otra cada vez que se toca.', async (size) => {
+    const who = `carta.destella.${size}`;
+    const page = await chestDialog(who, size, MOVING);
+    await rig(who, 'quimera_grimorio');
+    await pass(page);
+    await page.waitForFunction(() => document.querySelector('.celebration .card-art')?.naturalWidth === 120);
+    await page.evaluate(() => {
+        for (const animation of document.getAnimations()) {
+            if (/^(card-in|celebration)/.test(animation.animationName ?? '')) animation.finish();
+            if (!/^card-(sweep|flare)$/.test(animation.animationName ?? '')) continue;
+            animation.pause();
+            animation.currentTime = animation.effect.getComputedTiming().endTime * 0.45;
+        }
+    });
+    if (!await page.locator('.celebration .pet-card.is-shining').count()) fail('el destello ya se había ido');
+    return page;
+});
+for (const name of ['toca', 'inclina', 'teclas', 'corta']) {
+    await bestiary(await student(`carta.${name}`, 'Nadia', { gender: 'female' }), { pets: [['zorro_grafito', 1, 10, 1]], equipped: 'zorro_grafito', chests: [['astral', 'daily']] });
+}
+scene(DESBLOQUEO, 'carta-tocar', 390, 'Tocar a la recién llegada: su grito otra vez, salto, destello de su rareza y otro paso del reflejo.', async (size) => {
+    const page = await chestDialog('carta.toca', size, MOVING);
+    await listen(page);
+    await watchGestures(page);
+    await rig('carta.toca', 'fenix_margen');
+    await pass(page);
+    await revealFits(page, 'fenix_margen');
+    await quiet(page);
+    await page.click('.celebration .pet-cry');
+    if (!await page.locator('.celebration .pet-card.is-shining').count()) fail('no destella al tocarla');
+    same((await gestures(page)).map(({ name }) => name).at(-1), 'cheer');
+    await quiet(page);
+    same((await played(page)).slice(-2), ['sfx/pets/fenix_margen@1', 'sfx/pets/fenix_margen@1']);
+    await rested(page);
+    await page.click('.celebration .pet-cry');
+    await freeze(page, 175);
+    if (!await page.locator('.celebration .pet-flash').count()) fail('sin destello');
+    return page;
+});
+scene(DESBLOQUEO, 'carta-inclinada', 1280, 'Con el ratón: se inclina hasta 6° y vuelve a quedar plana al salir.', async (size) => {
+    const page = await chestDialog('carta.inclina', size, MOVING);
+    await rig('carta.inclina', 'fenix_margen');
+    await pass(page);
+    await page.mouse.move(5, 5);
+    await revealFits(page, 'fenix_margen');
+    const { left, top, right, bottom } = await page.locator('.celebration .pet-card').evaluate((node) => node.getBoundingClientRect().toJSON());
+    const tilt = () => page.locator('.celebration .pet-card').evaluate((node) => ['--tilt-x', '--tilt-y'].map((name) => node.style.getPropertyValue(name)));
+    for (const [x, y] of [[left + 10, top + 10], [right - 10, bottom - 10]]) {
+        await page.mouse.move(x, y, { steps: 4 });
+        if (!(await tilt()).every((angle) => Math.abs(parseFloat(angle)) > 5 && Math.abs(parseFloat(angle)) <= 6)) fail(`se inclina ${await tilt()}`);
+    }
+    await page.mouse.move(5, 5);
+    same(await tilt(), ['', '']);
+    await page.mouse.move(left + 40, top + 60, { steps: 4 });
+    await page.waitForTimeout(500);
+    return page;
+});
+scene(DESBLOQUEO, 'carta-teclado', 1280, 'Con el teclado: pausa, silencio, la criatura y «Listo», en ese orden y sin salirse. La pausa la detiene. Enter la hace sonar.', async (size) => {
+    const page = await chestDialog('carta.teclas', size, MOVING);
+    await listen(page);
+    await rig('carta.teclas', 'fenix_margen');
+    await page.keyboard.press('Enter');
+    await revealFits(page, 'fenix_margen');
+    await quiet(page);
+    const stops = [];
+    for (let i = 0; i < 4; i++) {
+        await page.keyboard.press('Tab');
+        stops.push(await page.evaluate(() => document.activeElement.className));
+    }
+    same(stops, ['pet-pause', 'celebration-mute', 'pet-cry', 'big-button celebration-next']);
+    await page.focus('.celebration .pet-pause');
+    await page.keyboard.press('Space');
+    same(await page.locator('.celebration .pixels').evaluate((node) => getComputedStyle(node).animationPlayState), 'paused');
+    await page.focus('.celebration .pet-cry');
+    await page.keyboard.press('Enter');
+    await quiet(page);
+    same((await played(page)).at(-1), 'sfx/pets/fenix_margen@1');
+    const ring = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+    if (ring === 'none') fail('el foco no se ve en la criatura');
+    return page;
+});
+scene(DESBLOQUEO, 'carta-telefono-corto', 360, 'En un teléfono de 360×640 también cabe entera.', async (size) => {
+    const page = await chestDialog('carta.corta', size, { ...MOVING, height: 640 });
+    await rig('carta.corta', 'hipogrifo_runico');
+    await pass(page);
+    await revealFits(page, 'hipogrifo_runico');
+    return page;
+});
+scene(DESBLOQUEO, 'carta-quieta', ALL_SIZES, 'Con movimiento reducido: ni entrada, ni destello, ni inclinación, y la criatura en su primer cuadro. Tocarla solo suena.', async (size) => {
+    const who = `carta.quieta.${size}`;
+    const page = await chestDialog(who, size);
+    await listen(page);
+    await rig(who, 'buho_papiro');
+    await pass(page);
+    await revealFits(page, 'buho_papiro');
+    await still(page);
+    if (size === 1280) await page.mouse.move(640, 300, { steps: 3 });
+    await quiet(page);
+    await page.click('.celebration .pet-cry');
+    await still(page);
+    if (await page.locator('.celebration').locator('.is-shining, .is-tilting, [data-gesture]').count()) fail('algo se mueve');
+    same(await page.locator('.celebration .pixels').evaluate((node) => getComputedStyle(node).backgroundPositionX), '0px');
+    await quiet(page);
+    same((await played(page)).slice(-2), ['sfx/pets/buho_papiro@1', 'sfx/pets/buho_papiro@1']);
+    if (await visible(page, '.celebration .pet-pause')) fail('ofrece pausar lo que no se mueve');
+    return page;
+});
+for (const [name, key, essence, about] of [['repetida', 'zorro_grafito', 10, 'común'], ['repetida-mitica', 'dragon_infinito', 80, 'mítica']]) {
+    scene(DESBLOQUEO, name, ALL_SIZES, `Una ${about} repetida sigue en su tarjeta compacta, sin carta: «+${essence} de Esencia».`, async (size) => {
+        const who = `carta.${name === 'repetida' ? 'repite' : 'repite.m'}.${size}`;
+        const page = await chestDialog(who, size, MOVING);
+        await rig(who, key);
+        await pass(page);
+        await expectText(page, '#celebration-title', 'Ya la conocías');
+        await expectText(page, '.celebration-essence', `+${essence} de Esencia`);
+        if (await page.locator('.celebration .pet-card').count()) fail('sale en carta');
+        await page.waitForTimeout(1500);
+        return page;
+    });
+}
+
+/** La subida que se ve ahora mismo. */
+async function risesTo(page, from, to, { max = false } = {}) {
+    await expectText(page, '#celebration-title', max ? '¡Nivel máximo!' : '¡Subiste de nivel!');
+    await expectText(page, '.celebration-name', `Nivel ${from} → Nivel ${to}`);
+    same(await page.locator('.level-to').textContent(), to);
+    if (await page.locator('.celebration-step.is-max').count() !== Number(max)) fail('el oro es solo del nivel máximo');
+}
+for (const size of ALL_SIZES) {
+    await learner(`nivel.estudia.${size}`, 'Bruno', [cards.minus, cards.power], { gender: 'male' });
+    const taught = await student(`nivel.clase.${size}`, 'Bruno', { gender: 'male' });
+    await reward(taught, 'points', 7);
+    await reward(taught, 'points', 6);
+    withNews.add(taught);
+    const top = await student(`nivel.cien.${size}`, 'Bruno', { gender: 'male' });
+    await reward(top, 'points', 3455, 'adjustment', 'Saldo inicial');
+    await sql("update students set celebrated_rank_id = (select id from ranks where min_points = 2300) where id = $1", top);
+    await reward(top, 'points', 50);
+    withNews.add(top);
+}
+scene(DESBLOQUEO, 'nivel-1-2', ALL_SIZES, 'Dos aciertos en la sesión (6 puntos) suben del 1 al 2: después del Perfect y antes del cofre, con su propio sonido. Lo que falta para el 3, en la barra.', async (size) => {
+    const page = await studyWith(`nivel.estudia.${size}`, size, MOVING);
+    await listen(page);
+    await finish(page, { celebrating: true });
+    await page.waitForSelector(CELEBRATION);
+    const before = await advance(page, '¡Subiste de nivel!');
+    if (before.at(-1) !== 'Perfect en la app') fail(`antes salió: ${before}`);
+    await risesTo(page, 1, 2);
+    await quiet(page);
+    same((await played(page)).at(-1), 'sfx/level/level_up');
+    await page.waitForTimeout(900);
+    return page;
+});
+scene(DESBLOQUEO, 'nivel-1-3', ALL_SIZES, 'El profe dio 13 puntos en dos veces: en el inicio, un solo paso del 1 al 3.', async (size) => {
+    const page = await home(`nivel.clase.${size}`, size, MOVING);
+    await expectText(page, '#news-digest', '+13 pts y nivel 3.');
+    await openNews(page);
+    const before = await advance(page, '¡Subiste de nivel!');
+    if (before.length !== 1 || !before[0].includes('13 puntos más en clase')) fail(`antes salió: ${before}`);
+    await risesTo(page, 1, 3);
+    await page.waitForTimeout(1600);
+    return page;
+});
+scene(DESBLOQUEO, 'nivel-99-100', ALL_SIZES, 'El 100: «¡Nivel máximo!» en oro, con la barra llena. Después sigue el rango.', async (size) => {
+    const page = await home(`nivel.cien.${size}`, size, MOVING);
+    await openNews(page);
+    await advance(page, '¡Nivel máximo!');
+    await risesTo(page, 99, 100, { max: true });
+    await page.waitForTimeout(1600);
+    const filled = await page.locator('.level-track').evaluate((track) => track.firstElementChild.getBoundingClientRect().width / track.clientWidth);
+    if (filled < 0.97) fail(`la barra va al ${filled}`);
+    return page;
+});
+await learner('nivel.quieto', 'Bruno', [cards.minus, cards.power], { gender: 'male' });
+scene(DESBLOQUEO, 'nivel-quieto', 360, 'Con movimiento reducido: el nivel nuevo directo, sin salto ni aro.', async (size) => {
+    const page = await studyWith('nivel.quieto', size);
+    await finish(page, { celebrating: true });
+    await page.waitForSelector(CELEBRATION);
+    await advance(page, '¡Subiste de nivel!');
+    await still(page);
+    same(await page.locator('.level-from').evaluate((node) => getComputedStyle(node).opacity), '0');
+    return page;
+});
+const once = await learner('nivel.una.vez', 'Bruno', [cards.minus, cards.power], { gender: 'male' });
+await reward(once, 'points', 13);
+withNews.add(once);
+scene(DESBLOQUEO, 'nivel-sin-repetir', 360, 'Una sesión y puntos de clase sin ver: cada tramo se celebra en su lugar y una sola vez. Al recargar, el inicio ya no avisa.', async (size) => {
+    const page = await studyWith('nivel.una.vez', size);
+    await finish(page, { celebrating: true });
+    await page.waitForSelector(CELEBRATION);
+    await advance(page, '¡Subiste de nivel!');
+    // en el estudio, solo lo de la sesión: 6 puntos
+    await risesTo(page, 1, 2);
+    await passAll(page);
+    await dismiss(page, () => page.click('.celebration-next'));
+    await page.goto(`${BASE}/study.html`);
+    await screen(page);
+    if (await page.locator(CELEBRATION).count()) fail('al recargar el estudio se repite');
+    await page.goto(`${BASE}/index.html`);
+    await homeReady(page);
+    await expectText(page, '#news-digest', '+13 pts y nivel 3.');
+    await openNews(page);
+    await advance(page, '¡Subiste de nivel!');
+    await risesTo(page, 2, 3);
+    await passAll(page);
+    await dismiss(page, () => page.click('.celebration-next'));
+    await noNews(page);
+    await expectText(page, '#level-badge', 'Nivel 3');
+    return page;
+});
+const adjusted = await student('nivel.ajuste', 'Prueba', { gender: 'male' });
+await assignDeck(adjusted, ALGEBRA);
+withNews.add(adjusted);
+scene(DESBLOQUEO, 'nivel-ajuste', 390, 'El profe le puso Sabio Astral desde «Pruebas»: el inicio enseña el nivel nuevo y no celebra ninguna subida de nivel.', async (size) => {
+    const panel = await sandbox('nivel.ajuste', 1280);
+    await panel.selectOption('#student-sandbox select >> nth=1', { label: 'Sabio Astral (2300 puntos)' });
+    await press(panel, 'Aplicar rango');
+    await said(panel, 'Pasó de Novicio del Cero a Sabio Astral (+2300 puntos).');
+    if (panel.problems.length) fail(panel.problems.join());
+    await panel.context().close();
+    const page = await home('nivel.ajuste', size);
+    await expectText(page, '#level-badge', 'Nivel 75');
+    if (await visible(page, '#news')) {
+        if (/nivel/.test(await page.locator('#news-digest').innerText())) fail('el ajuste se celebra');
+        await openNews(page);
+        for (;;) {
+            if (/nivel/i.test(await shownTitle(page))) fail('el ajuste se celebra');
+            if (await atEnd(page)) break;
+            await pass(page);
+        }
+        await dismiss(page, () => page.click('.celebration-next'));
+        await noNews(page);
+    }
+    return page;
+});
+await fresh('nivel.cadena');
+scene(DESBLOQUEO, 'cadena-estudio', 390, 'Una sesión con todo: Perfect, estrella (entre semana), nivel, rango, cofre y logros, en ese orden y sin encimar sonidos.', async (size) => {
+    const page = await studyWith('nivel.cadena', size, MOVING);
+    await listen(page);
+    await finish(page, { celebrating: true });
+    await page.waitForSelector(CELEBRATION);
+    const seen = [];
+    for (;;) {
+        await quiet(page).catch(() => {});
+        seen.push(await shownTitle(page));
+        if (await atEnd(page)) break;
+        await pass(page);
+    }
+    const at = ['Perfect en la app', '¡Ganaste una estrella!', '¡Subiste de nivel!', '¡Subiste de rango!', '¡Ganaste un cofre!', '¡Nueva especie!'].map((title) => seen.indexOf(title));
+    const places = at.filter((place) => place >= 0);
+    if (places.length < 5 || places.some((place, i) => i && place < places[i - 1]) || !/logros? nuevos?!|¡Nuevo logro!/.test(seen.at(-1))) fail(`orden: ${seen}`);
+    const heard = await played(page);
+    const [level, rankUp, chest] = ['sfx/level/level_up', 'milestone/rank_up/subiste_de_rango', 'sfx/chest/shake_pergamino'].map((clip) => heard.findIndex((one) => one === clip || (clip.includes('shake') && one.includes('shake'))));
+    if (level < 0 || !(level < rankUp && rankUp < chest)) fail(`sonó ${heard}`);
+    console.log(`    ${seen.join(' → ')}\n    ${heard.join(' → ')}`);
+    return page;
+});
+scene(DESBLOQUEO, 'recorrido-cofres', ALL_SIZES, 'dev/chests-tour.html: cartas por rareza, repetidas, subidas de nivel y la cadena completa.', (size) => chestTour(size));
+scene(DESBLOQUEO, 'recorrido-cofres-nivel', 1280, 'Los botones de nivel del recorrido: 1 → 2, 1 → 3, 24 → 25 y 99 → 100 (en la foto), cada uno con su sonido.', async (size) => {
+    const page = await chestTour(size, MOVING);
+    await listen(page);
+    for (const [from, to] of [[1, 2], [1, 3], [24, 25], [99, 100]]) {
+        await page.getByRole('button', { name: `Nivel ${from} → ${to}`, exact: true }).click();
+        await page.waitForSelector(CELEBRATION);
+        await risesTo(page, from, to, { max: to === 100 });
+        await quiet(page);
+        same((await played(page)).at(-1), 'sfx/level/level_up');
+        if (to === 100) break;
+        await page.click('.celebration-next');
+        await page.waitForSelector('dialog.celebration', { state: 'detached' });
+    }
+    await page.waitForTimeout(800);
+    return page;
+});
+scene(DESBLOQUEO, 'recorrido-efectos', ALL_SIZES, 'dev/sfx-tour.html: «Subir de nivel», al lado de los sonidos con los que no se debe confundir.', (size) => soundTour(size));
+scene(DESBLOQUEO, 'recorrido-efectos-nivel', 390, 'El botón de level_up suena, y al pulsar otro se corta sin encimarse.', async (size) => {
+    const page = await soundTour(size);
+    const play = (clip) => page.locator(`[data-file="${clip}"] .play`).click();
+    await play('sfx/level/level_up');
+    await page.waitForTimeout(150);
+    await play('milestone/rank_up/subiste_de_rango');
+    await quiet(page);
+    await play('sfx/level/level_up');
+    await quiet(page);
+    same(await played(page), ['sfx/level/level_up', 'milestone/rank_up/subiste_de_rango', 'sfx/level/level_up']);
+    await page.locator('[data-file="sfx/level/level_up"]').scrollIntoViewIfNeeded();
+    return page;
+});
+
 // en las demás pantallas las novedades no vienen al caso
 for (const { id } of await sql('select id from students where deactivated_at is null')) {
     if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
@@ -3635,6 +4064,7 @@ const TITLES = {
     'inicio-familiar-niveles': 'Familiar sin caja, botón al Bestiario y niveles',
     'tienda-polvo-estelar': 'Tienda, Polvo Estelar y tarjetas de 10 estrellas',
     'fullart-tienda': 'Cartas del Bestiario y Tienda de un toque',
+    'fullart-desbloqueo-nivel': 'Carta al salir de un cofre y subida de nivel',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
