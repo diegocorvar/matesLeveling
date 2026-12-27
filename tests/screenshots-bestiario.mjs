@@ -134,6 +134,15 @@ const views = [
         await page.waitForTimeout(350);
         await page.screenshot({ path: join(out, `gestos-${width}.png`) });
     }]),
+    ...[[360, '1×'], [390, '2×'], [1280, '2×'], [1280, '3×']].map(([width, scale]) => [`${width}-habitat-${scale[0]}x`, { width }, async (page) => {
+        assert.equal(await page.locator('.habitat:visible').count(), 0, 'empieza sin hábitat');
+        await press(page, scale);
+        await page.getByLabel('Con su hábitat').check();
+        assert.equal(await page.locator('#species .habitat:visible').count(), 45);
+        await page.waitForFunction(() => [...document.querySelectorAll('.habitat img')].every((image) => image.naturalWidth === 160));
+        const wide = await page.$$eval('.habitat img', (images) => images.map((image) => image.offsetWidth / 160 / parseInt(getComputedStyle(image).getPropertyValue('--u'), 10)));
+        assert.deepEqual([...new Set(wide)], [1], 'misma escala que la criatura');
+    }]),
     ['390-movimiento-reducido', { width: 390, reducedMotion: 'reduce' }, async (page) => {
         await press(page, 'Saltito');
         assert.equal(await page.locator('.sprite[data-gesture], .pet-emote').count(), 0, 'sin gestos');

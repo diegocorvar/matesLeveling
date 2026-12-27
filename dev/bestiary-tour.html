@@ -17,7 +17,7 @@
     <!-- Herramienta local: no se publica (.vercelignore) ni se enlaza desde la app -->
     <main>
         <h1>Recorrido del bestiario</h1>
-        <p class="lead">Los 4 cofres, las 15 especies y sus 15 emblemas. Para redibujar una criatura, edita su módulo en <code>scripts/bestiary/species/</code> y vuelve a correr <code>generate_bestiary.py</code>.</p>
+        <p class="lead">Los 4 cofres, las 15 especies y sus 15 emblemas. Para redibujar una criatura, edita su módulo en <code>scripts/bestiary/species/</code> y vuelve a correr <code>generate_bestiary.py</code>. Su hábitat está en <code>scripts/habitats/scenes/</code> y lo escribe <code>generate_habitats.py</code>.</p>
 
         <div class="bar" role="group" aria-label="Controles del recorrido">
             <fieldset class="choice" data-control="scale">
@@ -47,6 +47,7 @@
                     <option value="reduced">Reducido</option>
                 </select>
             </label>
+            <label class="pause"><input type="checkbox" id="habitat"> Con su hábitat</label>
             <p id="status" class="sr-only" role="status"></p>
         </div>
 

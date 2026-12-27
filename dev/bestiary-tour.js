@@ -4,7 +4,7 @@
  */
 
 import { RARITIES, badgeSvg } from '../assets/js/achievement-emblems.js';
-import { chestSprite, petSprite } from '../assets/js/bestiary.js';
+import { chestSprite, habitat, petSprite } from '../assets/js/bestiary.js';
 import { EMOTE_KEYS, GESTURES } from '../assets/js/pet-gestures.js';
 import { cheer, playGesture } from '../assets/js/pet-motion.js';
 
@@ -86,7 +86,7 @@ $('#species').innerHTML = GROUPS.map(({ title, species }) => `<section aria-labe
     <div class="specimens">${species.map(({ key, name }) => `<article class="specimen">
         <h3>${name} <small>${key}</small></h3>
         <ul class="plate">${stageNames(title).map((stage, i) => `<li class="stage">
-            ${figure(`${name}, etapa ${i + 1}: ${stage.toLowerCase()}`, petSprite(key, i + 1))}
+            <div class="pose scene">${habitat(key)}${figure(`${name}, etapa ${i + 1}: ${stage.toLowerCase()}`, petSprite(key, i + 1))}</div>
             <span class="stage-name" aria-hidden="true">${stage}</span>
         </li>`).join('')}</ul>
     </article>`).join('')}</div>
@@ -138,9 +138,15 @@ $('[data-control="frame"]').addEventListener('click', ({ target }) => {
 
 $('#back').addEventListener('change', ({ target }) => { dataset.back = target.value; });
 $('#motion').addEventListener('change', ({ target }) => { dataset.motion = target.value; });
+const showHabitat = (on) => { dataset.habitat = on ? 'on' : 'off'; };
+$('#habitat').addEventListener('change', ({ target }) => {
+    showHabitat(target.checked);
+    say(target.checked ? 'Con su hábitat' : 'Sin hábitat');
+});
 // el navegador recuerda los selectores al recargar
 dataset.back = $('#back').value;
 dataset.motion = $('#motion').value;
+showHabitat($('#habitat').checked);
 
 /* ---------- Gestos ---------- */
 
@@ -158,8 +164,8 @@ $('#try-emotes').innerHTML = EMOTE_KEYS.map((key) => `<button type="button" data
 function showTried() {
     const group = GROUPS.findIndex(({ species }) => species.some(({ key }) => key === tried.key));
     const { name } = GROUPS[group].species.find(({ key }) => key === tried.key);
-    $('#try-stage').className = `try-stage rarity-${GROUP_RARITY[group]}`;
-    $('#try-stage').innerHTML = figure(`${name}, etapa ${tried.stage}`, petSprite(tried.key, tried.stage));
+    $('#try-stage').className = `try-stage scene rarity-${GROUP_RARITY[group]}`;
+    $('#try-stage').innerHTML = habitat(tried.key) + figure(`${name}, etapa ${tried.stage}`, petSprite(tried.key, tried.stage));
     for (const button of $('#try-stages').querySelectorAll('button')) button.setAttribute('aria-pressed', Number(button.dataset.value) === tried.stage);
 }
 $('#try-species').value = tried.key;

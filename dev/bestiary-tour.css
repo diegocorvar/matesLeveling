@@ -32,6 +32,13 @@
     font: inherit;
 }
 
+.tour input[type='checkbox'] {
+    width: 1.25rem;
+    height: 1.25rem;
+    min-height: 0;
+    margin: 0;
+}
+
 /* ---------- Controles ---------- */
 
 .choice {
@@ -162,6 +169,28 @@
 
 [data-back='242424'] .stage-name {
     background: #242424;
+}
+
+/* ---------- Hábitats: se ven al marcar «Con su hábitat», con el encuadre de la colección ---------- */
+
+.tour:not([data-habitat='on']) .habitat {
+    display: none;
+}
+
+.tour[data-habitat='on'] .pose {
+    padding: calc(var(--u) * 6) calc(var(--u) * 6) var(--air);
+    border-radius: 0.5rem;
+}
+
+.tour[data-habitat='on'] #species .specimens {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17rem, var(--u) * 76 * 3 + 2rem)), 1fr));
+}
+
+/* y aquí, entero */
+.tour[data-habitat='on'] .try-stage {
+    width: calc(var(--u) * 160);
+    height: calc(var(--u) * 96);
+    padding-block: 0 var(--air);
 }
 
 /* ---------- Cuadros sueltos y cofres. El sprite está en assets/css/sprites.css ---------- */
