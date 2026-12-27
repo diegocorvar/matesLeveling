@@ -73,19 +73,34 @@ export function saver(say, paint) {
     };
 }
 
+/** Cómo puede estar un tema en un grupo, con lo que se guarda en cada caso. */
+const TOPIC_STATES = [[null, 'none'], [false, 'hidden'], [true, 'on']];
+
 /**
- * Un tema en un grupo: casilla para asignarlo y, si lo está, el interruptor de si ya se ve. enabled: null = sin
- * asignar. save(enabled) recibe cómo debe quedar.
+ * Un tema en un grupo, con sus tres estados a la vista: no hay casilla que, al volver a marcarla, enseñe lo que estaba
+ * oculto. state: null = sin asignar, false = oculto, true = habilitado. «waiting»: el tema está oculto en «Clases», así
+ * que habilitado solo significa que ya puede salir cuando se encienda allá. save(state) recibe cómo debe quedar.
  */
-export function assignRow({ name, key, note, enabled, switchLabel, save }) {
-    const input = el('input', {
-        type: 'checkbox', checked: enabled !== null, 'data-key': `assign-${key}`, onchange: () => save(input.checked ? true : null),
-    });
-    return el('li', {}, el('label', { class: 'check line-main' }, input, el('span', {}, name)),
-        ...(note ? [el('span', { class: 'line-extra' }, note)] : []),
-        ...(enabled === null ? [] : [switchButton({
-            label: switchLabel, checked: enabled, text: enabled ? 'Habilitado' : 'Oculto', key: `enable-${key}`, onclick: () => save(!enabled),
-        })]));
+export function assignRow({ name, key, label, note = [], state, waiting = false, save }) {
+    const words = ['Sin asignar', 'Oculto', waiting ? 'En espera' : 'Habilitado'];
+    return el('li', { class: 'assign-topic' },
+        el('div', { class: 'line-main' }, el('span', { class: 'assign-title' }, name),
+            ...(note.length ? [el('span', { class: `assign-note${waiting && state !== null ? ' is-warning' : ''}` }, ...note)] : [])),
+        el('fieldset', { class: `segmented${waiting ? ' is-waiting' : ''}` }, el('legend', { class: 'sr-only' }, label),
+            ...TOPIC_STATES.map(([value, kind], i) => el('label', {},
+                el('input', {
+                    type: 'radio', name: `assign-${key}`, value: kind, checked: state === value, 'data-key': `assign-${key}-${kind}`,
+                    onchange: () => save(value),
+                }),
+                el('span', {}, words[i])))));
+}
+
+/** Qué se dice al cambiar un tema en un grupo, sin prometer que se ve si está oculto en «Clases». */
+export function topicSaid(title, code, state, topicHidden) {
+    if (state === null) return `«${title}» ya no es de ${code}.`;
+    if (!topicHidden) return `«${title}» quedó ${state ? 'habilitado' : 'asignado, pero oculto'} para ${code}.`;
+    return state ? `«${title}»: asignado a ${code}, pero oculto en Clases. Nadie lo ve todavía.`
+        : `«${title}» quedó asignado, pero oculto para ${code}. También está oculto en Clases.`;
 }
 
 /** Vuelve a pintar «root» sin perder el foco: data-key dice qué control lo tenía. */

@@ -36,8 +36,10 @@ export function icon(name) {
 export const plural = (count, one, many = `${one}s`) => `${count} ${Math.abs(count) === 1 ? one : many}`;
 export { fold };
 
+/** «message»: un texto, o varios pedazos cuando lleva un enlace. */
 export function status(node, message, isError = false) {
-    node.textContent = message;
+    if (message) node.replaceChildren(...[message].flat());
+    else node.replaceChildren();
     node.classList.toggle('is-error', isError);
 }
 

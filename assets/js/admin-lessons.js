@@ -5,7 +5,7 @@ import {
     setTopicEnabled, setVideoEnabled,
 } from './admin-api.js';
 import { content } from './admin-content.js';
-import { assignRow, field, onSubmit, saver, select, statusLine, switchButton } from './admin-forms.js';
+import { assignRow, field, onSubmit, saver, select, statusLine, switchButton, topicSaid } from './admin-forms.js';
 import { $, busy, confirmClick, el, failed, plural, status } from './admin-ui.js';
 import { uuid } from './outbox.js';
 import { isDuration, parseVideoId, thumbnailUrl } from './youtube.js';
@@ -28,6 +28,24 @@ let form = null;
 const topicOf = (id) => topics.find((topic) => topic.id === id);
 
 export const lessonsAreDirty = () => Boolean(form?.dirty);
+
+/** El tema al que se pidió ir desde otra pestaña. */
+let wanted = null;
+export function openTopic(id) {
+    wanted = id;
+}
+
+/** Ya pintada la pestaña: abre ese tema, lo lleva a la vista y le da el foco. */
+function goToWanted() {
+    const id = wanted;
+    wanted = null;
+    if (!id || !topicOf(id)) return;
+    folded.delete(id);
+    render();
+    const toggle = $(`#lessons [data-key="fold-${id}"]`);
+    toggle?.scrollIntoView({ block: 'start' });
+    toggle?.focus({ preventScroll: true });
+}
 
 /* ================= Formularios ================= */
 
@@ -193,7 +211,9 @@ function enabledSwitch(item, save) {
             await save(item.id, !item.is_enabled);
             item.is_enabled = !item.is_enabled;
             render();
-            say(`«${item.title}» quedó ${item.is_enabled ? 'habilitado' : 'oculto'}.`);
+            // un video encendido bajo un tema oculto sigue sin verse: se dice
+            const unseen = item.is_enabled && item.topic_id && !topicOf(item.topic_id)?.is_enabled;
+            say(`«${item.title}» quedó ${item.is_enabled ? 'habilitado' : 'oculto'}${unseen ? ', pero su tema está oculto: todavía no se ve' : ''}.`);
         }),
     });
     return button;
@@ -272,14 +292,14 @@ function audience(topic) {
     // a uno archivado ya no se le asigna nada nuevo, pero lo que tiene se puede quitar
     const shown = groups.filter((group) => !group.is_archived || topic.groups.has(group.id));
     const rows = shown.map((group) => assignRow({
-        name: group.code, key: `${topic.id}-${group.id}`, note: group.is_archived ? `${group.name}, archivado` : group.name,
-        enabled: topic.groups.get(group.id) ?? null, switchLabel: `Habilitado para ${group.code}: ${topic.title}`,
-        save: (enabled) => push(async () => {
-            await setGroupTopic(group.id, topic.id, enabled);
-            if (enabled === null) topic.groups.delete(group.id);
-            else topic.groups.set(group.id, enabled);
-            say(enabled === null ? `${group.code} ya no tiene «${topic.title}».`
-                : `«${topic.title}» quedó ${enabled ? 'habilitado' : 'asignado, pero oculto'} para ${group.code}.`);
+        name: group.code, key: `${topic.id}-${group.id}`, label: `${topic.title} para ${group.code}`,
+        note: [group.is_archived ? `${group.name}, archivado` : group.name],
+        state: topic.groups.get(group.id) ?? null, waiting: !topic.is_enabled,
+        save: (wanted) => push(async () => {
+            await setGroupTopic(group.id, topic.id, wanted);
+            if (wanted === null) topic.groups.delete(group.id);
+            else topic.groups.set(group.id, wanted);
+            say(topicSaid(topic.title, group.code, wanted, !topic.is_enabled));
         }),
     }));
     return el('div', { class: 'lesson-audience' }, el('div', { class: 'form' }, field('Quién lo ve', choice)),
@@ -368,6 +388,7 @@ export async function showLessons() {
         $('#lessons-loading').hidden = true;
         $('#lessons-body').hidden = false;
         render();
+        goToWanted();
     } catch (error) {
         failed(error, (message) => {
             $('#lessons-body').hidden = true;

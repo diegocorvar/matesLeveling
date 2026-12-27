@@ -4,7 +4,8 @@ import {
     archiveGroup, getGroups, getLessons, saveGroup, setGroupDeck, setGroupTopic,
 } from './admin-api.js';
 import { content } from './admin-content.js';
-import { assignRow, createSections, field, onSubmit, repaint, saver, statusLine } from './admin-forms.js';
+import { assignRow, createSections, field, onSubmit, repaint, saver, statusLine, topicSaid } from './admin-forms.js';
+import { openTopic } from './admin-lessons.js';
 import { getRoster, setStudentGroup } from './admin-students-api.js';
 import {
     $, ask, bindDivider, bindRows, busy, confirmClick, detailHead, el, failed, fold, isNarrow, longDay, markSelected, plural, showSplit, status,
@@ -422,21 +423,25 @@ function topicsSection(body, say, group, changed, rename) {
         changed();
         paint();
     });
+    const toLessons = (topic) => el('a', { href: '#clases', 'aria-label': `Ver «${topic.title}» en Clases`, onclick: () => openTopic(topic.id) }, 'Ver en Clases');
 
     function topicRow(topic) {
-        const hidden = topic.is_enabled ? '' : 'oculto para todos en «Clases»';
+        const waiting = !topic.is_enabled;
         if (topic.audience === 'all') {
-            return el('li', {}, el('span', { class: 'line-main' }, topic.title), el('span', { class: 'line-extra' }, hidden || 'lo ven todos los grupos'));
+            return el('li', { class: 'assign-topic' }, el('div', { class: 'line-main' }, el('span', { class: 'assign-title' }, topic.title),
+                ...(waiting ? [el('span', { class: 'assign-note is-warning' }, 'Es para todos, pero está oculto en Clases. ', toLessons(topic))] : [])),
+            el('span', { class: 'line-extra' }, waiting ? 'nadie lo ve' : 'lo ven todos los grupos'));
         }
+        const state = group().topics.get(topic.id) ?? null;
         return assignRow({
-            name: topic.title, key: topic.id, note: hidden, enabled: group().topics.get(topic.id) ?? null,
-            switchLabel: `Habilitado para ${group().code}: ${topic.title}`,
-            save: (enabled) => push(async () => {
-                await setGroupTopic(id, topic.id, enabled);
-                if (enabled === null) group().topics.delete(topic.id);
-                else group().topics.set(topic.id, enabled);
-                say(enabled === null ? `«${topic.title}» ya no es de ${group().code}.`
-                    : `«${topic.title}» quedó ${enabled ? 'habilitado' : 'asignado, pero oculto'} para ${group().code}.`);
+            name: topic.title, key: topic.id, label: `${topic.title} para ${group().code}`, state, waiting,
+            note: waiting ? [state === null ? 'Oculto en Clases. ' : 'Asignado, pero oculto en Clases. ', toLessons(topic)] : [],
+            save: (wanted) => push(async () => {
+                await setGroupTopic(id, topic.id, wanted);
+                if (wanted === null) group().topics.delete(topic.id);
+                else group().topics.set(topic.id, wanted);
+                const said = topicSaid(topic.title, group().code, wanted, waiting);
+                say(waiting && wanted !== null ? [`${said} `, toLessons(topic)] : said);
             }),
         });
     }
@@ -445,7 +450,7 @@ function topicsSection(body, say, group, changed, rename) {
         rename(`Videos asignados (${group().topics.size})`);
         repaint(rows, ...(list.topics.length ? list.topics.map(topicRow) : [el('li', { class: 'auto-note' }, 'Todavía no hay temas. Créalos en «Clases».')]));
     }
-    body.append(el('p', { class: 'section-hint' }, 'Marca los temas del grupo. «Oculto» lo deja listo sin que lo vean todavía. '
+    body.append(el('p', { class: 'section-hint' }, '«Oculto» lo deja listo sin que el grupo lo vea todavía. '
         + 'Quién ve cada tema, todos o solo algunos grupos, se cambia en «Clases».'), rows);
     paint();
     return { paint };
