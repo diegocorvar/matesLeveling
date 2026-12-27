@@ -367,9 +367,10 @@ const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * primera voz espera a la del resultado, y la del Perfect sobra porque esa ya lo dice.
  * Un cofre se abre tocándolo; «Siguiente» no aparece hasta que se ve lo que traía.
  * openChest(id): pide abrir ese cofre y devuelve lo que salió; sin ella, los cofres no se muestran.
+ * committed: el cofre se acaba de comprar y se abre ya; no se ofrece «Saltar» ni sirve Escape hasta que se abra o falle.
  * reducedMotion: solo para probar sin cambiar el sistema.
  */
-export function celebrate(events, { chained = false, openChest = null, reducedMotion = false } = {}) {
+export function celebrate(events, { chained = false, openChest = null, committed = false, reducedMotion = false } = {}) {
     let steps = toSteps(events.filter((event) => event.kind !== 'chest' || openChest));
     if (!steps.length) return Promise.resolve([]);
     const animated = !reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -384,6 +385,8 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
     const [stage, next, skip, mute] = ['.celebration-step', '.celebration-next', '.celebration-skip', '.celebration-mute'].map($);
     let index = 0;
     let opening = false;
+    /** Un cofre recién comprado se abre ya: no hay «Saltar». Si falla al abrirse, sí, para no dejar a nadie encerrado. */
+    let mustOpen = committed;
 
     /** El cofre cerrado, o el botón de avanzar. */
     const focusMain = () => (next.hidden ? $('.chest-button') : next).focus();
@@ -403,7 +406,7 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
         next.textContent = last ? 'Listo' : 'Siguiente';
         next.hidden = sealed;
         // en la última, «Listo» hace lo mismo; un cofre cerrado se puede dejar para después
-        skip.hidden = last && !sealed;
+        skip.hidden = sealed ? mustOpen : last;
         $('[role=status]').textContent = spoken;
         focusMain();
 
@@ -449,6 +452,8 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
             if (dialog.open) show();
         } catch (error) {
             console.warn(error);
+            mustOpen = false;
+            skip.hidden = false;
             chest.dataset.state = 'closed';
             button.removeAttribute('aria-disabled');
             hint.textContent = 'Toca el cofre para reintentar';
@@ -466,6 +471,7 @@ export function celebrate(events, { chained = false, openChest = null, reducedMo
         renderMute();
     });
     skip.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', (event) => { if (mustOpen && isSealed(steps[index])) event.preventDefault(); });
     stage.addEventListener('click', ({ target }) => { if (target.closest('.chest-button')) unseal(); });
     next.addEventListener('click', () => {
         if (++index < steps.length) show();
