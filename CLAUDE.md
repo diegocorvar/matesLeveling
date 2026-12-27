@@ -53,6 +53,7 @@ grupos, asignaciones, premios, paquetes, clases en video y ajustes); el alumno e
 | `study.html` + `assets/js/study.js` + `assets/css/study.css` | Sesión de estudio: interfaz de los tres modos, resumen y estado vacío |
 | `admin.html` + `assets/js/admin.js` + `assets/css/admin.css` | Panel del profesor: acceso y pestañas |
 | `assets/js/admin-content.js` | Mazos, Agregar y Explorar |
+| `assets/js/admin-filters.js` | Buscar, filtrar y contar las listas del panel: temas, mazos y tarjetas de sus sub-mazos (sin DOM) |
 | `assets/js/admin-students.js` | Alumnos: lista con filtro de grupo, alta, detalle, su grupo y su cuenta |
 | `assets/js/admin-assignments.js`, `admin-rewards.js`, `admin-packs.js` | Otras tres secciones del detalle |
 | `assets/js/admin-achievements.js`, `admin-bestiary.js` | Las secciones «Logros» y «Bestiario» del detalle del alumno, de solo lectura |
@@ -61,7 +62,7 @@ grupos, asignaciones, premios, paquetes, clases en video y ajustes); el alumno e
 | `assets/js/admin-groups.js` | «Grupos»: lista, alta, archivar, y los alumnos, mazos y temas de cada uno |
 | `assets/js/admin-lessons.js` | «Clases»: temas y videos, su orden, qué está habilitado y quién ve cada tema |
 | `assets/js/admin-settings.js` | Ajustes: tope, vigencia, puntajes, repetición espaciada y clase cancelada |
-| `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas, formularios, interruptores y secciones plegables |
+| `assets/js/admin-ui.js`, `admin-forms.js` | Piezas comunes: errores, confirmaciones, listas, fechas, formularios, interruptores, secciones plegables, el encabezado pegajoso del detalle, la barra de búsqueda y filtro, y los tres estados de un tema |
 | `assets/js/admin-auth.js`, `admin-client.js` | Sesión del profesor; errores en español, listas largas y envíos sin repetir |
 | `assets/js/admin-api.js`, `admin-students-api.js` | Todas las lecturas y escrituras del panel |
 | `assets/js/editor.js` | Editor de una tarjeta (se monta en Agregar y en Explorar) |
@@ -101,7 +102,7 @@ grupos, asignaciones, premios, paquetes, clases en video y ajustes); el alumno e
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js`,
-`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js`, `groups.js`, `levels.js`, `notice.js`, `stardust.js` y `youtube.js` no tocan DOM ni almacenamiento.
+`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js`, `groups.js`, `levels.js`, `notice.js`, `stardust.js`, `youtube.js` y `admin-filters.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -170,7 +171,17 @@ Solo `index.html` (`.home-page`); las demás páginas siguen siendo una columna.
   y «Archivadas» (Explorar).
 - «Cargar ejemplos» solo aparece mientras no haya tarjetas propias, y usa `id` fijos: no se duplican.
 - **Asignaciones**: un control por mazo y tarjeta con lo que de verdad ve el alumno (heredado,
-  incluido o excluido). Volver a «Heredar» borra la regla.
+  incluido o excluido). Volver a «Heredar» borra la regla. Cada tarjeta dice en texto de dónde le llega (regla suya, mazo de su
+  grupo o regla de un mazo), con el enunciado en hasta dos líneas.
+- **Cuántas tarjetas**: un mazo dice `12 propias · 93 en sub-mazos` o `93 tarjetas en sub-mazos`, nunca `0 tarjetas` si reparte
+  por sus sub-mazos (`deckCountText()`), igual en el detalle del alumno y en el del grupo.
+- **Detalle de un alumno o de un grupo**: se abre desde arriba, con un encabezado pegajoso (nombre o código) y el foco en él. En
+  pantallas angostas trae `Volver a la lista`; ahí las flechas de la tabla solo mueven el foco y `Enter` abre.
+- **Con el dedo o en pantallas angostas** (`pointer: coarse` o hasta 52rem), todo lo que se toca mide 44 px. En computadora se
+  conserva la densidad. Algo nuevo que se pueda tocar usa `--control`.
+- **Quitar foto** (moderación): junto a la foto del alumno, solo cuando la tiene, y con un segundo toque en el mismo botón.
+  Borra todos los archivos de su carpeta y después la ruta; su inicio y Compañeros vuelven a la silueta. Si tenía su página
+  abierta y guarda su nombre, `saveProfile()` lo reintenta sin la foto.
 - Premios, canjes, paquetes y recorridos llevan un `id` que genera el panel (`createAttempt()`):
   repetir tras un corte no los duplica.
 - **Plantillas** (al lado de «Limpiar», en Agregar): cargan en el editor una dinámica de comparación o de mixta a impropia,
@@ -178,8 +189,18 @@ Solo `index.html` (`.home-page`); las demás páginas siguen siendo una columna.
 - **Clases**: temas y videos nacen ocultos y se encienden con su interruptor. Un tema oculto esconde también sus videos, y
   se avisa. «Subir» y «Bajar» guardan el orden completo. Se pega cualquier enlace de YouTube y solo se guarda su identificador.
   Hay un único formulario abierto a la vez, para no perder lo escrito.
-- **Quién ve un tema**: `Todos los grupos` o `Solo grupos seleccionados`, con una casilla por grupo y su `Habilitado / Oculto`. Un tema
-  nuevo nace en lo segundo y sin grupos: el panel avisa que nadie lo ve todavía.
+  - Los temas entran **plegados** (título, videos, quién lo ve e interruptor) y lo de dentro se construye al abrirlos.
+  - Arriba, buscador (sin mayúsculas ni acentos, en títulos de temas y de videos), filtro `Todos | Visibles | Ocultos | Para
+    todos | Por grupos` y «Mostrando X de Y». La lista no cambia al encender algo, solo al cambiar la búsqueda o el filtro.
+    Con búsqueda o filtro no se reordenan temas.
+  - Un cambio repinta solo su tema (`renderTopic()`): no se pierden lo abierto, el desplazamiento ni el foco.
+- **Quién ve un tema**: `Todos los grupos` o `Solo grupos seleccionados`, con tres estados por grupo (`Sin asignar | Oculto |
+  Habilitado`), los mismos en «Clases» y en «Grupos» (`assignRow()`). Un tema nuevo nace en lo segundo y sin grupos: el panel
+  avisa que nadie lo ve todavía. Quitarlo y volverlo a poner son dos estados distintos: nada reactiva en silencio uno `Oculto`.
+  - Si el tema está oculto en «Clases», «Habilitado» se lee `En espera` y dice `Asignado, pero oculto en Clases`, con el enlace
+    `Ver en Clases`. Ningún aviso promete que se ve.
+  - En «Grupos», el detalle tiene buscador y filtro en Mazos (`Todos | Asignados`) y en Videos (`Todos | Asignados | Sin
+    asignar | Ocultos`), con su contador.
 - **Grupos**: ver «Grupos y compañeros». En «Alumnos» hay filtro (`Todos`, `Sin grupo` y cada grupo) y el código en cada fila; en el detalle,
   «Grupo y compañeros» cambia de grupo, el nombre corto y `Ocultar de Compañeros`. Con siete pestañas, a 360 px caben justas.
 - **Tienda y canjes**: «Premio real por entregar» se cierra con «Marcar entregado»; «Canjeada en la app — tachar tarjeta física»,
@@ -640,7 +661,9 @@ con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vi
 `.impeccable/capturas/inicio-escritorio/` (el inicio a 360, 390, 768, 1024, 1280 y 1440 px: composición, orden de Tab, hábitats a 3×
 y las demás páginas a 1280); con `grupos-companeros`, en `.impeccable/capturas/grupos-companeros/` (el profesor arma los grupos en el
 panel y entran un alumno de cada uno, otro sin grupo, el de un grupo archivado y la cuenta oculta); con `companeros-avatares`, en `.impeccable/capturas/companeros-avatares/` (fotos cuadradas,
-panorámicas y verticales, sin foto, la que falla y la carta). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
+panorámicas y verticales, sin foto, la que falla y la carta); con `panel-agil`, en `.impeccable/capturas/panel-agil/` (abrir un segundo
+grupo en el teléfono, un tema oculto en Clases, «Clases» plegada y con búsqueda, mazos con sub-mazos, el origen de cada tarjeta, los
+botones a 44 px y «Quitar foto» de punta a punta). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
 alumno los usa.
 YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
@@ -679,9 +702,8 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
   `migration list --remote` lo dice con certeza.
 - **Faltan por aplicar**, en este orden y **antes** de publicar la página, `20261229120000_grupos_y_companeros.sql` (sin ella, «Grupos»,
   «Alumnos» y «Clases» del panel no cargan) y `20261230120000_companeros_avatares.sql` (sin ella, Compañeros sale sin fotos).
-- El panel no tiene cómo quitar la foto de un alumno; la base sí se lo permite al profesor.
 - Una variable de tipo «Fracción» con denominador mínimo negativo hace fallar la tarjeta («Invalid argument»). Es anterior a
   los formatos nuevos.
 - `node --test` cubre los formatos de tarjeta, los niveles, las cuentas de la Tienda, los códigos de grupo y nombres cortos, el aviso breve, la inclinación de la carta, los enlaces de YouTube, el repaso, la elección de voz, la
   regla de usuario, los errores, los datos del alumno, la cola de envíos y lo que el panel calcula
-  (mazos, reglas, tarjetas). De la interfaz contra Supabase solo quedan en el repositorio las capturas.
+  (mazos, reglas, tarjetas, búsqueda, filtros y conteos). De la interfaz contra Supabase solo quedan en el repositorio las capturas.

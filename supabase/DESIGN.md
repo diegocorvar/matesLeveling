@@ -1097,6 +1097,8 @@ Temas con videos de YouTube, en `lessons.html`. **No dan puntos, estrellas, logr
 - **Quién ve un tema** (`audience`): `all`, todos, también quien no tiene grupo; `groups`, solo los grupos que lo tengan en
   `group_lesson_topics` con `is_enabled`. Asignado pero sin habilitar deja listo un tema que un grupo avanzado ya ve y otro
   todavía no. Un tema nuevo nace en `groups`; los que ya existían quedaron en `all`.
+- **En el panel, un tema tiene tres estados por grupo**: sin asignar (no hay fila), oculto (`is_enabled = false`) y habilitado
+  (`is_enabled = true`). Con el tema apagado en `lesson_topics`, lo habilitado queda «En espera» y se dice.
 - La regla está una sola vez, en `private.my_topic_ids()`, y la usan las políticas de temas y de videos. `is_enabled` del
   tema manda sobre todo: apagado, no lo ve nadie.
 - **Orden**: `sort_order`, y `created_at` si empatan. `reorder_lesson_topics()` y `reorder_lesson_videos()` lo guardan
@@ -1316,7 +1318,11 @@ archivo y no por carpeta. Una foto anterior que quedó suelta no la ve nadie má
 verse en la siguiente petición; un enlace ya entregado sirve hasta 5 minutos, y quien lo tenga puede abrirlo sin sesión. Subir y borrar no
 cambian. Cualquier foto que alguien pueda ver en pantalla se puede guardar: eso ningún permiso lo impide.
 
-El profesor tiene permiso de quitar una foto (vaciar `avatar_path` y borrar el archivo), pero el panel **todavía no trae el botón**.
+**Moderación**: el profesor puede quitar la foto de un alumno desde su detalle en el panel («Quitar foto»), sin migración: ya tenía
+permiso por `avatars_read`, `avatars_delete` y la política de `students`. `removeStudentPhoto()` borra **todos** los archivos de su
+carpeta (también los que quedaron sueltos) y después vacía `avatar_path`; si no pudo borrar ninguno habiendo una ruta, se detiene y
+no la vacía. Si el alumno tenía su página abierta, `update_my_profile()` rechaza la ruta que ya no existe (`22023`) y la página
+guarda el nombre sin foto.
 
 ### Lo que este diseño no impide
 
@@ -1461,7 +1467,7 @@ migración ejecutada sin superusuario. Se repite con `npm test` en `supabase/tes
 | `celebrations` | Los seis tipos, agrupación y orden, marcas exactas y repetidas, dos alumnos, correcciones, rango que baja y vuelve, notas privadas, RLS y retroactividad | 75 |
 | `bestiary` | Qué cofre da cada sesión, pesos con el azar fijado, los dos seguros, repetidas y su esencia, saldo contra movimientos, experiencia, evolución, 15 logros, conexiones a la vez, RLS y retroactividad | 235 |
 | `formats` | Opción múltiple estática, comparaciones y fracciones: guardar, contestar, veredictos falsos y firmas inventadas, puntos, «casi», repaso, Perfect, `pentasello` y las tarjetas anteriores | 81 |
-| `groups_classmates` | Grupos: quién puede, códigos, unión de mazos con las reglas propias, archivar, mover y borrar sin perder historial, temas por grupo; Compañeros: aislamiento, cuenta oculta, bajas, llaves exactas de lo que sale, quién puede leer cada foto, orden, nombre corto y nivel igual a `levels.js`; y la migración sobre datos previos | 195 |
+| `groups_classmates` | Grupos: quién puede, códigos, unión de mazos con las reglas propias, archivar, mover y borrar sin perder historial, temas por grupo; Compañeros: aislamiento, cuenta oculta, bajas, llaves exactas de lo que sale, quién puede leer cada foto, orden, nombre corto y nivel igual a `levels.js`; quitar la foto desde el panel; y la migración sobre datos previos | 199 |
 | `lessons` | Qué ve cada quien de temas y videos, cero escritura del alumno, `CHECK` del identificador y la duración, orden, borrado en cascada y mazo borrado | 45 |
 | `sandbox` | Las tres herramientas de prueba: quién puede, etapas sin bajar ninguna, cofres y esencia con su renglón, logros solo si se piden, rango arriba y abajo sin alimentar ni desbloquear, limpieza, seis llamadas a la vez y la migración sobre datos previos | 85 |
 | `shop` | Quién puede, cero escritura directa, bloques de 9, 10 y 25 estrellas, clase y ajustes, canjes del profesor, ganadas debajo de canjeadas, las dos elecciones, catálogo y precios, cobro repetido, saldos contra movimientos, el cofre comprado, seis conexiones a la vez, «Arca llena» y «Seis lunas» intactos, limpieza y la migración sobre datos previos | 169 |
