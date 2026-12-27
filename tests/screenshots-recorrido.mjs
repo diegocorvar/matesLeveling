@@ -9,6 +9,7 @@
  *     node tests/screenshots-recorrido.mjs celebraciones   el aviso y el diálogo, en .impeccable/capturas/celebraciones/
  *     node tests/screenshots-recorrido.mjs bestiario-sistema   cofres y criaturas, en .impeccable/capturas/bestiario-sistema/
  *     node tests/screenshots-recorrido.mjs tarjetas-clases   formatos de tarjeta y clases, en .impeccable/capturas/tarjetas-clases/
+ *     node tests/screenshots-recorrido.mjs bestiario-vivo-sandbox   gestos y herramientas de prueba, en .impeccable/capturas/bestiario-vivo-sandbox/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -29,7 +30,7 @@ const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -1573,8 +1574,9 @@ withNews.add(avisada);
 scene(SONIDOS, 'gritos', ALL_SIZES, 'En el Bestiario, tocar una criatura la hace sonar en su etapa: en la colección (y abre su ficha), en la ficha y en el familiar.', async (size) => {
     const page = await petsPage('bestia.coleccion', size, { reducedMotion: 'no-preference' });
     await listen(page);
+    await watchGestures(page);
     await page.click('#companion-art .pet-cry');
-    if (!await page.locator('#companion-art .is-crying').count()) fail('el familiar no salta');
+    same((await gestures(page)).map(({ name }) => name), ['cheer']);
     await quiet(page);
     await page.click('[data-pet=zorro_grafito] .pet-face');
     await page.waitForSelector('#pet-dialog[open]');
@@ -1687,10 +1689,9 @@ async function newCard(size, height = size === 1280 ? 900 : undefined) {
     await page.selectOption(inEditor('deck'), { label: 'Formatos' });
     return page;
 }
-const statement = (page, text) => page.evaluate(([selector, wanted]) => {
-    const found = document.querySelector(selector).textContent;
-    if (!found.includes(wanted)) throw new Error(`«${found}» no dice «${wanted}»`);
-}, [inEditor('answerInfo'), text]);
+/** La vista previa se actualiza un momento después de escribir: hay que esperarla. */
+const statement = (page, text) => page.waitForFunction(([selector, wanted]) => document.querySelector(selector).textContent.includes(wanted), [inEditor('answerInfo'), text])
+    .catch(async () => fail(`«${await page.locator(inEditor('answerInfo')).innerText()}» no dice «${text}»`));
 /** Lo que el profesor escribe en cada una de las cuatro tarjetas. */
 const AUTHORED = {
     async opciones(page) {
@@ -2171,6 +2172,332 @@ scene(CLASES, 'clases-error', 360, 'Sin conexión con el servidor: aviso y «Rei
 // en el recorrido completo, las demás pantallas del inicio salen siempre con los mismos temas
 if (!only) await taught();
 
+// ---------- Bestiario vivo y herramientas de prueba ----------
+const VIVO = 'bestiario-vivo-sandbox';
+const MOVING = { reducedMotion: 'no-preference' };
+/** Anota cada gesto que empieza: qué hizo, dónde y con qué símbolo. */
+const watchGestures = (page) => page.evaluate(() => {
+    window.gestures = [];
+    new MutationObserver((changes) => {
+        for (const { target } of changes) {
+            if (!target.matches('.sprite') || !target.dataset.gesture) continue;
+            window.gestures.push({
+                name: target.dataset.gesture,
+                where: target.closest('#pet-grid, #companion, #pet-dialog, #familiar')?.id,
+                emote: target.querySelector('.pet-emote')?.className.split('is-')[1] ?? null,
+                together: document.querySelectorAll('#pet-grid [data-gesture]').length,
+            });
+        }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-gesture'] });
+});
+const gestures = (page) => page.evaluate(() => window.gestures);
+/** Todas quietas y en su rejilla: sin transform y sin símbolos olvidados. */
+async function rested(page) {
+    await page.waitForFunction(() => !document.querySelector('.sprite[data-gesture]'));
+    const left = await page.evaluate(() => ({
+        moved: [...document.querySelectorAll('.is-pet .pixels')].filter((node) => getComputedStyle(node).transform !== 'none').length,
+        extras: document.querySelectorAll('.pet-emote, .pet-spark, .pet-flash').length,
+    }));
+    if (left.moved || left.extras) fail(`no volvió al reposo: ${JSON.stringify(left)}`);
+}
+/** Congela el gesto en ese instante, para la foto. */
+const freeze = (page, ms) => page.evaluate((at) => {
+    for (const animation of document.getAnimations()) {
+        if (animation.animationName === 'pet-idle') continue;
+        animation.pause();
+        animation.currentTime = at;
+    }
+}, ms);
+/** Con el reloj de la página en la mano: los 7 a 20 segundos entre gestos pasan al instante. */
+async function live(username, size, options = MOVING, to = petsReady) {
+    const page = await open(size, options);
+    await page.clock.install();
+    await signIn(page, username);
+    await page.waitForURL(/index\.html/);
+    await homeReady(page);
+    if (to === petsReady) {
+        await page.click('.familiar-link');
+        await petsReady(page);
+    }
+    // el ratón se queda donde estaba el enlace; que no cuente como tocar a una criatura
+    await page.evaluate(() => scrollTo(0, 0));
+    await watchGestures(page);
+    return page;
+}
+
+for (const size of ALL_SIZES) {
+    const id = await student(`prueba.${size}`, 'Prueba', { gender: 'male' });
+    await assignDeck(id, ALGEBRA);
+    withNews.add(id);
+}
+const sectionTitle = (page, key) => page.locator(`[aria-controls=student-${key}]`).innerText();
+const said = async (page, text) => {
+    await page.waitForFunction((wanted) => [...document.querySelectorAll('#student-detail .status')].some((node) => node.textContent.includes(wanted)), text)
+        .catch(async () => fail(`no dice «${text}», sino «${await page.locator('#student-detail .status:not(:empty)').allInnerTexts()}»`));
+    if (await page.locator('#student-detail .status.is-error:not(:empty)').count()) fail('sale como error');
+};
+/** El panel, con la sección de pruebas abierta. Un alert() o un confirm() harían fallar la captura. */
+async function sandbox(username, size) {
+    const page = await admin(size, 'alumnos', size === 1280 ? 900 : 1500);
+    page.on('dialog', () => page.problems.push('se abrió un diálogo del navegador'));
+    await openStudent(page, username);
+    const toggle = page.locator('[aria-controls=student-sandbox]');
+    await expectText(page, '[aria-controls=student-sandbox]', 'Pruebas / Vista previa');
+    if (await toggle.getAttribute('aria-expanded') !== 'false') fail('la sección no empieza cerrada');
+    await onlySection(page, 'sandbox');
+    return page;
+}
+const press = (page, name) => page.locator('#student-sandbox').getByRole('button', { name, exact: true }).click();
+/** El profesor le da todo a la cuenta de prueba de ese ancho: una sola vez, aunque la pidan varias escenas. */
+const prepared = {};
+const prepare = (size) => (prepared[size] ??= (async () => {
+    const page = await sandbox(`prueba.${size}`, size);
+    await page.selectOption('#student-sandbox select >> nth=0', { label: 'Etapa 3' });
+    await press(page, 'Otorgar las 15 bestias');
+    await said(page, 'Listo: 15 criaturas nuevas.');
+    await press(page, 'Dar 4 cofres (1 de cada tipo)');
+    await said(page, 'Tiene 4 cofres más por abrir.');
+    await page.getByLabel('Esencia', { exact: true }).fill('250');
+    await press(page, '+250 esencia');
+    await said(page, '+250 de esencia. Ahora tiene 250.');
+    await page.selectOption('#student-sandbox select >> nth=1', { label: 'Archimago Matemático (3500 puntos)' });
+    await press(page, 'Aplicar rango');
+    await said(page, 'Pasó de Novicio del Cero a Archimago Matemático (+3500 puntos).');
+    await page.selectOption('#student-sandbox select >> nth=1', { label: 'Sabio Astral (2300 puntos)' });
+    await press(page, 'Aplicar rango');
+    await said(page, 'Pasó de Archimago Matemático a Sabio Astral (−1200 puntos).');
+    // la ficha ya lo cuenta, sin recargar
+    same([await sectionTitle(page, 'bestiary'), await sectionTitle(page, 'achievements')], ['Bestiario (15 / 15)', 'Logros (0 / 32)']);
+    if (!(await page.locator('.student-facts').innerText()).includes('Sabio Astral')) fail('la ficha no dice el rango nuevo');
+    const figures = await page.locator('#student-rewards .figures, #student-bestiary .figures').allTextContents();
+    for (const part of ['Puntos totales2300', 'Esencia250', 'Cofres por abrir4']) if (!figures.join().includes(part)) fail(`falta «${part}»: ${figures}`);
+    return page;
+})());
+
+scene(VIVO, 'panel-seccion', ALL_SIZES, 'Panel: la sección «Pruebas / Vista previa» recién abierta. Empieza cerrada y avisa que es para una cuenta de prueba.', async (size) => {
+    const page = await sandbox('bestia.nueva', size);
+    if (await page.getByLabel('Evaluar logros también').isChecked()) fail('evaluar logros empieza marcado');
+    if (await page.locator('#student-sandbox select >> nth=1 >> option').count() !== 8) fail('no están los 8 rangos');
+    return page;
+});
+scene(VIVO, 'panel-otorgado', ALL_SIZES, 'El profesor dio las 15 bestias en etapa 3, 4 cofres, 250 de esencia y el rango Sabio Astral. La ficha se actualiza sola, sin logros.', prepare);
+const dana = await student('prueba.logros', 'Prueba con logros');
+scene(VIVO, 'panel-evaluar', 390, 'Con «Evaluar logros también»: los seis del bestiario completo, al momento.', async (size) => {
+    const page = await sandbox('prueba.logros', size);
+    await page.selectOption('#student-sandbox select >> nth=0', { label: 'Etapa 3' });
+    await page.getByLabel('Evaluar logros también').check();
+    await press(page, 'Otorgar las 15 bestias');
+    await said(page, 'Listo: 15 criaturas nuevas, 6 logros nuevos.');
+    await expectText(page, '[aria-controls=student-achievements]', 'Logros (6 / 32)');
+    return page;
+});
+withNews.add(dana);
+scene(VIVO, 'panel-error', 360, 'Una cantidad imposible: se explica junto al formulario y no se manda nada.', async (size) => {
+    const page = await sandbox('bestia.nueva', size);
+    await page.getByLabel('Esencia', { exact: true }).fill('0');
+    await press(page, 'Dar esencia');
+    await expectText(page, '#student-detail .status.is-error', 'La esencia es un número entero de 1 a 10000.');
+    return page;
+});
+for (const size of ALL_SIZES) {
+    for (const name of ['borrar', 'limpia']) {
+        const id = await student(`${name}.${size}`, 'Prueba usada');
+        await asProfessor('select admin_grant_pets($1, 2::smallint, true, 80, true)', id);
+        withNews.add(id);
+    }
+}
+scene(VIVO, 'panel-limpiar-pregunta', ALL_SIZES, '«Limpiar bestiario» pide un segundo clic en el mismo botón: todavía no borra nada.', async (size) => {
+    const page = await sandbox(`borrar.${size}`, size);
+    await press(page, 'Limpiar bestiario');
+    await said(page, 'Pulsa otra vez para borrar sus criaturas, cofres y esencia. No se puede deshacer.');
+    // sin esperar a que se arrepienta solo, a los 3.5 segundos
+    await page.evaluate(() => clearTimeout(Number(document.querySelector('#student-sandbox [data-armed]').dataset.armed)));
+    await expectText(page, '#student-sandbox [data-armed]', '¿Seguro? Limpiar');
+    const [{ n }] = await sql('select count(*)::integer as n from student_pets p join students s on s.id = p.student_id where s.username = $1', `borrar.${size}`);
+    if (n !== 15) fail('borró con un solo clic');
+    return page;
+});
+scene(VIVO, 'panel-limpio', ALL_SIZES, 'Con el segundo clic: «Bestiario (0 / 15)». Los logros que ya tenía siguen ahí.', async (size) => {
+    const page = await sandbox(`limpia.${size}`, size);
+    await expectText(page, '[aria-controls=student-bestiary]', 'Bestiario (15 / 15)');
+    const before = await sectionTitle(page, 'achievements');
+    await press(page, 'Limpiar bestiario');
+    await press(page, '¿Seguro? Limpiar');
+    await said(page, 'Bestiario limpio: se borraron 15 criaturas y 4 cofres. Sus logros y puntos siguen igual.');
+    same([await sectionTitle(page, 'bestiary'), await sectionTitle(page, 'achievements')], ['Bestiario (0 / 15)', before]);
+    if (before === 'Logros (0 / 32)') fail('no tenía logros que conservar');
+    await expectText(page, '#student-sandbox .btn-quiet', 'Limpiar bestiario');
+    return page;
+});
+
+scene(VIVO, 'alumno-inicio', ALL_SIZES, 'La misma cuenta, como alumno: Sabio Astral, el Dragón Sin Final y 4 cofres por abrir. El familiar hace un gesto por su cuenta.', async (size) => {
+    await prepare(size);
+    const page = await live(`prueba.${size}`, size, MOVING, homeReady);
+    const text = await page.locator('#home').innerText();
+    for (const part of ['Sabio Astral', 'Dragón Sin Final', '4 cofres por abrir']) if (!text.includes(part)) fail(`falta «${part}»`);
+    // la API no deja que un alumno use esas funciones, ni consigo mismo
+    const status = await page.evaluate(async () => {
+        const { getClient } = await import('/assets/js/supabase-client.js');
+        const db = getClient();
+        const { data } = await db.auth.getUser();
+        const me = { p_student_id: data.user.id };
+        const calls = [['admin_grant_pets', me], ['admin_set_student_rank', { ...me, p_rank_id: 1 }], ['admin_reset_student_bestiary', me]];
+        return Promise.all(calls.map(([name, args]) => db.rpc(name, args).then(({ error }) => error?.code)));
+    });
+    same(status, ['42501', '42501', '42501']);
+    page.problems = page.problems.filter((problem) => !/status of 40[13]/.test(problem));
+    await page.locator('#familiar').scrollIntoViewIfNeeded();
+    await page.clock.fastForward(16000);
+    await page.waitForFunction(() => window.gestures.length === 1);
+    await rested(page);
+    return page;
+});
+scene(VIVO, 'alumno-inicio-tocar', ALL_SIZES, 'Tocar al familiar en el inicio: su grito, un salto y un destello con el color de su rareza (congelado a medio salto).', async (size) => {
+    const page = await live('bestia.coleccion', size, MOVING, homeReady);
+    await listen(page);
+    await page.getByRole('button', { name: 'Escuchar a Dragón de las Series' }).click();
+    await quiet(page);
+    same(await played(page), ['sfx/pets/dragon_infinito@2']);
+    same((await gestures(page)).map((one) => one.name), ['cheer']);
+    await rested(page);
+    await page.click('#familiar-art .pet-cry');
+    await freeze(page, 175);
+    if (!await page.locator('#familiar-art .pet-flash').count()) fail('sin destello');
+    return page;
+});
+scene(VIVO, 'alumno-bestiario', ALL_SIZES, 'Las 15 en etapa 3. El familiar hace gestos distintos cada vez, y en la colección se mueve una sola a la vez.', async (size) => {
+    await prepare(size);
+    const page = await live(`prueba.${size}`, size);
+    await expectText(page, '.pets-count', '15 / 15 especies');
+    const delays = await page.locator('#pet-grid .pixels').evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).animationDelay));
+    if (new Set(delays).size < 10) fail(`respiran a compás: ${delays}`);
+    const seen = [];
+    for (let i = 0; i < 9; i++) {
+        // como quien sigue ahí: así no le da sueño
+        await page.keyboard.press('Shift');
+        await page.clock.fastForward(20000);
+        await page.waitForFunction((n) => window.gestures.filter(({ where }) => where === 'companion').length > n, i);
+        await rested(page);
+        seen.push(...await gestures(page).then((list) => list.slice(seen.length)));
+    }
+    const hero = seen.filter(({ where }) => where === 'companion').map(({ name }) => name);
+    if (hero.some((name, i) => name === hero[i - 1]) || new Set(hero).size < 3) fail(`gestos repetidos: ${hero}`);
+    const crowd = seen.filter(({ where }) => where === 'pet-grid');
+    if (size === 1280 && !crowd.length) fail('nadie se movió en la colección');
+    if (crowd.some(({ together, emote }) => together > 1 || emote)) fail(`demasiado movimiento en la colección: ${JSON.stringify(crowd)}`);
+    return page;
+});
+scene(VIVO, 'bestiario-sueno', 390, 'Más de 45 segundos sin tocar nada: al familiar le da sueño («zZ», congelado).', async (size) => {
+    const page = await live('bestia.coleccion', size);
+    await page.clock.fastForward(16000);
+    await page.waitForFunction(() => window.gestures.length > 0);
+    await rested(page);
+    if ((await gestures(page)).some(({ emote }) => emote === 'sleep')) fail('le dio sueño demasiado pronto');
+    await page.clock.fastForward(46000);
+    await page.waitForFunction(() => window.gestures.some(({ emote }) => emote === 'sleep'));
+    await freeze(page, 450);
+    return page;
+});
+scene(VIVO, 'bestiario-tocar', ALL_SIZES, 'Tocar al familiar en el Bestiario: grito, salto y destello.', async (size) => {
+    const page = await live('bestia.coleccion', size);
+    await listen(page);
+    await page.click('#companion-art .pet-cry');
+    await quiet(page);
+    same(await played(page), ['sfx/pets/dragon_infinito@2']);
+    await rested(page);
+    await page.click('#companion-art .pet-cry');
+    await freeze(page, 175);
+    return page;
+});
+scene(VIVO, 'bestiario-ficha', ALL_SIZES, 'En la ficha se mueven las etapas que ya alcanzó, y lo de atrás se queda quieto.', async (size) => {
+    const page = await live('bestia.coleccion', size);
+    await page.click('[data-pet=zorro_grafito] .pet-face');
+    await page.waitForSelector('#pet-dialog[open]');
+    same((await gestures(page)).map(({ name, where }) => `${name}:${where}`), ['cheer:pet-dialog']);
+    await rested(page);
+    for (let i = 1; i <= 4; i++) {
+        await page.clock.fastForward(20000);
+        await page.waitForFunction((n) => window.gestures.length > n, i);
+        await rested(page);
+    }
+    if ((await gestures(page)).some(({ where }) => where !== 'pet-dialog')) fail('se movió algo detrás de la ficha');
+    return page;
+});
+scene(VIVO, 'bestiario-pausa', ALL_SIZES, 'En pausa no hay respiración ni gestos, tampoco al tocarla; el grito sí suena. Al quitarla, siguen.', async (size) => {
+    const page = await live('bestia.coleccion', size);
+    await page.click('#companion-art .pet-cry');
+    await page.click('#pet-pause');
+    // la pausa corta también el gesto a medias
+    await rested(page);
+    const before = (await gestures(page)).length;
+    await listen(page);
+    await page.click('#companion-art .pet-cry');
+    await quiet(page);
+    await page.clock.fastForward(60000);
+    await page.clock.fastForward(60000);
+    if ((await gestures(page)).length !== before) fail('hubo gestos en pausa');
+    const running = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
+    if (running) fail(`${running} animaciones en marcha en pausa`);
+    await page.click('#pet-pause');
+    await page.clock.fastForward(20000);
+    await page.waitForFunction((n) => window.gestures.length > n, before);
+    await page.click('#pet-pause');
+    return page;
+});
+scene(VIVO, 'bestiario-segundo-plano', 390, 'Con la pestaña en segundo plano no corre nada; al volver, sigue sin juntar los gestos perdidos.', async (size) => {
+    const page = await live('bestia.coleccion', size);
+    const hide = (hidden) => page.evaluate((value) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await hide(true);
+    for (let i = 0; i < 5; i++) await page.clock.fastForward(60000);
+    if ((await gestures(page)).length) fail('hubo gestos con la pestaña oculta');
+    await hide(false);
+    await page.clock.fastForward(5000);
+    if ((await gestures(page)).length) fail('los juntó al volver');
+    await page.clock.fastForward(15000);
+    await page.waitForFunction(() => window.gestures.length > 0);
+    await rested(page);
+    return page;
+});
+scene(VIVO, 'bestiario-reducido', ALL_SIZES, 'Con movimiento reducido: ni respiración, ni gestos, ni símbolos. Tocarla sigue sonando.', async (size) => {
+    const page = await live('bestia.coleccion', size, { reducedMotion: 'reduce' });
+    await listen(page);
+    await page.click('#companion-art .pet-cry');
+    await quiet(page);
+    same(await played(page), ['sfx/pets/dragon_infinito@2']);
+    for (let i = 0; i < 3; i++) await page.clock.fastForward(60000);
+    if ((await gestures(page)).length) fail('hubo gestos con movimiento reducido');
+    await still(page);
+    const frames = await page.locator('.is-pet .pixels').evaluateAll((nodes) => [...new Set(nodes.map((node) => getComputedStyle(node).backgroundPositionX))]);
+    same(frames, ['0px']);
+    return page;
+});
+scene(VIVO, 'cofre-del-profe', 390, 'Un cofre dado desde el panel se abre como cualquiera y dice de dónde vino.', async (size) => {
+    await prepare(size);
+    const page = await live(`prueba.${size}`, size, { reducedMotion: 'reduce' });
+    await page.click('#chests-open');
+    await page.waitForSelector(CELEBRATION);
+    if (!(await page.locator(CELEBRATION).innerText()).includes('Te lo dio el profe.')) fail('no dice de dónde vino');
+    return page;
+});
+scene(VIVO, 'recorrido', ALL_SIZES, 'dev/bestiary-tour.html: los botones para disparar cada gesto y cada símbolo sobre cualquier especie y etapa.', async (size) => {
+    const page = await open(size, MOVING);
+    await page.goto(`${BASE}/dev/bestiary-tour.html`);
+    await watchGestures(page);
+    await page.getByLabel('Especie').selectOption('quimera_grimorio');
+    for (const name of ['Saltito', 'Ladeo', 'Sacudida', 'Doble bote', 'Flotar', 'Al tocarla', 'Estrella', 'Corazón', 'Nota', 'Sueño']) {
+        await page.getByRole('button', { name, exact: true }).click();
+        await page.waitForSelector('#try-stage [data-gesture]');
+        await rested(page);
+    }
+    if ((await gestures(page)).length !== 10) fail('algún botón no dispara nada');
+    await page.getByRole('button', { name: 'Sacudida', exact: true }).click();
+    await freeze(page, 210);
+    return page;
+});
+
 // en las demás pantallas las novedades no vienen al caso
 for (const { id } of await sql('select id from students where deactivated_at is null')) {
     if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
@@ -2241,6 +2568,7 @@ const TITLES = {
     login: 'login.html', inicio: 'index.html', estudio: 'study.html', 'mis-tarjetas': 'cards.html', panel: 'admin.html', audios: 'dev/audio-tour.html',
     logros: 'Logros', celebraciones: 'Celebraciones', 'bestiario-sistema': 'Bestiario y cofres', 'sonidos-cofre': 'Sonidos y cofre que se toca',
     'tarjetas-clases': 'Formatos de tarjeta, y clases y repaso',
+    'bestiario-vivo-sandbox': 'Bestiario vivo y herramientas de prueba',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
