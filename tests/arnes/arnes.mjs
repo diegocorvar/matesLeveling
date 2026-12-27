@@ -213,7 +213,8 @@ function proxy(request, response, raw, path) {
         response.writeHead(result.statusCode, result.headers);
         result.pipe(response);
     });
-    upstream.on('error', (error) => { response.writeHead(502).end(error.message); });
+    // al apagar el arnés se cortan las que ya iban a la mitad
+    upstream.on('error', (error) => { if (response.headersSent) response.destroy(); else response.writeHead(502).end(error.message); });
     upstream.end(raw);
 }
 
