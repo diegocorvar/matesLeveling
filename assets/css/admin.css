@@ -1515,6 +1515,22 @@ button.twisty:hover {
     .student-table .col-rank {
         display: none;
     }
+
+    /* el nombre solo; debajo, sus avisos, su grupo y su usuario */
+    .student-table td.col-student {
+        padding-block: 0.375rem;
+        line-height: 1.5;
+    }
+
+    .student-table .student-name {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .student-table .student-name ~ :is(.mark, .student-user) {
+        margin-left: 0;
+    }
 }
 
 /* ---------- Alumnos: detalle ---------- */
