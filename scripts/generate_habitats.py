@@ -28,7 +28,7 @@ from habitats.canvas import FEET, HEIGHT, WIDTH, Habitat  # noqa: E402
 HABITATS = ROOT / 'assets/habitats'
 SHEETS = ROOT / '.impeccable/capturas/bestiario-habitats'
 PLAIN = (0x2a, 0x2a, 0x2a)  # el pedestal sin hábitat
-BEAST = (slice(FEET - 60, FEET + 4), slice(WIDTH // 2 - 32, WIDTH // 2 + 32))  # el cuadro de 64×64 en el lienzo
+SPOT = (WIDTH // 2 - 32, FEET)  # dónde va la criatura: su orilla izquierda y la fila que pisa
 
 
 def render(key):
@@ -43,17 +43,23 @@ def beast(key, stage, frame=0):
     return np.array(strip.crop((frame * 64, 0, frame * 64 + 64, 64)))
 
 
-def review(key, image):
+def box(spot):
+    """El cuadro de 64×64 de la criatura en el lienzo."""
+    left, feet = spot
+    return slice(feet - 60, feet + 4), slice(left, left + 64)
+
+
+def review(key, image, spot=SPOT, most=22):
     """Lo que se puede medir sin mirar: que esté lleno, que atrás sea oscuro y liso, y que la criatura se separe."""
     bad = []
     if not (image[..., 3] == 255).all():
         bad.append('hay huecos transparentes')
     colors = len(np.unique(image[..., :3].reshape(-1, 3), axis=0))
-    if not 8 <= colors <= 22:
+    if not 8 <= colors <= most:
         bad.append(f'{colors} colores')
     if (image[..., :3].max(axis=-1) < 14).any():
         bad.append('usa negro')
-    behind = image[BEAST][..., :3]
+    behind = image[box(spot)][..., :3]
     light = luminance(behind)
     # cuántos píxeles vecinos cambian mucho de luz: es lo que hace ruido detrás de la criatura
     noise = (contrast(behind[:, 1:], behind[:, :-1]) > 1.25).mean()
@@ -64,7 +70,7 @@ def review(key, image):
     seen = []
     for stage in (1, 2, 3):
         pet = beast(key, stage)
-        behind = np.array(shaded(image, key, stage).convert('RGB'))[BEAST]
+        behind = np.array(shaded(image, key, stage, spot).convert('RGB'))[box(spot)]
         solid = pet[..., 3] > 0
         pad = np.pad(solid, 1)
         rim = ~solid & (pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:])
@@ -98,7 +104,7 @@ def save(image, path):
     return path.stat().st_size
 
 
-def shaded(image, key, stage):
+def shaded(image, key, stage, spot=SPOT):
     """El hábitat con la misma sombra que pone la página bajo la criatura."""
     out = Image.fromarray(image).convert('RGBA')
     species = import_module(f'bestiary.species.{key}')
@@ -110,15 +116,15 @@ def shaded(image, key, stage):
         middle, half = (solid[0] + solid[-1]) / 2, (solid[-1] - solid[0]) / 2 + 2
     half, tall, dark = (half * 0.6, 3, 102) if flies else (half, 5, 140)
     shade = Image.new('RGBA', out.size, (0, 0, 0, 0))
-    left, base = WIDTH // 2 - 32, FEET + 3
+    left, base = spot[0], spot[1] + 3
     ImageDraw.Draw(shade).ellipse((left + middle - half, base - tall + 1, left + middle + half, base), fill=(0, 0, 0, dark))
     out.alpha_composite(shade)
     return out
 
 
-def pose(image, key, stage):
-    out = shaded(image, key, stage)
-    out.alpha_composite(Image.fromarray(beast(key, stage)), (WIDTH // 2 - 32, FEET - 60))
+def pose(image, key, stage, spot=SPOT):
+    out = shaded(image, key, stage, spot)
+    out.alpha_composite(Image.fromarray(beast(key, stage)), (spot[0], spot[1] - 60))
     return out
 
 

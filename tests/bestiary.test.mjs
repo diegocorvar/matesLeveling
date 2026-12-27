@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import {
-    PET_RARITIES, RARITY_CYCLE, SPECIES_KEYS, chestSprite, emptyCollection, experience, guaranteedIn, habitat, nextRarity, nextStage, petSprite, rankSpan, rarityLabel,
+    PET_RARITIES, RARITY_CYCLE, SPECIES_KEYS, cardArt, chestSprite, emptyCollection, experience, guaranteedIn, habitat, nextRarity, nextStage, petSprite, rankSpan, rarityLabel,
 } from '../assets/js/bestiary.js';
 
 const at = (path) => new URL(`../${path}`, import.meta.url);
@@ -46,6 +46,20 @@ test('cada especie tiene su hábitat de 160×96, sin pérdida y ligero', () => {
     assert.ok(total < 40_000, `los 15 pesan ${total}`);
 });
 
+test('cada especie tiene su carta vertical de 120×168, sin pérdida y ligera', () => {
+    assert.deepEqual(readdirSync(at('assets/habitats-card')).sort(), species.map((key) => `${key}.webp`).sort());
+    let total = 0;
+    for (const key of species) {
+        assert.deepEqual(lossless(`assets/habitats-card/${key}.webp`), [120, 168], key);
+        total += readFileSync(at(`assets/habitats-card/${key}.webp`)).length;
+        const html = cardArt(key);
+        assert.ok(existsSync(new URL(/src="([^"]+)"/.exec(html)[1])), key);
+        assert.match(html, /alt=""/, 'es decorativa');
+        assert.ok(existsSync(at(`scripts/habitats/cards/${key}.py`)), key);
+    }
+    assert.ok(total < 40_000, `las 15 pesan ${total}`);
+});
+
 test('la galería enseña todas las especies y todos los cofres', () => {
     const tour = readFileSync(at('dev/bestiary-tour.js'), 'utf8');
     for (const key of [...species, ...chests]) assert.ok(tour.includes(`key: '${key}'`), key);
@@ -77,13 +91,13 @@ test('la barra de experiencia dice lo mismo en la cifra, el porcentaje y el text
     const of = (stage, xp) => experience({ stage, xp }, rules);
     assert.deepEqual(of(1, 0), {
         now: 0, goal: 150, progress: 0, percent: 0, state: 'growing', label: 'Faltan 150 XP',
-        detail: '0 / 150 XP · Faltan 150 XP para evolucionar', spoken: '0 de 150 de experiencia, 0 %',
+        detail: '0 / 150 XP', spoken: '0 de 150 de experiencia, 0 %',
     });
     assert.deepEqual([of(1, 30).label, of(1, 30).percent], ['Faltan 120 XP', 20]);
     assert.deepEqual([of(1, 149).label, of(1, 149).percent], ['Falta 1 XP', 99], 'no llega a 100 antes de tiempo');
     // etapa 2: el total acumulado sobre 700, no solo el tramo desde 150
     assert.deepEqual([of(2, 390).label, of(2, 390).percent, of(2, 390).goal], ['Faltan 310 XP', 55, 700]);
-    assert.equal(of(2, 390).detail, '390 / 700 XP · Faltan 310 XP para evolucionar');
+    assert.equal(of(2, 390).detail, '390 / 700 XP');
     assert.deepEqual([of(2, 699).percent, of(2, 150).percent], [99, 21]);
     for (const [stage, xp, goal] of [[1, 150, 150], [1, 400, 150], [2, 700, 700], [2, 900, 700]]) {
         const { label, percent, progress, now, state } = of(stage, xp);

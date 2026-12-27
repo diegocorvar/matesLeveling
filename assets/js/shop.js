@@ -1,15 +1,17 @@
 /*
  * «Tienda»: las tarjetas de 10 estrellas, el Polvo Estelar y lo que se compra con él. Aquí solo se pinta y se
- * pide: los saldos, los precios y lo que se entrega los decide el servidor (get_shop() y sus vecinas). Toda
- * acción que gasta pide confirmar en el mismo lugar, sin ventanas.
+ * pide: los saldos, los precios y lo que se entrega los decide el servidor (get_shop() y sus vecinas).
+ *
+ * Cada artículo son dos botones hermanos: el de arriba explica qué es y el del precio compra. Comprar siempre pide
+ * confirmar en una ventana, y un cofre comprado se abre en ese momento con el diálogo de las celebraciones.
  */
 
 import { requireStudentSession } from './auth.js';
 import { acknowledgeCelebrations, buyShopItem, getBestiary, getShop, openChest, redeemStarBlock } from './student-api.js';
-import { act, toast } from './actions.js';
+import { act, glance, toast } from './actions.js';
 import { loadPage } from './load-state.js';
-import { ESSENCE_ICON, chestSprite } from './bestiary.js';
-import { STARDUST_ICON, affordable, redemptionGain, redemptionState, starBlocks } from './stardust.js';
+import { ESSENCE_ICON, chestSprite, guaranteedIn } from './bestiary.js';
+import { STARDUST_ICON, affordable, buyLabel, essenceNote, oddsPhrase, redemptionGain, redemptionState, starBlocks } from './stardust.js';
 import { VOICE_FOLDERS, celebrate, shakeOf } from './celebrations.js';
 import { showOdds } from './odds.js';
 import { uuid } from './outbox.js';
@@ -19,10 +21,10 @@ const $ = (selector) => document.querySelector(selector);
 
 /** Lo que devolvió get_shop(). */
 let shop = null;
-/** Lo que se está por confirmar: una opción de la tarjeta ('stardust', 'physical_reward') o la llave de un artículo. */
+/** La opción de la tarjeta de estrellas que se está por confirmar: 'stardust' o 'physical_reward'. */
 let asking = null;
-/** El cofre recién comprado, mientras decide si lo abre: { item_key, chest_id, chest_type }. */
-let bought = null;
+/** Lo que devolvió get_bestiary(), para las probabilidades y el seguro. Se pide al cargar y tras abrir un cofre. */
+let book = null;
 /** Un id por intento de compra: si se corta la conexión, repetir usa el mismo y no se cobra dos veces. */
 const attempts = new Map();
 
@@ -77,7 +79,6 @@ const dustPerCard = () => shop.star_block_size * shop.stardust_per_star;
 
 function ask(what, focus) {
     asking = what;
-    bought = null;
     render();
     $(focus)?.focus();
 }
@@ -161,107 +162,190 @@ function renderStars() {
     }));
 }
 
-/* ---------- Comprar ---------- */
+/* ---------- Ventanas ---------- */
 
-const buyId = (item) => `buy-${item.key}`;
+/**
+ * Una ventana con ese título y contenido. actions: sus botones, abajo. Lleva su propio aviso, porque lo de atrás no
+ * se lee mientras está abierta. Al cerrarse devuelve el foco a «back».
+ */
+function openWindow({ title, className = '', content, actions, back }) {
+    const dialog = create('dialog', `profile-dialog shop-dialog ${className}`);
+    dialog.setAttribute('aria-labelledby', 'shop-dialog-title');
+    dialog.setAttribute('aria-modal', 'true');
+    const heading = create('h2', '', title);
+    heading.id = 'shop-dialog-title';
+    const row = create('div', 'dialog-actions');
+    row.append(...actions);
+    const notice = create('p', 'toast');
+    notice.setAttribute('role', 'status');
+    notice.setAttribute('aria-live', 'polite');
+    dialog.append(...content(heading), row, notice);
+    // mientras se cobra no se cierra: la respuesta dice si ya es suyo
+    const busy = () => Boolean(dialog.querySelector('[aria-disabled=true]'));
+    dialog.addEventListener('cancel', (event) => { if (busy()) event.preventDefault(); });
+    dialog.addEventListener('click', ({ target }) => {
+        // fuera del contenido, el clic llega al propio diálogo
+        if ((target === dialog || target.closest('[data-close]')) && !busy()) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+        dialog.remove();
+        // la que se abrió enseguida ya tiene el foco
+        if (!document.querySelector('dialog[open]')) $(back)?.focus();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+    return dialog;
+}
 
-function price(item) {
-    const element = create('p', 'price');
-    element.innerHTML = `<span class="sr-only">Precio: </span>${STARDUST_ICON}`;
-    element.append(create('b', '', item.price_stardust), create('span', 'sr-only', ' de Polvo Estelar'));
+function closeButton(text) {
+    const element = button('button-secondary', text, () => {});
+    element.dataset.close = '';
     return element;
 }
 
-function buy(item, { currentTarget }) {
-    return act(currentTarget, async () => {
-        if (!attempts.has(item.key)) attempts.set(item.key, uuid());
-        const purchase = await buyShopItem(item.key, attempts.get(item.key));
-        attempts.delete(item.key);
-        asking = null;
-        bought = purchase.chest_id ? purchase : null;
-        if (bought) sound.prepare(shakeOf({ icon_key: bought.chest_type }));
-        await refresh();
-        if (bought) {
-            // «¡Ya es tuyo!» está ahí mismo y se lee con el botón: un aviso abajo lo taparía
-            toast('');
-            $('#open-now').focus();
-        } else {
-            toast(`+${purchase.essence_granted} de Esencia. Ahora tienes ${purchase.essence_balance}.`);
-            $(`#${buyId(item)}`)?.focus();
-        }
-    }, (problem) => {
-        // con otro id si ya no es el mismo intento
-        if (problem.kind !== 'network') attempts.delete(item.key);
-        return afterRefusal(problem);
-    });
+/* ---------- Artículos ---------- */
+
+const buyId = (item) => `buy-${item.key}`;
+const tierOf = (item) => (item.kind === 'chest' ? `tier-${item.chest_type}` : 'tier-essence');
+
+/** El dibujo del artículo: el cofre cerrado, o el cristal, más grande cuanta más esencia trae. */
+function artOf(item) {
+    const art = create('span', 'item-art');
+    art.innerHTML = item.kind === 'chest' ? chestSprite(item.chest_type) : ESSENCE_ICON;
+    if (item.kind === 'essence') art.dataset.pile = shop.items.filter((one) => one.kind === 'essence' && one.essence_amount <= item.essence_amount).length;
+    return art;
 }
 
-/** Lo abre como en el Bestiario: tocándolo, con sus sonidos. */
-function openNow(item, { currentTarget }) {
-    return act(currentTarget, async () => {
-        const chest = bought;
-        const refs = await celebrate([{
-            kind: 'chest', source: 'shop', amount: 1, title: item.title, icon_key: chest.chest_type, refs: [`chest:${chest.chest_id}`],
-        }], { openChest });
-        bought = null;
-        if (refs.length) await acknowledgeCelebrations(refs);
-        await refresh();
-        $(`#${buyId(item)}`)?.focus();
-    });
+/** Solo el icono y el precio. Sin saldo se ve apagado pero responde: al tocarlo dice cuánto falta. */
+function priceButton(item, onClick) {
+    const { ok } = affordable(item.price_stardust, shop.stardust_balance);
+    const element = button(`price-button${ok ? '' : ' is-short'}`, '', onClick);
+    element.innerHTML = STARDUST_ICON;
+    element.append(create('span', '', item.price_stardust));
+    element.setAttribute('aria-label', buyLabel(item, shop.stardust_balance));
+    return element;
 }
 
-function later(item) {
-    bought = null;
-    render();
-    toast('Tu cofre te espera en el Bestiario.');
-    $(`#${buyId(item)}`)?.focus();
-}
+const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** Lo que va bajo un artículo: su precio y «Comprar», la pregunta, o el cofre recién comprado. */
-function purchase(item) {
-    const area = create('div', 'purchase');
-    if (bought?.item_key === item.key) {
-        area.classList.add('is-bought');
-        const open = button('button-save', 'Abrir ahora', (event) => openNow(item, event));
-        open.id = 'open-now';
-        open.setAttribute('aria-describedby', 'bought');
-        const news = create('p', 'confirm-question', '¡Ya es tuyo!');
-        news.id = 'bought';
-        area.append(news, open, button('button-secondary', 'Dejar para después', () => later(item)));
-    } else if (asking === item.key) {
-        area.classList.add('is-asking');
-        const yes = button('button-save', 'Sí, comprar', (event) => buy(item, event));
-        yes.id = 'buy-yes';
-        area.append(
-            create('p', 'confirm-question', `¿Gastar ${item.price_stardust} de Polvo Estelar?`),
-            yes,
-            button('button-secondary', 'Cancelar', () => ask(null, `#${buyId(item)}`)),
-        );
-    } else {
-        const { ok, label } = affordable(item.price_stardust, shop.stardust_balance);
-        const go = button(ok ? 'button-save' : 'button-short', label, () => { if (ok) ask(item.key, '#buy-yes'); });
-        go.id = buyId(item);
-        go.append(create('span', 'sr-only', ok ? ` ${item.title}` : ` de Polvo Estelar para ${item.title}`));
-        // sigue en el orden del teclado: así se puede leer cuánto falta
-        if (!ok) go.setAttribute('aria-disabled', 'true');
-        area.append(price(item), go);
+/** Al tocar un precio: la confirmación, o cuánto falta. */
+function wantToBuy(item, element) {
+    const { ok, label } = affordable(item.price_stardust, shop.stardust_balance);
+    if (ok) {
+        element.closest('dialog')?.close();
+        confirmPurchase(item);
+        return;
     }
-    return area;
+    glance(label);
+    if (!stillMotion.matches) element.animate({ translate: ['0', '-3px', '3px', '-2px', '0'] }, { duration: 220 });
 }
 
-function chestItem(item) {
-    const row = create('li', 'chest-item');
-    const stand = create('div', 'pedestal');
-    stand.innerHTML = chestSprite(item.chest_type);
-    row.append(stand, create('h3', '', item.title), create('p', 'shop-note', item.description), purchase(item));
-    return row;
+function itemTile(item) {
+    const tile = create('li', `item ${tierOf(item)}`);
+    const face = button('item-face', '', (event) => (item.kind === 'chest' ? showChest(item, event) : showEssence(item)));
+    face.id = `info-${item.key}`;
+    face.setAttribute('aria-haspopup', 'dialog');
+    face.setAttribute('aria-label', `Ver detalles de ${item.title}`);
+    face.append(create('span', 'item-name', item.title), artOf(item));
+    const go = priceButton(item, () => wantToBuy(item, go));
+    go.id = buyId(item);
+    tile.append(face, go);
+    return tile;
 }
 
-function essenceItem(item) {
-    const row = create('li', 'essence-item');
-    row.append(create('h3', '', item.title), create('p', 'shop-note', item.description), purchase(item));
-    return row;
+/* ---------- Qué trae cada uno ---------- */
+
+const loadBook = async () => { book ??= await getBestiary(); return book; };
+
+/** La información de un artículo, con su propio botón de compra. */
+function showItem(item, ...details) {
+    const go = priceButton(item, () => wantToBuy(item, go));
+    openWindow({
+        title: item.title,
+        className: tierOf(item),
+        content: (heading) => [artOf(item), heading, ...details],
+        actions: [closeButton('Cerrar'), go],
+        back: `#info-${item.key}`,
+    });
 }
+
+const showChest = (item, { currentTarget }) => act(currentTarget, async () => {
+    const { odds, rarities, ...rules } = await loadBook();
+    const { weights } = odds.find((chest) => chest.key === item.chest_type);
+    const list = create('ul', 'odds-list');
+    list.setAttribute('aria-label', 'Probabilidad de cada rareza');
+    list.append(...rarities.map(({ key, name }) => {
+        const row = create('li', `rarity-${key}${weights[key] ? '' : ' is-never'}`);
+        const bar = create('i');
+        bar.style.setProperty('--part', weights[key] / 100);
+        row.append(create('span', '', `${name}: `), bar, create('b', '', `${weights[key]} %`));
+        return row;
+    }));
+    const { epic, mythic } = guaranteedIn(rules);
+    showItem(item, create('p', 'item-phrase', oddsPhrase(weights)), list,
+        create('p', 'shop-note', `Con el seguro, épica garantizada en ${epic} ${epic === 1 ? 'cofre' : 'cofres'} y mítica en ${mythic}.`));
+});
+
+function showEssence(item) {
+    const note = essenceNote(item);
+    showItem(item, create('p', 'item-phrase', '1 de Esencia = 1 XP en el Bestiario'), ...(note ? [create('p', 'item-note', note)] : []));
+}
+
+/* ---------- Comprar ---------- */
+
+function confirmPurchase(item) {
+    const { left } = affordable(item.price_stardust, shop.stardust_balance);
+    const yes = button('button-save', 'Confirmar compra', () => buy(item, yes, dialog));
+    yes.id = 'buy-yes';
+    const bill = create('p', 'bill');
+    bill.innerHTML = STARDUST_ICON;
+    bill.append(create('b', '', `−${item.price_stardust}`), ' Polvo Estelar');
+    const after = create('p', 'shop-note');
+    after.innerHTML = `Tu saldo: <b>${shop.stardust_balance}</b><span aria-hidden="true"> → </span><span class="sr-only"> pasa a </span><b>${left}</b>`;
+    const dialog = openWindow({
+        title: item.title,
+        className: `is-confirm ${tierOf(item)}`,
+        content: (heading) => [artOf(item), heading, bill, after],
+        actions: [closeButton('Cancelar'), yes],
+        back: `#${buyId(item)}`,
+    });
+    // el foco queda en «Cancelar»: un Enter mantenido no compra
+    if (item.kind === 'chest') sound.prepare(shakeOf({ icon_key: item.chest_type }));
+}
+
+async function buy(item, yes, dialog) {
+    let purchase = null;
+    await act(yes, async () => {
+        if (!attempts.has(item.key)) attempts.set(item.key, uuid());
+        purchase = await buyShopItem(item.key, attempts.get(item.key));
+        attempts.delete(item.key);
+    }, async (problem) => {
+        // sin internet la ventana espera: repetir usa el mismo id y no cobra dos veces
+        if (problem.kind === 'network') return;
+        attempts.delete(item.key);
+        dialog.close();
+        toast(problem.message, true);
+        await afterRefusal(problem);
+    });
+    if (!purchase) return;
+    // los dos saldos cambian ya; lo demás no se movió
+    Object.assign(shop, { stardust_balance: purchase.stardust_balance, essence_balance: purchase.essence_balance });
+    render();
+    dialog.close();
+    if (purchase.chest_id) await openBought(item, purchase);
+    else toast(`+${purchase.essence_granted} de Esencia`);
+}
+
+/** El cofre recién comprado, cerrado y listo para tocarlo. Si se corta la conexión, sigue suyo y avisa en el inicio. */
+const openBought = (item, { chest_id: id, chest_type: type }) => act($(`#${buyId(item)}`), async () => {
+    const refs = await celebrate([{
+        kind: 'chest', source: 'shop', amount: 1, title: item.title, icon_key: type, refs: [`chest:${id}`],
+    }], { openChest, committed: true });
+    book = null;
+    if (refs.length) await acknowledgeCelebrations(refs);
+    await refresh();
+    $(`#${buyId(item)}`)?.focus();
+});
 
 /* ---------- Pintado ---------- */
 
@@ -285,12 +369,11 @@ function render() {
     renderBalance();
     renderStars();
     const of = (kind) => shop.items.filter((item) => item.kind === kind);
-    $('#chest-grid').replaceChildren(...of('chest').map(chestItem));
-    $('#essence-list').replaceChildren(...of('essence').map(essenceItem));
+    $('#chest-grid').replaceChildren(...of('chest').map(itemTile));
+    $('#essence-grid').replaceChildren(...of('essence').map(itemTile));
 }
 
-// las probabilidades son las del Bestiario: se piden al verlas
-$('#odds-open').addEventListener('click', ({ currentTarget }) => act(currentTarget, async () => showOdds(await getBestiary())));
+$('#odds-open').addEventListener('click', ({ currentTarget }) => act(currentTarget, async () => showOdds(await loadBook())));
 
 async function load() {
     $('#stardust-icon').innerHTML = STARDUST_ICON;
@@ -299,6 +382,8 @@ async function load() {
     await refresh();
     // con algo por hacer en clase, la lista se ve sin buscarla
     $('#redeemed').open = shop.redemptions.some((row) => row.status === 'pending');
+    // para que la información de un cofre salga al momento; si falla, se vuelve a pedir al tocarlo
+    loadBook().catch((error) => console.warn(error));
 }
 
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });

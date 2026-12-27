@@ -386,8 +386,7 @@
     letter-spacing: 0.1em;
 }
 
-.pet-rarity,
-.pet-dialog-rarity {
+.pet-rarity {
     color: var(--rarity);
     font-size: 0.875rem;
     font-weight: 800;
@@ -445,10 +444,6 @@
     text-wrap: balance;
 }
 
-.pet-dialog .xp-text {
-    margin-top: var(--space-2);
-}
-
 .pet .xp-text {
     margin-bottom: var(--space-2);
 }
@@ -482,140 +477,14 @@
         filter: brightness(1.15);
     }
 
-    .stage-pick:hover:not(:disabled, [aria-pressed='true']) {
-        border-color: #6f6f6f;
-    }
-
     .rarity-cycle:hover svg {
         stroke: var(--color-text);
     }
 }
 
-.pets :focus-visible,
-.pet-dialog :focus-visible {
+.pets :focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;
-}
-
-/* ---------- Ficha ---------- */
-
-.pet-dialog[open] {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-}
-
-.pet-dialog {
-    width: min(24rem, calc(100% - 2rem));
-    /* el escenario llega hasta la orilla de arriba */
-    padding-top: 0;
-}
-
-.pet-dialog [hidden] {
-    display: none;
-}
-
-/* el protagonista: 128 px en el teléfono y 192 donde hay lugar */
-.pet-dialog-scene {
-    --u: 2px;
-    --fade: var(--color-surface);
-    display: grid;
-    flex: none;
-    place-items: end center;
-    height: calc(var(--u) * 80);
-    margin-inline: calc(var(--space-5) * -1);
-    padding-bottom: var(--air);
-}
-
-/* sin descubrir, un pedestal liso */
-.pet-dialog-scene.is-unknown {
-    margin: var(--space-5) 0 0;
-    border-radius: 0.75rem;
-    background: #2a2a2a;
-}
-
-@media (min-width: 30rem) and (min-height: 48rem) {
-    .pet-dialog-scene {
-        --u: 3px;
-    }
-}
-
-.pet-dialog h2 {
-    font-size: 1.375rem;
-    font-weight: 800;
-    line-height: 1.2;
-}
-
-.pet-dialog-title p {
-    margin-top: var(--space-1);
-    color: var(--color-text-muted);
-    font-size: 0.9375rem;
-}
-
-.pet-dialog-title .pet-dialog-rarity {
-    margin-left: var(--space-1);
-    font-size: inherit;
-}
-
-.pet-dialog-lore {
-    text-wrap: balance;
-}
-
-.pet-dialog-stages {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-1);
-    list-style: none;
-}
-
-.stage-pick {
-    --u: 1px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-1);
-    width: 100%;
-    height: 100%;
-    padding: var(--space-1) var(--space-1) var(--space-2);
-    border: 2px solid transparent;
-    border-radius: 0.75rem;
-    background: none;
-    color: var(--color-text);
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    line-height: 1.25;
-    overflow-wrap: anywhere;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-}
-
-.stage-pick[aria-pressed='true'] {
-    border-color: var(--rarity);
-    background: #2e2e2e;
-}
-
-.stage-pick:disabled {
-    color: var(--color-text-muted);
-    cursor: default;
-}
-
-/* sin «Equipar», «Cerrar» ocupa todo el ancho */
-.pet-dialog .dialog-actions {
-    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-}
-
-#pet-dialog-evolve {
-    min-height: 3rem;
-    padding-block: var(--space-2);
-    margin-bottom: var(--space-1);
-}
-
-.pet-dialog-facts {
-    text-wrap: balance;
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
 }
 
 /* ---------- Escritorio ---------- */

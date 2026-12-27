@@ -37,11 +37,14 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `assets/js/bestiary.js` + `assets/css/sprites.css` | Dibujo de criaturas, hábitats y cofres, su animación y las cuentas de etapas, experiencia, seguro y filtro (sin DOM) |
 | `assets/js/pet-gestures.js` | Gestos y símbolos de las criaturas: cuadros, cuál toca y cada cuánto (sin DOM) |
 | `assets/js/pet-motion.js` | Los ejecuta, y el botón que pausa a las criaturas |
+| `assets/js/pet-card.js` + `assets/css/pet-card.css` | La carta de una especie: marco por rareza, inclinación con el cursor y destello |
 | `assets/pets/`, `assets/chests/` | Sprites del bestiario y los cofres. Los escribe `generate_bestiary.py`: no se editan a mano |
 | `assets/habitats/` | El fondo de cada especie. Los escribe `generate_habitats.py`: no se editan a mano |
+| `assets/habitats-card/` | El fondo vertical de su carta. Los escribe `generate_card_art.py`: no se editan a mano |
 | `assets/js/celebrations.js` + `assets/css/celebrations.css` | Diálogo de celebraciones, paso a paso, y el aviso del inicio. Lo que arma las tarjetas son funciones puras |
-| `shop.html` + `assets/js/shop.js` + `assets/css/shop.css` | «Tienda»: canje de cada 10 estrellas, cofres y esencia con Polvo Estelar |
-| `assets/js/stardust.js` | Icono del Polvo Estelar, cuentas de las tarjetas de 10 y textos de cada canje (sin DOM) |
+| `shop.html` + `assets/js/shop.js` + `assets/css/shop.css` | «Tienda»: canje de cada 10 estrellas, cofres y esencia con Polvo Estelar, y sus ventanas |
+| `assets/js/stardust.js` | Icono del Polvo Estelar, cuentas de las tarjetas de 10, si alcanza, la frase de cada cofre y textos de cada canje (sin DOM) |
+| `assets/js/notice.js` | Cuánto dura el aviso breve: uno solo a la vez (sin DOM) |
 | `assets/js/actions.js`, `odds.js` + `assets/css/odds.css` | Lo que comparten el Bestiario y la Tienda: aviso breve, una acción a la vez y el diálogo de probabilidades |
 | `lessons.html` + `assets/js/lessons.js` + `assets/css/lessons.css` | «Clases y repaso»: temas desplegables con sus videos |
 | `assets/js/youtube.js` | Leer un enlace de YouTube y armar miniatura, reproductor y enlace (sin DOM) |
@@ -87,6 +90,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `dev/bestiary-tour.html` | Galería del bestiario, los cofres y sus emblemas. Tampoco se publica ni se enlaza |
 | `scripts/generate_bestiary.py` + `scripts/bestiary/` | Dibuja el bestiario y los cofres (necesita Python con Pillow y numpy) |
 | `scripts/generate_habitats.py` + `scripts/habitats/` | Dibuja los 15 hábitats con el pincel de las criaturas (mismos requisitos) |
+| `scripts/generate_card_art.py` + `scripts/habitats/cards/` | Dibuja los 15 fondos verticales de las cartas, con la paleta y las piezas de su hábitat |
 | `scripts/generate_bestiary_sfx.py` + `scripts/audio/` | Sintetiza los efectos del Bestiario (necesita Python con numpy, scipy y Pillow, y `ffmpeg`) |
 | `scripts/optimize-audio.mjs` | Recorta, comprime e iguala las voces, sin tocar `sfx/` (necesita `ffmpeg`) |
 | `assets/js/decks.js` | Árbol de mazos y rutas `Padre::Hijo` (funciones puras) |
@@ -94,7 +98,7 @@ asignaciones, premios, paquetes, clases en video y ajustes); el alumno entra en
 | `supabase/` | Base de datos: `DESIGN.md`, migración, semilla, Edge Function `admin-students`, `verify-live.mjs` y `tests/` (`npm install && npm test` ahí dentro, o `npm test -- anki limits` para algunas; la función necesita Deno) |
 
 `srs.js`, `gamification.js`, `answer-checker.js`, `decks.js`, `templates.js`, `assignments.js`,
-`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js`, `levels.js`, `stardust.js` y `youtube.js` no tocan DOM ni almacenamiento.
+`bestiary.js`, `pet-gestures.js`, `achievement-emblems.js`, `fractions.js`, `levels.js`, `notice.js`, `stardust.js` y `youtube.js` no tocan DOM ni almacenamiento.
 En `audio.js` la elección de voz y la cola son funciones puras (se pueden probar con Node).
 
 ## Sistema de diseño
@@ -373,7 +377,8 @@ paso (`1 / 4`, «Siguiente», «Listo», «Saltar» o Esc). Las reglas están en
 - **Cofre**: se abre **tocando el cofre**, que es un `<button>` de 192 px; no hay botón debajo. Llama a
   `open_chest()` una sola vez y muestra lo que salió: hasta entonces no aparece «Siguiente». Los logros que dé se
   suman a los pasos siguientes. Hasta 3 por diálogo. «Saltar» lo deja sin abrir y sigue avisando. Sin internet
-  sigue cerrado y se puede volver a tocar. Invita con tres latidos (menos de 5 s, WCAG 2.2.2) y se queda quieto.
+  sigue cerrado y se puede volver a tocar. El recién comprado en la Tienda (`committed`) no trae «Saltar» ni se cierra con Escape
+  hasta abrirlo; si falla, sí. Invita con tres latidos (menos de 5 s, WCAG 2.2.2) y se queda quieto.
 - La evolución usa el mismo diálogo, pero la arma `pets.js`: no es algo pendiente del servidor.
 - Movimiento reducido: mismas tarjetas, sin animación.
 
@@ -479,8 +484,15 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
 - **Rareza**: un solo botón que recorre `Todas`, `Común`, `Rara`, `Épica`, `Mítica` y vuelve (`nextRarity()`), de ancho fijo. Se
   combina con los tres de estado. Sin coincidencias, `emptyCollection()` dice por qué y «Ver todas» quita los dos filtros.
 - **Tarjeta**: `.pet-face` abre la ficha y `Equipar` es otro botón, a su lado. No anidarlos.
-- **Ficha**: la criatura en su hábitat, a 128 px en el teléfono y 192 px donde caben, en la etapa más alta que alcanzó. La tira de
-  abajo cambia de etapa y suena en su tono; las que faltan son siluetas deshabilitadas. «Evolucionar» sale aunque no esté equipada.
+- **Ficha**: es una carta vertical de 5 a 7 (`pet-card.css`), con su fondo de `assets/habitats-card/` de orilla a orilla y las acciones
+  fuera, debajo. A 2.5 px por píxel del dibujo en el teléfono de 360 (300×420, criatura de 160 px) y a 3 donde caben (360×504, 192 px).
+  Entera y sin deslizar en 360×740. Arriba, etapa, nombre y rareza; abajo, leyenda, experiencia, las tres etapas y la fecha.
+- La tira de etapas cambia la criatura y suena en su tono; las que faltan son siluetas deshabilitadas. «Evolucionar» sale aunque no
+  esté equipada.
+- **Marco**: un metal por rareza (`--metal`, `--halo`, `--foil`): plata mate, zafiro con vetas, prisma violeta, y oro con magenta y halo.
+- **Destello**: cruza una vez (menos de 1 s) al abrirla y al tocar a la criatura. **Inclinación**: hasta 6° y solo con ratón; el
+  reflejo va detrás de la criatura y del texto. Al cursor lo escucha `.pet-card-spot`, que no se inclina: si fuera la carta, temblaría.
+- **Sin descubrir**: marco de su rareza, niebla, silueta de la etapa 1 y `???`. Con movimiento reducido no hay entrada, destello ni inclinación.
 
 ### Gestos
 
@@ -521,6 +533,12 @@ Micro-gestos al azar sobre los mismos sprites, con `Element.animate()` y solo `t
 - **Redibujar un hábitat**: editar `scripts/habitats/scenes/<especie>.py` y ejecutar `python scripts/generate_habitats.py <especie>`
   (`--check` para no escribir). Detrás de la criatura va oscuro y casi liso: revisa luz, detalle y contraste contra sus tres
   etapas. Sin argumentos deja `habitats-15.png` y `habitats-con-bestias.png` en `.impeccable/capturas/bestiario-habitats/`.
+- **Fondos de las cartas**: `assets/habitats-card/<especie>.webp`, 120×168. La criatura pisa la fila 104, en las columnas 28 a 91. Arriba
+  (filas 0 a 32) va el nombre y abajo (de la 112) la leyenda: masas tranquilas, nada que brille. Lo que cuenta el lugar, a los lados y
+  entre las filas 12 y 50.
+- **Redibujar una**: editar `scripts/habitats/cards/<especie>.py` y ejecutar `python scripts/generate_card_art.py <especie>` (`--check` para no
+  escribir). Mide lo mismo que los hábitats. Sin argumentos deja `fullart-15.png` y `fullart-fondos.png` en `.impeccable/capturas/fullart-tienda/`.
+  Los colores del marco están repetidos en `FRAMES`, solo para esa lámina.
 - Las hojas de contacto quedan en `.impeccable/capturas/bestiario-refs/`. `node tests/screenshots-bestiario.mjs`
   revisa la galería con axe y deja ahí sus capturas; no necesita base de datos.
 
@@ -534,9 +552,16 @@ repaso, las probabilidades o las evoluciones. Las reglas están en «Tienda y Po
 - El servidor hace las cuentas (`private.star_blocks()`); `starBlocks()` solo las explica.
 - **Se entra** desde la tarjeta «Tienda» del inicio y el enlace del Bestiario, junto a «Probabilidades». Arriba siguen siendo tres pestañas.
 - **El saldo** se queda fijo arriba a la derecha. Violeta y dorado es solo del Polvo Estelar; el celeste, de la Esencia.
-- **Confirmar** es en el mismo sitio, en dos pasos, sin diálogos: Polvo y premio real pesan lo mismo, ninguno se recomienda.
-- Lo que no alcanza dice «Te faltan 15», con `aria-disabled` para que se pueda leer con el teclado.
-- **Un cofre comprado** se abre ahí mismo con el diálogo y los sonidos de siempre, o se deja en el Bestiario.
+- **Un artículo** son dos botones hermanos: el de arriba (nombre y dibujo) abre su información; el del precio compra. En la tarjeta no
+  va ningún otro texto. No anidarlos.
+- **Información**: la frase de un cofre sale de sus pesos reales (`oddsPhrase()`), con las cuatro probabilidades, el seguro y su propio
+  botón de compra. La tabla completa está en la «i» de Cofres y en el Bestiario.
+- **Sin saldo** el precio se apaga pero **no lleva `disabled`**: al tocarlo sale `Te faltan 25` 2.2 s (`glance()`). Repetir reinicia el
+  mismo aviso. Dentro de una ventana, el aviso es el de esa ventana: lo de atrás no se lee en voz alta.
+- **Comprar siempre confirma** en una ventana con el costo y el saldo de antes y después. El foco empieza en «Cancelar».
+- **Un cofre comprado se abre en ese momento** con el diálogo y los sonidos de siempre: no se puede dejar para después. Si se corta la
+  conexión, sigue suyo y avisa en el inicio y en el Bestiario.
+- Las opciones de la tarjeta de 10 estrellas confirman en su lugar, sin ventana, y pesan lo mismo: ninguna se recomienda.
 - Precios y textos de los artículos vienen de `shop_items`.
 
 ## Capturas
@@ -550,7 +575,8 @@ con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vi
 `.impeccable/capturas/tarjetas-clases/`; con `bestiario-habitats`, en
 `.impeccable/capturas/bestiario-habitats/`; con `tienda-polvo-estelar`, en
 `.impeccable/capturas/tienda-polvo-estelar/`; con `inicio-familiar-niveles`, en
-`.impeccable/capturas/inicio-familiar-niveles/` (mide en los píxeles que ningún hábitat deje ver su orilla). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
+`.impeccable/capturas/inicio-familiar-niveles/` (mide en los píxeles que ningún hábitat deje ver su orilla); con `fullart-tienda`, en
+`.impeccable/capturas/fullart-tienda/` (cartas y Tienda). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
 alumno los usa.
 YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
@@ -584,11 +610,11 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
 - No hay `favicon.ico`; todas las páginas declaran `star.webp` como icono.
 - Al publicar en otro dominio hay que sumarlo al secreto `ALLOWED_ORIGINS` de `admin-students`; si no,
   el panel no puede crear, dar de baja ni borrar alumnos.
-- El profesor confirmó el 26 de diciembre de 2026 que ya aplicó en el proyecto real las migraciones hasta
-  `20261227120000_admin_sandbox.sql`. Falta `20261228120000_tienda_polvo_estelar.sql`, que va **antes** de publicar la Tienda.
+- El profesor confirmó el 27 de diciembre de 2026 que ya aplicó en el proyecto real todas las migraciones, hasta
+  `20261228120000_tienda_polvo_estelar.sql`.
   `migration list --remote` lo dice con certeza.
 - Una variable de tipo «Fracción» con denominador mínimo negativo hace fallar la tarjeta («Invalid argument»). Es anterior a
   los formatos nuevos.
-- `node --test` cubre los formatos de tarjeta, los niveles, las cuentas de la Tienda, los enlaces de YouTube, el repaso, la elección de voz, la
+- `node --test` cubre los formatos de tarjeta, los niveles, las cuentas de la Tienda, el aviso breve, la inclinación de la carta, los enlaces de YouTube, el repaso, la elección de voz, la
   regla de usuario, los errores, los datos del alumno, la cola de envíos y lo que el panel calcula
   (mazos, reglas, tarjetas). De la interfaz contra Supabase solo quedan en el repositorio las capturas.

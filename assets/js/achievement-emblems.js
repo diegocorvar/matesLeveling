@@ -129,6 +129,11 @@ const DATE = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', y
 /** «23 de diciembre de 2026», en el día de Ciudad de México. */
 export const unlockedDay = (instant) => DATE.format(new Date(instant));
 
+const SHORT_DATE = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City' });
+
+/** «23 dic 2026», para donde no cabe la larga. */
+export const shortDay = (instant) => SHORT_DATE.format(new Date(instant)).replace('.', '');
+
 /** Los obtenidos, del más reciente al más antiguo. */
 export function recentFirst(rows) {
     return rows.filter((row) => row.unlocked_at)

@@ -23,10 +23,38 @@ export function starBlocks(available, size = STARS_PER_CARD) {
     return { ready: Math.floor(stars / size), current: stars % size, missing: size - (stars % size) };
 }
 
-/** Si alcanza para algo, y si no, qué dice su botón: «Te faltan 15». */
+/** Si alcanza para algo, y si no, qué dice el aviso al tocarlo: «Te faltan 15». left: lo que quedaría. */
 export function affordable(price, balance) {
     const missing = Math.max(0, price - balance);
-    return { ok: missing === 0, missing, label: missing ? `Te ${plural(missing, 'falta', 'faltan')} ${missing}` : 'Comprar' };
+    return { ok: missing === 0, missing, left: Math.max(0, balance - price), label: missing ? `Te ${plural(missing, 'falta', 'faltan')} ${missing}` : '' };
+}
+
+/** Lo que se lee del botón, que solo muestra el icono y el precio. */
+export function buyLabel({ title, price_stardust: price }, balance) {
+    const { label } = affordable(price, balance);
+    return `Comprar ${title} por ${price} de Polvo Estelar.${label ? ` ${label}.` : ''}`;
+}
+
+/**
+ * Las probabilidades de un cofre dichas en una frase, a partir de sus pesos (que suman 100): se dice lo mejor que se
+ * puede prometer sin exagerar.
+ */
+export function oddsPhrase({ common, rare, epic, mythic }) {
+    const total = common + rare + epic + mythic;
+    const tenths = (part) => {
+        const exact = 10 * part / total;
+        return `${Number.isInteger(exact) ? '' : 'Casi '}${Math.ceil(exact)} de cada 10`;
+    };
+    if (!common) return 'Nunca trae comunes.';
+    if (epic + mythic >= 0.3 * total) return `${tenths(epic + mythic)} son épicas o míticas.`;
+    if (common < total / 2) return 'Más de la mitad son raras o mejores.';
+    return `${tenths(common)} criaturas son comunes.`;
+}
+
+/** Lo que tiene de bueno un paquete de esencia, según su descripción en la base. */
+export function essenceNote({ description }) {
+    if (description.startsWith('+')) return `${description} de Esencia por el mismo Polvo`;
+    return description.startsWith('Etapa') ? `Equivale a ${description}` : '';
 }
 
 /** Lo que el alumno lee de una tarjeta que ya canjeó. */

@@ -11,8 +11,9 @@ const ICONS = '<svg class="pause-on" viewBox="0 0 24 24" aria-hidden="true" focu
     + '<svg class="pause-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4.500v15l11.500-7.500z"/></svg>';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-/** ¿Se pueden mover? Ni en pausa, ni con movimiento reducido (del sistema, o el que imitan los recorridos de dev/). */
-const allowed = () => !reducedMotion.matches && document.body.dataset.motion !== 'reduced' && document.documentElement.dataset.pets !== 'paused';
+/** ¿Puede haber movimiento? No si se pidió reducirlo (en el sistema, o el que imitan los recorridos de dev/). Las criaturas, además, tampoco en pausa. */
+export const canAnimate = () => !reducedMotion.matches && document.body.dataset.motion !== 'reduced';
+const allowed = () => canAnimate() && document.documentElement.dataset.pets !== 'paused';
 
 /* ---------- Un gesto ---------- */
 

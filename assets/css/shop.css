@@ -1,6 +1,7 @@
 /*
- * «Tienda»: arriba el saldo, siempre a la vista; las estrellas, los cofres en su repisa y la esencia en una
- * lista. Todo plano. El violeta con dorado es solo del Polvo Estelar (styles.css); el celeste, de la Esencia.
+ * «Tienda»: arriba el saldo, siempre a la vista; las estrellas, los cofres y la esencia. Cada artículo es una
+ * tarjeta con su nombre, su dibujo y un solo botón con el precio; lo demás se lee al tocarla. El violeta con dorado
+ * es solo del Polvo Estelar (styles.css); el celeste, de la Esencia.
  */
 
 /* el encabezado se queda arriba: que no tape lo que recibe el foco */
@@ -64,12 +65,6 @@ html {
     color: var(--color-text-muted);
     font-size: 0.9375rem;
     text-wrap: pretty;
-}
-
-.shop-note a {
-    color: #a3aeff;
-    font-weight: 700;
-    text-underline-offset: 0.2em;
 }
 
 .shop[aria-busy='true'] p[data-load] {
@@ -292,83 +287,186 @@ html {
     min-height: 2.75rem;
 }
 
-.link-button {
-    min-height: 2.75rem;
+/* discreto, pero con 44 px para el dedo */
+.info-button {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-right: calc(var(--space-2) * -1);
     border: 0;
+    border-radius: 50%;
     background: none;
-    color: #a3aeff;
-    font: inherit;
-    font-size: 0.9375rem;
-    font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
     cursor: pointer;
     touch-action: manipulation;
 }
 
-.price {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    color: #ffe3a3;
-    font-size: 1.0625rem;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-}
-
-.purchase button {
-    padding-inline: var(--space-3);
-    line-height: 1.2;
-}
-
-/* no alcanza: apagado, pero se lee */
-.button-short {
-    min-height: 2.75rem;
-    border: 0;
-    border-radius: 0.75rem;
-    background: #2e2e2e;
+.info-button span {
+    display: grid;
+    place-items: center;
+    width: 1.625rem;
+    height: 1.625rem;
+    border: 2px solid var(--color-text-muted);
+    border-radius: 50%;
     color: var(--color-text-muted);
-    font: inherit;
-    font-weight: 700;
-    cursor: default;
+    font: 800 1rem/1 Georgia, serif;
 }
 
-.shop button[aria-disabled='true']:not(.button-short) {
-    opacity: 0.6;
-    cursor: progress;
-}
+/* ---------- Artículos ---------- */
 
-.chest-grid {
+/* el color de cada cofre, el de su dibujo */
+.tier-pergamino { --tier: #d9a066; }
+.tier-cuarzo { --tier: #86c5ea; }
+.tier-astral { --tier: #a884ff; }
+.tier-mitico { --tier: #ffc95e; }
+.tier-essence { --tier: var(--color-essence); }
+
+.chest-grid,
+.essence-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-5) var(--space-4);
+    gap: var(--space-3);
     margin-top: var(--space-2);
     list-style: none;
 }
 
-.chest-item {
+.essence-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+
+.item {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
     min-width: 0;
+    padding: var(--space-3);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--tier, #999) 11%, var(--color-surface));
 }
 
-.chest-item .pedestal {
-    --u: 2px;
-    margin-bottom: var(--space-2);
-    padding-block: var(--space-3) var(--space-2);
-}
-
-.chest-item .shop-note {
-    font-size: 0.875rem;
-}
-
-.chest-item .purchase {
-    display: grid;
+.item-face {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--space-2);
-    /* los botones de una fila, a la misma altura */
-    margin-top: auto;
-    padding-top: var(--space-2);
+    padding: 0 0 var(--space-3);
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* dos renglones siempre: todos los cofres quedan a la misma altura */
+.item-name {
+    display: grid;
+    place-items: center;
+    min-height: 2.5em;
+    font-weight: 800;
+    line-height: 1.25;
+    text-align: center;
+    text-wrap: balance;
+}
+
+.item-art {
+    --u: 2px;
+    position: relative;
+    display: grid;
+    place-items: center;
+    isolation: isolate;
+}
+
+/* un halo suave del color de su nivel */
+.item-art::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -14%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--tier, #999) 42%, transparent), transparent);
+}
+
+.item-art .essence-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-block: 0.75rem;
+}
+
+.item-art[data-pile='2'] .essence-icon {
+    width: 2.875rem;
+    height: 2.875rem;
+    margin-block: 0.4375rem;
+}
+
+.item-art[data-pile='3'] .essence-icon {
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-block: 0.125rem;
+}
+
+.price-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: 0.75rem;
+    background: var(--color-primary);
+    box-shadow: 0 4px 0 var(--color-primary-shadow);
+    color: #fff;
+    font: inherit;
+    font-size: 1.25rem;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.price-button .stardust-icon {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+.price-button:active {
+    box-shadow: 0 2px 0 var(--color-primary-shadow);
+    translate: 0 2px;
+}
+
+/* no alcanza: apagado, pero se lee y responde */
+.price-button.is-short {
+    background: #41414c;
+    box-shadow: 0 4px 0 #2a2a32;
+    color: #dcdce4;
+}
+
+.is-short .stardust-icon {
+    opacity: 0.7;
+}
+
+.essence-grid .item {
+    padding: var(--space-3) var(--space-2) var(--space-2);
+}
+
+.essence-grid .item-name {
+    font-size: 0.9375rem;
+}
+
+.essence-grid .price-button {
+    font-size: 1.125rem;
+}
+
+.shop button[aria-disabled='true'],
+.shop-dialog button[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: progress;
 }
 
 .essence-owned {
@@ -378,52 +476,126 @@ html {
     font-variant-numeric: tabular-nums;
 }
 
-.essence-list {
-    margin-top: var(--space-3);
-    list-style: none;
-}
+/* ---------- Ventanas ---------- */
 
-.essence-item {
+.shop-dialog[open] {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 var(--space-3);
-    padding-block: var(--space-3);
-    border-top: 1px solid var(--color-border);
-}
-
-.essence-item .shop-note {
-    grid-column: 1;
-    font-size: 0.875rem;
-}
-
-.essence-item .purchase {
-    display: flex;
-    grid-area: 1 / 2 / span 2;
-    align-items: center;
+    justify-items: center;
     gap: var(--space-3);
 }
 
-/* cabe «Te faltan 100» en un renglón, y a su lado el nombre entero a 360 px */
-.essence-item .purchase > button {
-    width: 7rem;
-    padding-inline: var(--space-1);
+.shop-dialog > .item-art {
+    --u: 3px;
+    margin-block: var(--space-3) var(--space-1);
 }
 
-/* la pregunta baja a su propio renglón */
-.essence-item .purchase.is-asking {
+.shop-dialog > .item-art .essence-icon {
+    width: 5rem;
+    height: 5rem;
+    margin: var(--space-2);
+}
+
+.shop-dialog h2 {
+    font-size: 1.375rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.item-phrase {
+    font-weight: 700;
+    text-wrap: balance;
+}
+
+.item-note {
+    color: var(--tier);
+    font-weight: 700;
+}
+
+.odds-list {
     display: grid;
-    grid-area: auto / 1 / auto / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    width: 100%;
+    list-style: none;
+}
+
+.odds-list li {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr) 3.25rem;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--rarity);
+    font-weight: 800;
+    text-align: left;
+}
+
+.odds-list i {
+    height: 0.5rem;
+    border-radius: 999px;
+    background: linear-gradient(var(--rarity) 0 0) no-repeat 0 0 / calc(var(--part) * 100%) 100%, #38383e;
+}
+
+.odds-list b {
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.odds-list .is-never {
+    color: var(--color-text-muted);
+}
+
+.shop-dialog .dialog-actions {
+    width: 100%;
     margin-top: var(--space-2);
 }
 
-.essence-item .is-asking > button {
-    width: auto;
+.shop-dialog .dialog-actions button {
+    padding-inline: var(--space-2);
 }
 
-.essence-item .is-asking .confirm-question {
-    grid-column: 1 / -1;
+/* «Confirmar compra» en un renglón */
+.shop-dialog.is-confirm .dialog-actions {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+}
+
+.bill {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    color: #ffe3a3;
+    font-weight: 700;
+}
+
+.bill b {
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.shop-dialog .shop-note b {
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .shop-dialog[open] {
+        animation: window-in 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* tres latidos y se queda quieto */
+    .shop-dialog > .item-art > * {
+        animation: item-beat 0.9s 0.25s ease-in-out 3;
+    }
+}
+
+@keyframes window-in {
+    from { opacity: 0; scale: 0.94; }
+}
+
+@keyframes item-beat {
+    30% { translate: 0 -6px; }
+    60% { translate: 0 0; }
 }
 
 .shop :focus-visible {
@@ -438,7 +610,16 @@ html {
         background: #434dd0;
     }
 
-    .link-button:hover {
+    .price-button:not(.is-short):hover {
+        background: #434dd0;
+    }
+
+    .item-face:hover .item-art {
+        filter: brightness(1.15);
+    }
+
+    .info-button:hover span {
+        border-color: var(--color-text);
         color: var(--color-text);
     }
 }
@@ -447,33 +628,23 @@ html {
 
 @media (min-width: 56rem) {
     .shop {
-        display: grid;
-        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-        grid-template-rows: auto auto 1fr;
-        gap: var(--space-6) 3.5rem;
-        max-width: 60rem;
+        max-width: 54rem;
     }
 
-    .shop-head {
-        grid-column: 1 / -1;
+    .chest-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--space-4);
     }
 
-    /* a la altura de «Cofres», que comparte renglón con un botón */
-    .stars h2 {
-        display: flex;
-        align-items: center;
-        min-height: 2.75rem;
+    .chest-grid .item-art {
+        --u: 3px;
     }
 
-    .stars {
-        grid-area: 2 / 1;
+    .chest-grid .item-name {
+        min-height: 1.25em;
     }
 
-    .chest-shelf {
-        grid-area: 2 / 2 / span 2;
-    }
-
-    .essence-shelf {
-        grid-area: 3 / 1;
+    .essence-grid {
+        gap: var(--space-4);
     }
 }
