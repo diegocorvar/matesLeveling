@@ -116,6 +116,25 @@ En `audio.js` la elección de voz y la cola son funciones puras (se pueden proba
 - En el estudio las fórmulas usan `\displaystyle` (fracciones a tamaño completo).
   KaTeX 0.19 nombra sus bloques `.katex-base`, no `.base`.
 
+## Inicio en tablet y computadora
+
+Solo `index.html` (`.home-page`); las demás páginas siguen siendo una columna. Las reglas están juntas en `styles.css`, en
+«Inicio en tablet y computadora», y todas son `min-width`: **el teléfono no cambia**.
+
+| Ancho | Composición |
+|---|---|
+| hasta 699 px | Una columna de 26rem. `.home-identity` y `.home-progress` son `display: contents` |
+| 700 a 959 px | Una columna de 44rem (704 px). Tienda y clases, estrellas y Perfects, semana y puntos, de dos en dos |
+| desde 960 px | 70rem (1120 px) en dos columnas: `.home-identity` (22.5rem; 25rem desde 1200) y `.home-progress`. El aviso de novedades, a todo lo ancho |
+
+- **El HTML no se reordena por ancho**: foto, saludo, estudiar, familiar, Tienda, clases, rango, cifras y logros. En computadora la columna
+  derecha enseña rango y cifras antes que la Tienda y las clases, con `order`. Sirve porque lo que recibe el foco se sigue viendo en el
+  mismo orden: algo nuevo que se pueda enfocar y se mueva con `order` tiene que mantenerlo. Nunca `tabindex` positivo.
+- **Familiar**: a 2× hasta 959 px y **a 3× desde 960** (192 px). El hábitat de 480×288 se recorta por los lados a lo que dé la columna;
+  como el fundido es de la caja recortada, las orillas siguen siendo el fondo. Solo escalas enteras.
+- **Las pestañas** miden y caen donde en las demás páginas; en el inicio solo su línea llega a las orillas del contenedor.
+- Sin familiar (vista previa de rangos) no sale la línea divisoria de la columna izquierda.
+
 ## Alumno conectado a Supabase
 
 - **El servidor manda**: puntos, repaso, premios, tope diario y tipo de sesión. El navegador solo
@@ -480,7 +499,7 @@ faltar. Las reglas, las probabilidades y el seguro están en «Bestiario y cofre
   3, en total. Una repetida da esencia (10, 20, 40, 80), que se invierte 1 a 1.
 - Las especies sin descubrir llegan sin nombre: se ven en silueta, con `???` y su rareza, en un pedestal liso `#2a2a2a`. Nunca
   se enseña su hábitat, tampoco en su ficha.
-- **En el inicio no lleva caja**: la escena entera (320×192, criatura a 2×) se funde con `#191919` en sus cuatro orillas. Son
+- **En el inicio no lleva caja**: la escena entera (320×192, criatura a 2×; en computadora, a 3×) se funde con `#191919` en sus cuatro orillas. Son
   degradados del color de fondo sobre el hábitat (`.familiar-art .habitat::after`), no una máscara. Debajo: nombre, especie y etapa,
   barra, cofres solo si hay, y el botón «Abrir Bestiario» con su tomo (SVG propio en `index.html`). Sin criaturas, el cofre de Pergamino.
 - Los nombres salen de la base; el dibujo se elige por su llave. La rareza de una criatura es común, rara, épica o
@@ -588,7 +607,9 @@ con `sonidos-cofre`, en `.impeccable/capturas/sonidos-cofre/`; con `bestiario-vi
 `.impeccable/capturas/tienda-polvo-estelar/`; con `inicio-familiar-niveles`, en
 `.impeccable/capturas/inicio-familiar-niveles/` (mide en los píxeles que ningún hábitat deje ver su orilla); con `fullart-tienda`, en
 `.impeccable/capturas/fullart-tienda/` (cartas y Tienda); con `fullart-desbloqueo-nivel`, en
-`.impeccable/capturas/fullart-desbloqueo-nivel/` (la carta al salir de un cofre y la subida de nivel). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
+`.impeccable/capturas/fullart-desbloqueo-nivel/` (la carta al salir de un cofre y la subida de nivel); con `inicio-escritorio`, en
+`.impeccable/capturas/inicio-escritorio/` (el inicio a 360, 390, 768, 1024, 1280 y 1440 px: composición, orden de Tab, hábitats a 3×
+y las demás páginas a 1280). En `tarjetas-clases` el profesor crea las tarjetas y los videos en el panel y un
 alumno los usa.
 YouTube es imitado en todas las capturas.
 Con otro `ARNES_PORT` caben varias corridas a la vez.
@@ -606,7 +627,7 @@ Con otro `ARNES_PORT` caben varias corridas a la vez.
   ni menciones a IA en ningún mensaje.
 - Al tocar interfaz usar las skills `frontend-design`, `impeccable` (modo herramienta) y
   `design:accessibility-review`.
-- Verificar en **360 px, 390 px y 1280 px** y auditar con axe: **0 infracciones WCAG 2.2 AA**
+- Verificar en **360 px, 390 px y 1280 px** (`index.html`, también en 768, 1024 y 1440) y auditar con axe: **0 infracciones WCAG 2.2 AA**
   en `login.html`, `index.html`, `study.html`, `cards.html`, `achievements.html`, `pets.html`, `shop.html`, `lessons.html` y `admin.html`,
   sin errores propios en consola.
 - **No añadir enlaces visibles a `admin.html` desde las páginas del alumno.**

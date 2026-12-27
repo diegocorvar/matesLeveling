@@ -1032,6 +1032,210 @@ h2 {
     outline-offset: 2px;
 }
 
+/* ---------- Inicio en tablet y computadora ---------- */
+
+/*
+ * El teléfono es el diseño de arriba, sin cambios: estos dos grupos no pintan nada y sus hijos siguen siendo
+ * los de la columna. Desde 700 px las tarjetas van de dos en dos; desde 960 px los grupos son dos columnas.
+ */
+.home-identity,
+.home-progress {
+    display: contents;
+}
+
+@media (min-width: 700px) {
+    /* la barra y la página comparten ancho y margen */
+    .home-page {
+        --home-width: 44rem;
+        --home-gutter: var(--space-5);
+    }
+
+    /*
+     * Las pestañas miden y caen donde en las demás páginas, para que no salten al cambiar de una a otra:
+     * solo la línea llega a las orillas del contenido.
+     */
+    .home-page .site-nav {
+        grid-template-columns: repeat(3, calc((26rem - 2 * var(--space-5)) / 3));
+        justify-content: center;
+        max-width: var(--home-width);
+        padding-inline: var(--home-gutter);
+        background: linear-gradient(var(--color-border), var(--color-border)) bottom / 100% 2px no-repeat content-box;
+    }
+
+    .home-page .student-home {
+        max-width: var(--home-width);
+        padding-inline:
+            max(var(--home-gutter), env(safe-area-inset-left))
+            max(var(--home-gutter), env(safe-area-inset-right));
+    }
+
+    /* el aviso en un renglón: a todo lo ancho, el botón sería una franja */
+    .student-home .news {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .student-home .news .big-button {
+        grid-column: auto;
+        min-width: 11rem;
+    }
+
+    .student-home .welcome-message-container h1 {
+        text-wrap: balance;
+    }
+
+    /* el botón de estudiar y la pausa del familiar no se van a las orillas */
+    .student-home .study-session-container,
+    .student-home .familiar {
+        align-self: center;
+        width: min(100%, 26rem);
+    }
+
+    .home-progress {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-4);
+    }
+
+    .home-progress .stats-grid {
+        display: contents;
+    }
+
+    .home-progress .rank-container,
+    .home-progress .latest-container {
+        grid-column: 1 / -1;
+    }
+
+    .home-progress .week-container,
+    .home-progress .total-points-container {
+        grid-column: auto;
+    }
+
+    /* si de la Tienda y las clases solo llegó una, ocupa la fila */
+    .home-progress:has(> #shop-card[hidden]) > #lessons-card,
+    .home-progress:has(> #lessons-card[hidden]) > #shop-card {
+        grid-column: 1 / -1;
+    }
+
+    .home-progress .lessons-card {
+        gap: var(--space-3);
+    }
+
+    .home-progress .lessons-card-title {
+        text-wrap: balance;
+    }
+
+    /* cada pareja mide lo mismo: los títulos arriba y la cifra en medio de lo que sobre */
+    .home-progress .total-stars-container,
+    .home-progress .perfects-container,
+    .home-progress .week-container,
+    .home-progress .total-points-container {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .home-progress .total-points-container p {
+        margin-block: auto;
+    }
+
+    /* en media fila los cinco sellos se encogen antes que salirse */
+    .home-progress .week-days {
+        gap: var(--space-2);
+    }
+
+    .home-progress .seal {
+        flex: 0 1 2.5rem;
+        min-width: 0;
+        height: auto;
+        aspect-ratio: 1;
+    }
+
+    .home-progress .latest-list {
+        justify-content: space-evenly;
+    }
+
+    .home-progress .latest-list li {
+        flex-basis: 8rem;
+    }
+}
+
+@media (min-width: 960px) {
+    .home-page {
+        --home-width: 70rem;
+        --home-gutter: var(--space-6);
+        --identity: 22.5rem;
+    }
+
+    .home-page .student-home {
+        display: grid;
+        grid-template-columns: var(--identity) minmax(0, 1fr);
+        align-items: start;
+        align-content: start;
+        column-gap: var(--space-6);
+    }
+
+    .student-home > .preview-note,
+    .student-home > .news {
+        grid-column: 1 / -1;
+    }
+
+    .student-home > .preview-note {
+        justify-self: center;
+    }
+
+    .home-identity {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-5);
+    }
+
+    .student-home .study-session-container,
+    .student-home .familiar {
+        width: 100%;
+    }
+
+    /*
+     * La criatura a 3× (192 px). El hábitat, de 480×288, se recorta por los lados a lo que dé la columna;
+     * el fundido es de la caja recortada, así que sus cuatro orillas siguen siendo el fondo.
+     */
+    .student-home .familiar-art.scene {
+        --u: 3px;
+        width: 100%;
+        margin-inline: 0;
+    }
+
+    .student-home .familiar.is-empty .familiar-art {
+        --u: 3px;
+        height: 15rem;
+    }
+
+    /* sin familiar (vista previa de rangos, o si no llegó) la línea no separaría nada */
+    .home-identity:has(> .familiar[hidden]) > .section-divider {
+        display: none;
+    }
+
+    /*
+     * Rango y cifras primero; la Tienda y las clases, después. El HTML queda como en el teléfono: entre lo
+     * que recibe el foco (Tienda, clases, «Ver todos») el orden que se ve es el mismo.
+     */
+    .home-progress > .lessons-card {
+        order: 1;
+    }
+
+    .home-progress .latest-container {
+        order: 2;
+    }
+}
+
+@media (min-width: 1200px) {
+    .home-page {
+        --identity: 25rem;
+    }
+
+    .home-page .student-home {
+        column-gap: 2.5rem;
+    }
+}
+
 /* ---------- Aviso breve (actions.js) ---------- */
 
 .toast {
