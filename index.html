@@ -16,7 +16,7 @@
         integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
     <script type="module" src="./assets/js/home.js"></script>
 </head>
-<body class="student-page">
+<body class="student-page home-page">
     <nav class="site-nav" aria-label="Principal">
         <a href="./index.html" aria-current="page">Inicio</a>
         <a href="./achievements.html">Logros</a>
@@ -36,128 +36,133 @@
             </div>
             <button type="button" class="big-button" id="news-open" aria-describedby="news-title" aria-haspopup="dialog">Abrir</button>
         </section>
-        <button type="button" class="avatar" id="avatar" aria-label="Editar perfil" aria-haspopup="dialog">
-            <span class="avatar-disc">
-                <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="" width="512" height="512">
-            </span>
-            <span class="avatar-edit" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19zM13.5 7l3.5 3.5"/></svg>
-            </span>
-        </button>
-        <div class="welcome-message-container">
-            <h1 id="greeting" tabindex="-1" data-load>¡Hola!</h1>
+        <!-- En el teléfono estos dos grupos no pintan nada (display: contents); en computadora son las dos columnas. -->
+        <div class="home-identity">
+            <button type="button" class="avatar" id="avatar" aria-label="Editar perfil" aria-haspopup="dialog">
+                <span class="avatar-disc">
+                    <img class="profile-photo" src="./assets/icons/user-profile-photo.webp" alt="" width="512" height="512">
+                </span>
+                <span class="avatar-edit" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19zM13.5 7l3.5 3.5"/></svg>
+                </span>
+            </button>
+            <div class="welcome-message-container">
+                <h1 id="greeting" tabindex="-1" data-load>¡Hola!</h1>
+            </div>
+            <div class="study-session-container">
+                <p class="pending-cards" id="pending-cards" data-load></p>
+                <p class="study-detail" id="study-detail" hidden></p>
+                <a class="big-button" id="start-study-session-btn" href="./study.html">EMPEZAR A ESTUDIAR</a>
+            </div>
+            <hr class="section-divider">
+            <section class="familiar" id="familiar" aria-labelledby="familiar-title" hidden>
+                <h2 class="sr-only" id="familiar-title">Tu familiar</h2>
+                <button type="button" class="pet-pause" id="pet-pause" aria-label="Pausar animación" aria-pressed="false" hidden></button>
+                <div class="familiar-art" id="familiar-art"></div>
+                <p class="familiar-name" id="familiar-name"></p>
+                <p class="familiar-stage" id="familiar-stage"></p>
+                <div class="pet-bar" id="familiar-bar" role="progressbar" aria-label="Experiencia de tu familiar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+                <p class="familiar-hint" id="familiar-hint"></p>
+                <p class="familiar-chests" id="familiar-chests"></p>
+                <a class="bestiary-link" href="./pets.html">
+                    <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                        <!-- hojas y contratapa -->
+                        <path fill="#4a2b1a" d="M5 25h20.500v5H7.500A2.500 2.500 0 0 1 5 27.500Z"/>
+                        <path fill="#ead9b4" d="M7.500 25H25v3H7.500a1.500 1.500 0 0 1 0-3Z"/>
+                        <path fill="none" stroke="#b39a6b" stroke-width=".7" d="M8 26.500h17"/>
+                        <!-- tapa y lomo cosido -->
+                        <path fill="#8a5330" d="M7.500 2H24a2 2 0 0 1 2 2v21H5V4.500A2.500 2.500 0 0 1 7.500 2Z"/>
+                        <path fill="#5f3720" d="M7.500 2H9.500v23H5V4.500A2.500 2.500 0 0 1 7.500 2Z"/>
+                        <path fill="none" stroke="#e8b84f" stroke-width="1.300" stroke-linecap="round" d="M6.400 6.500h1.800M6.400 11h1.800M6.400 15.500h1.800M6.400 20h1.800"/>
+                        <!-- correa -->
+                        <path fill="#4a2b1a" d="M21 11.500h7v4.500h-7z"/>
+                        <!-- esquineras y broche -->
+                        <path fill="#e8b84f" d="M20.500 2H24a2 2 0 0 1 2 2v3.500ZM26 19.500V25h-5.500ZM25 10.500h4a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1h-4Z"/>
+                        <path fill="#4a2b1a" d="M27 12.300h1.200v2.900H27z"/>
+                        <!-- huella en relieve -->
+                        <circle cx="16.500" cy="13.700" r="6.200" fill="#4a2b1a" stroke="#e8b84f" stroke-width="1.200"/>
+                        <path fill="#ffd97a" d="M16.500 13.500c1.900 0 3.200 1.500 3.200 2.800 0 1.500-1.700 1.300-3.200 1.300s-3.200.2-3.200-1.300c0-1.300 1.300-2.800 3.200-2.800Z"/>
+                        <path fill="#ffd97a" d="M12.900 14.200a1 1.300 0 1 1 .01 0ZM15.100 12.400a1.050 1.500 0 1 1 .01 0ZM17.900 12.400a1.050 1.500 0 1 1 .01 0ZM20.100 14.200a1 1.300 0 1 1 .01 0Z"/>
+                    </svg>
+                    Abrir Bestiario
+                </a>
+            </section>
         </div>
-        <div class="study-session-container">
-            <p class="pending-cards" id="pending-cards" data-load></p>
-            <p class="study-detail" id="study-detail" hidden></p>
-            <a class="big-button" id="start-study-session-btn" href="./study.html">EMPEZAR A ESTUDIAR</a>
-        </div>
-        <hr class="section-divider">
-        <section class="familiar" id="familiar" aria-labelledby="familiar-title" hidden>
-            <h2 class="sr-only" id="familiar-title">Tu familiar</h2>
-            <button type="button" class="pet-pause" id="pet-pause" aria-label="Pausar animación" aria-pressed="false" hidden></button>
-            <div class="familiar-art" id="familiar-art"></div>
-            <p class="familiar-name" id="familiar-name"></p>
-            <p class="familiar-stage" id="familiar-stage"></p>
-            <div class="pet-bar" id="familiar-bar" role="progressbar" aria-label="Experiencia de tu familiar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
-            <p class="familiar-hint" id="familiar-hint"></p>
-            <p class="familiar-chests" id="familiar-chests"></p>
-            <a class="bestiary-link" href="./pets.html">
-                <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-                    <!-- hojas y contratapa -->
-                    <path fill="#4a2b1a" d="M5 25h20.500v5H7.500A2.500 2.500 0 0 1 5 27.500Z"/>
-                    <path fill="#ead9b4" d="M7.500 25H25v3H7.500a1.500 1.500 0 0 1 0-3Z"/>
-                    <path fill="none" stroke="#b39a6b" stroke-width=".7" d="M8 26.500h17"/>
-                    <!-- tapa y lomo cosido -->
-                    <path fill="#8a5330" d="M7.500 2H24a2 2 0 0 1 2 2v21H5V4.500A2.500 2.500 0 0 1 7.500 2Z"/>
-                    <path fill="#5f3720" d="M7.500 2H9.500v23H5V4.500A2.500 2.500 0 0 1 7.500 2Z"/>
-                    <path fill="none" stroke="#e8b84f" stroke-width="1.300" stroke-linecap="round" d="M6.400 6.500h1.800M6.400 11h1.800M6.400 15.500h1.800M6.400 20h1.800"/>
-                    <!-- correa -->
-                    <path fill="#4a2b1a" d="M21 11.500h7v4.500h-7z"/>
-                    <!-- esquineras y broche -->
-                    <path fill="#e8b84f" d="M20.500 2H24a2 2 0 0 1 2 2v3.500ZM26 19.500V25h-5.500ZM25 10.500h4a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1h-4Z"/>
-                    <path fill="#4a2b1a" d="M27 12.300h1.200v2.900H27z"/>
-                    <!-- huella en relieve -->
-                    <circle cx="16.500" cy="13.700" r="6.200" fill="#4a2b1a" stroke="#e8b84f" stroke-width="1.200"/>
-                    <path fill="#ffd97a" d="M16.500 13.500c1.900 0 3.200 1.500 3.200 2.800 0 1.500-1.700 1.300-3.200 1.300s-3.200.2-3.200-1.300c0-1.300 1.300-2.800 3.200-2.800Z"/>
-                    <path fill="#ffd97a" d="M12.900 14.200a1 1.300 0 1 1 .01 0ZM15.100 12.400a1.050 1.500 0 1 1 .01 0ZM17.900 12.400a1.050 1.500 0 1 1 .01 0ZM20.100 14.200a1 1.300 0 1 1 .01 0Z"/>
-                </svg>
-                Abrir Bestiario
+        <div class="home-progress">
+            <a class="lessons-card shop-card" id="shop-card" href="./shop.html" hidden>
+                <span class="shop-card-icon" id="shop-icon"></span>
+                <span class="lessons-card-text">
+                    <span class="lessons-card-title">Tienda</span>
+                    <span class="shop-card-ready" id="shop-ready" hidden></span>
+                    <span class="lessons-card-count" id="shop-balance"></span>
+                </span>
             </a>
-        </section>
-        <a class="lessons-card shop-card" id="shop-card" href="./shop.html" hidden>
-            <span class="shop-card-icon" id="shop-icon"></span>
-            <span class="lessons-card-text">
-                <span class="lessons-card-title">Tienda</span>
-                <span class="shop-card-ready" id="shop-ready" hidden></span>
-                <span class="lessons-card-count" id="shop-balance"></span>
-            </span>
-        </a>
-        <a class="lessons-card" id="lessons-card" href="./lessons.html" hidden>
-            <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-                <rect x="4" y="9" width="40" height="30" rx="7"/>
-                <path d="M20 17.5v13L31 24z"/>
-            </svg>
-            <span class="lessons-card-text">
-                <span class="lessons-card-title">Clases y repaso</span>
-                <span class="lessons-card-count" id="lessons-count"></span>
-            </span>
-        </a>
-        <section class="rank-container">
-            <h2>Rango</h2>
-            <div class="rank-card" id="rank-card">
-                <p class="rank-name" id="rank-name" data-load></p>
-                <div class="rank-bar" id="rank-bar">
-                    <div class="rank-track">
-                        <div class="rank-progress" id="rank-progress-bar" role="progressbar" aria-label="Progreso al siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="--rank-progress: 0;">
-                            <span class="rank-progress-well"><span class="rank-progress-fill"></span></span>
+            <a class="lessons-card" id="lessons-card" href="./lessons.html" hidden>
+                <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                    <rect x="4" y="9" width="40" height="30" rx="7"/>
+                    <path d="M20 17.5v13L31 24z"/>
+                </svg>
+                <span class="lessons-card-text">
+                    <span class="lessons-card-title">Clases y repaso</span>
+                    <span class="lessons-card-count" id="lessons-count"></span>
+                </span>
+            </a>
+            <section class="rank-container">
+                <h2>Rango</h2>
+                <div class="rank-card" id="rank-card">
+                    <p class="rank-name" id="rank-name" data-load></p>
+                    <div class="rank-bar" id="rank-bar">
+                        <div class="rank-track">
+                            <div class="rank-progress" id="rank-progress-bar" role="progressbar" aria-label="Progreso al siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="--rank-progress: 0;">
+                                <span class="rank-progress-well"><span class="rank-progress-fill"></span></span>
+                            </div>
                         </div>
                     </div>
+                    <p class="points-to-next" id="points-to-next" data-load></p>
+                    <p class="next-rank" id="next-rank">Siguiente rango: <span id="next-rank-name" data-load></span></p>
+                    <div class="level" id="level">
+                        <p class="level-badge" id="level-badge">Nivel</p>
+                        <div class="level-bar" id="level-bar" role="progressbar" aria-label="Progreso al siguiente nivel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+                        <p class="level-hint" id="level-hint"></p>
+                    </div>
                 </div>
-                <p class="points-to-next" id="points-to-next" data-load></p>
-                <p class="next-rank" id="next-rank">Siguiente rango: <span id="next-rank-name" data-load></span></p>
-                <div class="level" id="level">
-                    <p class="level-badge" id="level-badge">Nivel</p>
-                    <div class="level-bar" id="level-bar" role="progressbar" aria-label="Progreso al siguiente nivel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
-                    <p class="level-hint" id="level-hint"></p>
-                </div>
+            </section>
+            <div class="stats-grid">
+                <section class="total-stars-container">
+                    <h2>Estrellas totales:</h2>
+                    <div class="stat-value">
+                        <img class="star-icon" src="./assets/icons/star.webp" alt="" width="512" height="512">
+                        <span class="stars-amount" id="stars-amount" data-load></span>
+                    </div>
+                    <p class="stat-hint" id="stars-hint" data-load></p>
+                </section>
+                <section class="perfects-container">
+                    <h2>Perfects:</h2>
+                    <div class="stat-value">
+                        <svg class="perfect-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <circle cx="12" cy="12" r="11" fill="currentColor"/>
+                            <path d="M7 12.5l3.5 3.5L17 9" fill="none" stroke="#191919" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span class="perfects-amount" id="perfects-amount" data-load></span>
+                    </div>
+                    <p class="stat-hint" id="perfects-hint" data-load></p>
+                </section>
+                <section class="week-container">
+                    <h2>Esta semana: <b><span id="week-stars" data-load></span> / 2</b> estrellas</h2>
+                    <ol class="week-days" id="week-days" aria-label="Días activos de lunes a viernes"></ol>
+                    <p class="stat-hint" id="week-hint" data-load></p>
+                </section>
+                <section class="total-points-container">
+                    <h2>Puntos totales:</h2>
+                    <p id="points-amount" data-load></p>
+                </section>
+                <section class="latest-container" id="latest" aria-labelledby="latest-title" hidden>
+                    <h2 id="latest-title">Últimos logros</h2>
+                    <ul class="latest-list" id="latest-list"></ul>
+                    <p class="stat-hint" id="latest-empty">Aún no tienes ninguno. El primero se gana estudiando.</p>
+                    <a class="latest-all" id="latest-all" href="./achievements.html"></a>
+                </section>
             </div>
-        </section>
-        <div class="stats-grid">
-            <section class="total-stars-container">
-                <h2>Estrellas totales:</h2>
-                <div class="stat-value">
-                    <img class="star-icon" src="./assets/icons/star.webp" alt="" width="512" height="512">
-                    <span class="stars-amount" id="stars-amount" data-load></span>
-                </div>
-                <p class="stat-hint" id="stars-hint" data-load></p>
-            </section>
-            <section class="perfects-container">
-                <h2>Perfects:</h2>
-                <div class="stat-value">
-                    <svg class="perfect-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <circle cx="12" cy="12" r="11" fill="currentColor"/>
-                        <path d="M7 12.5l3.5 3.5L17 9" fill="none" stroke="#191919" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    <span class="perfects-amount" id="perfects-amount" data-load></span>
-                </div>
-                <p class="stat-hint" id="perfects-hint" data-load></p>
-            </section>
-            <section class="week-container">
-                <h2>Esta semana: <b><span id="week-stars" data-load></span> / 2</b> estrellas</h2>
-                <ol class="week-days" id="week-days" aria-label="Días activos de lunes a viernes"></ol>
-                <p class="stat-hint" id="week-hint" data-load></p>
-            </section>
-            <section class="total-points-container">
-                <h2>Puntos totales:</h2>
-                <p id="points-amount" data-load></p>
-            </section>
-            <section class="latest-container" id="latest" aria-labelledby="latest-title" hidden>
-                <h2 id="latest-title">Últimos logros</h2>
-                <ul class="latest-list" id="latest-list"></ul>
-                <p class="stat-hint" id="latest-empty">Aún no tienes ninguno. El primero se gana estudiando.</p>
-                <a class="latest-all" id="latest-all" href="./achievements.html"></a>
-            </section>
         </div>
     </main>
 

@@ -2811,10 +2811,11 @@ for (const [name, who, level, hint, percent, xp, pet, about] of [
         await expectText(page, '#familiar-stage', pet);
         await expectText(page, '#familiar-hint', xp);
         await expectLevel(page, level, hint, percent);
-        same(await page.locator('#familiar-art .sprite').evaluate((node) => [node.offsetWidth, node.offsetHeight]), [128, 128]);
+        const side = size >= 960 ? 192 : 128;
+        same(await page.locator('#familiar-art .sprite').evaluate((node) => [node.offsetWidth, node.offsetHeight]), [side, side]);
         // centrados de verdad: el dibujo, sus textos y el botón
         const off = await page.locator('#familiar-art, #familiar-name, #familiar-bar, .bestiary-link').evaluateAll((nodes) => nodes.map((node) => {
-            const [box, main] = [node, document.querySelector('#home')].map((one) => one.getBoundingClientRect());
+            const [box, main] = [node, document.querySelector('#familiar')].map((one) => one.getBoundingClientRect());
             return Math.abs(box.left + box.width / 2 - main.left - main.width / 2);
         }));
         if (Math.max(...off) > 1) fail(`descentrado: ${off}`);
