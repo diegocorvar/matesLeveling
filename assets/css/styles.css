@@ -1049,10 +1049,27 @@ h2 {
     background: var(--color-surface);
     font-weight: 700;
     text-align: center;
+    /* se desvanece en lo que dice FADE_MS (notice.js) */
+    opacity: 0;
+    transition: opacity 0.25s ease-out;
+    pointer-events: none;
+}
+
+.toast.is-shown {
+    opacity: 1;
 }
 
 .toast:empty {
     visibility: hidden;
+}
+
+/* un vistazo: «Te faltan 25», con los colores del Polvo Estelar */
+.toast.is-brief {
+    border-color: #8f6ad6;
+    background: #2a2140;
+    color: #ffe3a3;
+    font-size: 1.125rem;
+    font-weight: 800;
 }
 
 .toast.is-error {

@@ -1,19 +1,30 @@
 /*
  * Lo que hace un botón del Bestiario y de la Tienda: pedir algo al servidor, una cosa a la vez, y decir cómo
- * salió en el aviso breve de la página (#toast).
+ * salió en el aviso breve de la página (#toast) o del diálogo abierto.
  */
 
 import { leaveIfSignedOut } from './auth.js';
+import { createNotice } from './notice.js';
 import { toApiError } from './supabase-client.js';
 
-let toastTimer = null;
-export function toast(message, failed = false) {
-    const element = document.querySelector('#toast');
-    clearTimeout(toastTimer);
-    element.textContent = message;
-    element.classList.toggle('is-error', failed);
-    toastTimer = setTimeout(() => { element.textContent = ''; }, 6000);
-}
+let shownIn = null;
+const say = createNotice(({ text, failed, brief, shown }) => {
+    // lo de atrás de un diálogo no se lee en voz alta: si hay uno abierto con su propio aviso, habla ahí
+    if (shown) {
+        const place = document.querySelector('dialog[open] .toast') ?? document.querySelector('#toast');
+        if (shownIn && shownIn !== place) shownIn.textContent = '';
+        shownIn = place;
+    }
+    if (!shownIn) return;
+    if (shownIn.textContent !== text) shownIn.textContent = text;
+    shownIn.classList.toggle('is-error', failed);
+    shownIn.classList.toggle('is-brief', brief);
+    shownIn.classList.toggle('is-shown', shown);
+});
+
+export const toast = (message, failed = false) => say(message, { failed });
+/** Un vistazo de dos segundos: «Te faltan 25». Repetirlo no los amontona. */
+export const glance = (message) => say(message, { brief: true });
 
 /** Una acción a la vez: un doble toque no gasta ni evoluciona dos veces. */
 let working = false;
