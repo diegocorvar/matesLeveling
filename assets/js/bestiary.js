@@ -97,7 +97,7 @@ export function experience(pet, rules) {
         now: Math.min(pet.xp, goal), goal, progress, percent,
         state: ready ? 'ready' : 'growing',
         label: ready ? '¡Evoluciona!' : left,
-        detail: ready ? `${total} · ¡Ya puede evolucionar!` : `${total} · ${left} para evolucionar`,
+        detail: ready ? '¡Ya puede evolucionar!' : total,
         spoken: `${pet.xp} de ${goal} de experiencia, ${percent} %`,
     };
 }

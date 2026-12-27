@@ -1,0 +1,419 @@
+/*
+ * La carta de una especie (#pet-dialog en pets.html): vertical, 5 a 7, con su fondo de assets/habitats-card/ de
+ * orilla a orilla, el marco metálico de su rareza y las acciones fuera, debajo. Todo el dibujo va a --u: el fondo
+ * mide 120×168 y la criatura 64×64, con los pies en la fila 104. El movimiento está en pet-card.js.
+ */
+
+.pet-dialog {
+    /* en el teléfono más angosto, 2.5: un número entero de píxeles reales en cualquier pantalla de doble densidad */
+    --u: 2.5px;
+    --rim: 6px;
+    width: calc(var(--u) * 120 + 2 * var(--space-5));
+    max-width: 100%;
+    max-height: 100dvh;
+    margin: auto;
+    /* aire para el halo y para que la carta se incline sin recortarse */
+    padding: var(--space-4) var(--space-5);
+    border: 0;
+    background: none;
+    color: var(--color-text);
+    overflow: hidden auto;
+}
+
+@media (min-width: 24rem) and (min-height: 41rem) {
+    .pet-dialog {
+        --u: 3px;
+        --name: 1.25rem;
+    }
+}
+
+@media (max-width: 24.99rem) and (min-width: 24rem) {
+    .pet-dialog {
+        padding-inline: calc((100vw - var(--u) * 120) / 2);
+    }
+}
+
+.pet-dialog::backdrop {
+    background: rgb(8 8 12 / 0.86);
+}
+
+.pet-dialog[open] {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.pet-dialog [hidden] {
+    display: none;
+}
+
+/* no se inclina: es la que escucha al cursor. Da la perspectiva */
+.pet-card-spot {
+    perspective: 60rem;
+}
+
+/* ---------- Marco: un metal por rareza ---------- */
+
+.pet-card {
+    --metal: linear-gradient(135deg, #5b6271, #a9b0bf 18%, #7c8494 36%, #c3c9d6 52%, #6f7787 70%, #4f5665);
+    --halo: 0 8px 20px rgb(0 0 0 / 0.5);
+    --foil: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.28) 50%, transparent 62%);
+    position: relative;
+    width: calc(var(--u) * 120);
+    padding: var(--rim);
+    border-radius: 18px;
+    background: var(--metal);
+    box-shadow: var(--halo);
+    transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+}
+
+.rarity-rare .pet-card {
+    --metal: repeating-linear-gradient(115deg, transparent 0 14px, rgb(255 255 255 / 0.16) 14px 17px),
+        linear-gradient(135deg, #1d3f96, #7fb4ff 18%, #2c62cf 38%, #b9dcff 52%, #2a5cc8 68%, #17337c);
+    --foil: linear-gradient(115deg, transparent 32%, rgb(120 190 255 / 0.35) 44%, rgb(235 245 255 / 0.45) 50%, rgb(120 190 255 / 0.35) 56%, transparent 68%);
+}
+
+.rarity-epic .pet-card {
+    --metal: linear-gradient(135deg, #5a2fb8, #d3b4ff 14%, #7a4fe6 28%, #ffb6f0 42%, #8f7bff 56%, #a6e4ff 70%, #7a3fd8 84%, #4a2496);
+    --halo: 0 8px 20px rgb(0 0 0 / 0.5), 0 0 18px rgb(160 100 255 / 0.3);
+    --foil: linear-gradient(115deg, transparent 24%, rgb(120 200 255 / 0.4) 36%, rgb(200 130 255 / 0.5) 46%, rgb(255 255 255 / 0.5) 50%, rgb(255 140 220 / 0.5) 55%, rgb(150 130 255 / 0.4) 64%, transparent 76%);
+}
+
+.rarity-mythic .pet-card {
+    --metal: linear-gradient(135deg, #a86a12, #fff0b0 12%, #e2a93a 26%, #ff8ac4 40%, #ffe08a 52%, #c2457f 66%, #ffd76a 80%, #a86a12);
+    --halo: 0 8px 20px rgb(0 0 0 / 0.5), 0 0 10px rgb(255 214 110 / 0.45), 0 0 22px rgb(255 110 190 / 0.4);
+    --foil: linear-gradient(115deg, transparent 20%, rgb(255 220 120 / 0.5) 34%, rgb(255 130 200 / 0.5) 44%, rgb(255 255 255 / 0.6) 50%, rgb(130 220 255 / 0.5) 57%, rgb(255 210 110 / 0.5) 66%, transparent 80%);
+}
+
+.pet-card-face {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: calc(var(--u) * 168 - 2 * var(--rim));
+    border-radius: 12px;
+    background: #17171d;
+    overflow: hidden;
+}
+
+/* el filo donde el metal toca la lámina */
+.pet-card-face::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.65), inset 0 0 0 2px rgb(255 255 255 / 0.14);
+    pointer-events: none;
+}
+
+/* ---------- Lámina ---------- */
+
+.pet-card-art {
+    position: absolute;
+    z-index: -2;
+    top: calc(var(--rim) * -1);
+    left: calc(var(--rim) * -1);
+    width: calc(var(--u) * 120);
+    height: calc(var(--u) * 168);
+}
+
+.card-art {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+}
+
+/* velos para leer: arriba el nombre, abajo la leyenda. En medio la lámina queda como es */
+.pet-card-face::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background:
+        linear-gradient(rgb(10 10 16 / 0.86), rgb(10 10 16 / 0.72) calc(var(--u) * 32), transparent calc(var(--u) * 47)),
+        linear-gradient(transparent calc(var(--u) * 97), rgb(10 10 16 / 0.72) calc(var(--u) * 108), rgb(10 10 16 / 0.86) calc(var(--u) * 126));
+}
+
+/* sin descubrir: niebla en discos planos, con apenas el color de su rareza */
+.is-unknown .pet-card-art {
+    background:
+        radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--rarity) 16%, transparent) 0 17%, transparent 17.2%),
+        radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--rarity) 10%, transparent) 0 27%, transparent 27.2%),
+        radial-gradient(circle at 42% 36%, color-mix(in srgb, var(--rarity) 7%, transparent) 0 40%, transparent 40.2%),
+        radial-gradient(circle at 64% 60%, color-mix(in srgb, var(--rarity) 5%, transparent) 0 46%, transparent 46.2%),
+        #15151c;
+}
+
+/* ---------- Arriba ---------- */
+
+.pet-card-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 10px 12px 0;
+    text-align: left;
+}
+
+.pet-card-stage {
+    color: #e4e4ea;
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+
+.pet-card-rarity {
+    grid-column: 2;
+    padding: 1px 9px;
+    border-radius: 999px;
+    background: var(--rarity);
+    color: #14141a;
+    font-size: 0.8125rem;
+    font-weight: 800;
+}
+
+.pet-card h2 {
+    grid-column: 1 / -1;
+    margin-top: 3px;
+    color: #fff;
+    font-size: var(--name, 1.0625rem);
+    font-weight: 800;
+    line-height: 1.15;
+    text-wrap: balance;
+}
+
+.pet-card-species {
+    grid-column: 1 / -1;
+    margin-top: 1px;
+    color: #d3d3dc;
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+
+/* ---------- La criatura ---------- */
+
+.pet-dialog-scene {
+    position: absolute;
+    top: calc(var(--u) * 44 - var(--rim));
+    left: calc(var(--u) * 28 - var(--rim));
+}
+
+.pet-card .pet-cry:focus-visible {
+    outline-offset: -3px;
+}
+
+/* ---------- Abajo ---------- */
+
+.pet-card-foot {
+    display: grid;
+    gap: 5px;
+    /* crece hacia abajo si el texto es más grande: nunca sube sobre la criatura */
+    margin-top: auto;
+    padding: 0 12px 7px;
+    text-align: center;
+}
+
+.pet-card-lore {
+    font-size: 0.8125rem;
+    line-height: 1.32;
+    text-wrap: balance;
+}
+
+.pet-card .pet-dialog-xp {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.pet-card .xp-bar {
+    flex: 1;
+    min-width: 4rem;
+    margin: 0;
+    background: #24242c;
+    box-shadow: 0 0 0 1px #6c6c78;
+}
+
+.pet-card .xp-text {
+    margin: 0;
+    color: #e4e4ea;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.pet-card .xp-text.is-ready {
+    color: var(--color-perfect);
+}
+
+.pet-dialog-stages {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    list-style: none;
+}
+
+.stage-pick {
+    --u: 1px;
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 3.625rem;
+    border: 2px solid rgb(255 255 255 / 0.22);
+    border-radius: 0.625rem;
+    background: rgb(10 10 16 / 0.45);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* pisa el borde de abajo; la más alta asoma un poco por arriba */
+.stage-pick .sprite {
+    position: absolute;
+    bottom: -3px;
+    left: calc(50% - 32px);
+}
+
+.stage-pick[aria-pressed='true'] {
+    border-color: var(--rarity);
+    background: color-mix(in srgb, var(--rarity) 20%, transparent);
+}
+
+.stage-pick:disabled {
+    border-style: dashed;
+    cursor: default;
+}
+
+.pet-card-facts {
+    color: #c2c2cc;
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
+/* ---------- Sin descubrir ---------- */
+
+.is-unknown .pet-dialog-scene {
+    top: calc(var(--u) * 36 - var(--rim));
+}
+
+.is-unknown .pet-card h2 {
+    font-size: 1.75rem;
+    letter-spacing: 0.12em;
+}
+
+.is-unknown .pet-card-foot {
+    padding-bottom: var(--space-5);
+}
+
+.is-unknown .pet-card-lore {
+    font-size: 0.875rem;
+}
+
+/* ---------- Acciones: fuera de la lámina ---------- */
+
+.pet-card-actions {
+    display: grid;
+    /* encima de la sombra de la carta */
+    position: relative;
+    z-index: 1;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: var(--space-2) var(--space-3);
+}
+
+.pet-card-actions .big-button {
+    grid-column: 1 / -1;
+    min-height: 2.75rem;
+    margin-bottom: var(--space-1);
+    padding-block: var(--space-1);
+}
+
+.pet-card-actions .button-secondary {
+    background: #202026;
+}
+
+.pet-dialog :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .stage-pick:hover:not(:disabled, [aria-pressed='true']) {
+        border-color: rgb(255 255 255 / 0.55);
+    }
+}
+
+/* ---------- Brillo ---------- */
+
+/* el reflejo que sigue al cursor va en la lámina, detrás de la criatura y del texto; el destello (.is-shining::after) cruza por encima */
+.pet-card-foil {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background-image: var(--foil);
+    background-position: var(--shine, 50%) 0;
+    background-size: 260% 100%;
+    background-repeat: no-repeat;
+    mix-blend-mode: screen;
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .pet-dialog[open] .pet-card {
+        animation: card-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+
+    .pet-dialog[open] .pet-card-actions {
+        animation: card-actions 0.3s 0.2s ease-out backwards;
+    }
+
+    .pet-card {
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .pet-card-foil {
+        transition: opacity 0.3s ease-out;
+    }
+
+    .pet-card.is-tilting {
+        transition-duration: 0.12s;
+    }
+
+    .is-tilting .pet-card-foil {
+        opacity: 0.6;
+    }
+
+    :is(.rarity-epic, .rarity-mythic) .is-tilting .pet-card-foil {
+        opacity: 0.8;
+    }
+
+    .pet-card.is-shining::after {
+        content: '';
+        position: absolute;
+        inset: var(--rim);
+        border-radius: 12px;
+        background: var(--foil) no-repeat 150% 0 / 260% 100%;
+        mix-blend-mode: screen;
+        pointer-events: none;
+        animation: card-sweep 0.65s ease-out both;
+    }
+
+    :is(.rarity-epic, .rarity-mythic) .pet-card.is-shining::after {
+        animation-duration: 0.9s;
+    }
+
+    [data-motion='reduced'] :is(.pet-card, .pet-card-actions, .pet-card.is-shining::after) {
+        animation: none;
+    }
+}
+
+@keyframes card-in {
+    from { opacity: 0; transform: translateY(1.75rem) rotateX(14deg) scale(0.9); }
+}
+
+@keyframes card-actions {
+    from { opacity: 0; }
+}
+
+@keyframes card-sweep {
+    0% { opacity: 1; background-position: 150% 0; }
+    85% { opacity: 1; }
+    100% { opacity: 0; background-position: -50% 0; }
+}
