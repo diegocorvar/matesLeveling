@@ -487,6 +487,163 @@
     outline-offset: 2px;
 }
 
+/* ---------- Ficha: la carta (pet-card.css) con las acciones fuera, debajo ---------- */
+
+.pet-dialog {
+    /* en el teléfono más angosto, 2.5: un número entero de píxeles reales en cualquier pantalla de doble densidad */
+    --u: 2.5px;
+    width: calc(var(--u) * 120 + 2 * var(--space-5));
+    max-width: 100%;
+    max-height: 100dvh;
+    margin: auto;
+    /* aire para el halo y para que la carta se incline sin recortarse */
+    padding: var(--space-4) var(--space-5);
+    border: 0;
+    background: none;
+    color: var(--color-text);
+    overflow: hidden auto;
+}
+
+@media (min-width: 24rem) and (min-height: 41rem) {
+    .pet-dialog {
+        --u: 3px;
+        --name: 1.25rem;
+    }
+}
+
+@media (max-width: 24.99rem) and (min-width: 24rem) {
+    .pet-dialog {
+        padding-inline: calc((100vw - var(--u) * 120) / 2);
+    }
+}
+
+.pet-dialog::backdrop {
+    background: rgb(8 8 12 / 0.86);
+}
+
+.pet-dialog[open] {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.pet-dialog [hidden] {
+    display: none;
+}
+
+.pet-card .pet-dialog-xp {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.pet-card .xp-bar {
+    flex: 1;
+    min-width: 4rem;
+    margin: 0;
+    background: #24242c;
+    box-shadow: 0 0 0 1px #6c6c78;
+}
+
+.pet-card .xp-text {
+    margin: 0;
+    color: #e4e4ea;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.pet-card .xp-text.is-ready {
+    color: var(--color-perfect);
+}
+
+.pet-dialog-stages {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    list-style: none;
+}
+
+.stage-pick {
+    --u: 1px;
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 3.625rem;
+    border: 2px solid rgb(255 255 255 / 0.22);
+    border-radius: 0.625rem;
+    background: rgb(10 10 16 / 0.45);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* pisa el borde de abajo; la más alta asoma un poco por arriba */
+.stage-pick .sprite {
+    position: absolute;
+    bottom: -3px;
+    left: calc(50% - 32px);
+}
+
+.stage-pick[aria-pressed='true'] {
+    border-color: var(--rarity);
+    background: color-mix(in srgb, var(--rarity) 20%, transparent);
+}
+
+.stage-pick:disabled {
+    border-style: dashed;
+    cursor: default;
+}
+
+.pet-card-facts {
+    color: #c2c2cc;
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
+.pet-card-actions {
+    display: grid;
+    /* encima de la sombra de la carta */
+    position: relative;
+    z-index: 1;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: var(--space-2) var(--space-3);
+}
+
+.pet-card-actions .big-button {
+    grid-column: 1 / -1;
+    min-height: 2.75rem;
+    margin-bottom: var(--space-1);
+    padding-block: var(--space-1);
+}
+
+.pet-card-actions .button-secondary {
+    background: #202026;
+}
+
+.pet-dialog :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .stage-pick:hover:not(:disabled, [aria-pressed='true']) {
+        border-color: rgb(255 255 255 / 0.55);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .pet-dialog[open] .pet-card {
+        animation: card-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+
+    .pet-dialog[open] .pet-card-actions {
+        animation: card-actions 0.3s 0.2s ease-out backwards;
+    }
+}
+
+@keyframes card-actions {
+    from { opacity: 0; }
+}
+
 /* ---------- Escritorio ---------- */
 
 @media (min-width: 56rem) {

@@ -10,9 +10,10 @@ import { GESTURES, TIMING, createGestureLoop, emoteSvg, isSleepy, pickEmote, pic
 const ICONS = '<svg class="pause-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg>'
     + '<svg class="pause-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4.500v15l11.500-7.500z"/></svg>';
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// quien importa las celebraciones sin navegador (las pruebas) no tiene matchMedia
+const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 /** ¿Puede haber movimiento? No si se pidió reducirlo (en el sistema, o el que imitan los recorridos de dev/). Las criaturas, además, tampoco en pausa. */
-export const canAnimate = () => !reducedMotion.matches && document.body.dataset.motion !== 'reduced';
+export const canAnimate = () => !reducedMotion?.matches && document.body.dataset.motion !== 'reduced';
 const allowed = () => canAnimate() && document.documentElement.dataset.pets !== 'paused';
 
 /* ---------- Un gesto ---------- */
@@ -118,18 +119,24 @@ export function initGestures({ hero, grid }) {
 
 /* ---------- Pausa ---------- */
 
+/** Los botones que hay en la página: el suyo y, mientras está abierto, el del diálogo de celebraciones. */
+const pauseButtons = new Set();
+
+function showPaused(paused) {
+    document.documentElement.dataset.pets = paused ? 'paused' : 'moving';
+    for (const button of pauseButtons) button.setAttribute('aria-pressed', paused);
+    syncMotion();
+}
+
+/** Prepara un botón de pausa. Devuelve cómo olvidarlo, si se va antes que la página. */
 export function initPetMotion(button) {
-    let paused = loadPetsPaused();
-    const render = () => {
-        document.documentElement.dataset.pets = paused ? 'paused' : 'moving';
-        button.setAttribute('aria-pressed', paused);
-        syncMotion();
-    };
     button.innerHTML = ICONS;
     button.addEventListener('click', () => {
-        paused = !paused;
+        const paused = document.documentElement.dataset.pets !== 'paused';
         savePetsPaused(paused);
-        render();
+        showPaused(paused);
     });
-    render();
+    pauseButtons.add(button);
+    showPaused(loadPetsPaused());
+    return () => pauseButtons.delete(button);
 }
