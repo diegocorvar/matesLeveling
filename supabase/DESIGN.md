@@ -747,7 +747,8 @@ las probabilidades ni lo que pide cada evolución.**
 | 5, 30 y 150 de Esencia | Esencia, con su renglón `shop_purchase` | 5, 25 y 100 |
 
 - **Un cofre comprado es un cofre normal**: mismas probabilidades y mismo seguro, y se abre con `open_chest()`. No cuenta
-  como el de la sesión ni como el de «Seguir estudiando». Si se deja para después, avisa en el inicio y en el Bestiario.
+  como el de la sesión ni como el de «Seguir estudiando». La Tienda lo abre en cuanto se compra; si se corta la
+  conexión antes, queda sin abrir y avisa en el inicio y en el Bestiario.
 - **Sin cobros dobles.** `redeem_star_block(p_choice, p_block_number)` recibe la tarjeta que se veía, así que un doble toque
   devuelve el mismo canje y no toma el siguiente bloque. `buy_shop_item(p_item_key, p_purchase_id)` devuelve la misma
   compra si el `id` se repite. Las dos bloquean al alumno y su saldo antes de contar.
