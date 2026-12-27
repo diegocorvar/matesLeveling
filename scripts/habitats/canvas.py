@@ -24,11 +24,11 @@ class Habitat(Brush):
     WIDTH, HEIGHT = WIDTH, HEIGHT
 
     def everywhere(self):
-        return np.ones((HEIGHT, WIDTH), dtype=bool)
+        return np.ones((self.HEIGHT, self.WIDTH), dtype=bool)
 
     def rect(self, x0, y0, x1, y1):
         """Rectángulo con las dos orillas incluidas."""
-        out = np.zeros((HEIGHT, WIDTH), dtype=bool)
+        out = np.zeros((self.HEIGHT, self.WIDTH), dtype=bool)
         out[max(round(y0), 0):max(round(y1) + 1, 0), max(round(x0), 0):max(round(x1) + 1, 0)] = True
         return out
 
@@ -40,15 +40,15 @@ class Habitat(Brush):
 
     def sky(self, *bands, sway=1.5, period=70):
         """Cielo en franjas planas: (tono, fila donde empieza), con la orilla ondulada."""
-        rows = np.arange(HEIGHT)[:, None]
-        cols = np.arange(WIDTH)[None, :]
+        rows = np.arange(self.HEIGHT)[:, None]
+        cols = np.arange(self.WIDTH)[None, :]
         for i, (tone, top) in enumerate(bands):
             edge = top + sway * np.sin(cols / period * 2 * pi + i * 2.1) if top > 0 else np.zeros_like(cols)
             self.grid[np.broadcast_to(rows >= np.round(edge), self.grid.shape)] = tone
 
     def ground(self, tones, *points, shade=3, shine=1):
         """Suelo: de esa línea hacia abajo, con canto de luz."""
-        return self.fill(self.hard(curve(*points), (WIDTH + 2, HEIGHT + 2), (-2, HEIGHT + 2)), tones, shade=shade, shine=shine)
+        return self.fill(self.hard(curve(*points), (self.WIDTH + 2, self.HEIGHT + 2), (-2, self.HEIGHT + 2)), tones, shade=shade, shine=shine)
 
     def dusk(self, mask, times=1):
         """Baja un tono de su rampa a todo lo de la máscara."""
@@ -62,7 +62,7 @@ class Habitat(Brush):
 
     def ring(self, cx, cy, r, width=1.0, start=0, end=360, squash=1.0):
         """Aro o arco de compás; 0° es la derecha y 90° arriba."""
-        yy, xx = np.mgrid[0:HEIGHT, 0:WIDTH].astype(float)
+        yy, xx = np.mgrid[0:self.HEIGHT, 0:self.WIDTH].astype(float)
         dx, dy = xx - self._x(cx), (yy - cy - self.dy) / squash
         far = np.hypot(dx, dy)
         turn = np.degrees(np.arctan2(-dy, dx)) % 360
