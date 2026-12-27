@@ -147,6 +147,20 @@ export const investEssence = async (key, amount) => [await play('invest_essence'
 /** { stage, stage_name, new_achievements }. */
 export const evolvePet = async (key) => [await play('evolve_pet', { p_species_key: key })].flat()[0];
 
+/* ---------- Tienda ---------- */
+
+/** Saldo, estrellas por canjear, artículos y lo ya canjeado. La forma está en get_shop(), en su migración. */
+export const getShop = () => rpc('get_shop');
+
+/**
+ * Canjea la tarjeta de 10 estrellas «blockNumber» por 'stardust' o 'physical_reward'. Repetirla con el mismo
+ * número no toma la siguiente: sirve para reintentar.
+ */
+export const redeemStarBlock = (choice, blockNumber) => play('redeem_star_block', { p_choice: choice, p_block_number: blockNumber });
+
+/** Compra un artículo. «id» lo genera la página: con el mismo no se cobra dos veces. */
+export const buyShopItem = (key, id) => play('buy_shop_item', { p_item_key: key, p_purchase_id: id });
+
 /** El que dio una sesión, por si se perdió la respuesta que lo anunciaba. */
 async function chestOf(sessionId) {
     const [row] = await run(db().from('student_chests').select('id').eq('source_session_id', sessionId).is('opened_at', null));
@@ -176,7 +190,7 @@ async function countTopics() {
 /* ---------- Inicio ---------- */
 
 export async function getHome(gender) {
-    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, bestiary, lessonTopics, news] = await Promise.all([
+    const [ranked, totals, starCard, week, queue, open, anyCard, achievements, bestiary, lessonTopics, shop, news] = await Promise.all([
         getRank(gender),
         run(db().from('student_totals').select('points, stars, perfects, app_perfects, manual_perfects').single()),
         getStarCard(),
@@ -198,6 +212,10 @@ export async function getHome(gender) {
             console.warn(`Sin clases: ${error.message}`);
             return null;
         }),
+        getShop().catch((error) => {
+            console.warn(`Sin Tienda: ${error.message}`);
+            return null;
+        }),
         getCelebrations(),
     ]);
     const daily = queue.filter((row) => row.session_kind === 'daily').length;
@@ -210,6 +228,7 @@ export async function getHome(gender) {
         achievements,
         bestiary,
         lessonTopics,
+        shop: shop && { stardust_balance: shop.stardust_balance, ready_star_blocks: shop.ready_blocks },
         news: news ?? [],
         study: {
             daily,
@@ -466,17 +485,20 @@ async function uploadPhoto(path, blob) {
 /* ---------- Mis tarjetas ---------- */
 
 export async function getCardsPage() {
-    const [starCard, redemptions, packs, stamps] = await Promise.all([
+    const [starCard, redemptions, blocks, packs, stamps] = await Promise.all([
         getStarCard(),
         run(db().from('prize_redemptions').select('id, prize, stars_spent, redeemed_on')
             .order('redeemed_on', { ascending: false })
             .order('created_at', { ascending: false })),
+        run(db().from('star_redemptions').select('id, block_number, choice, status, stars_spent, stardust_granted, created_at')
+            .order('block_number', { ascending: false })),
         run(db().from('class_pack_status').select('pack_id, starts_on, expires_on, used, remaining, status')),
         run(db().from('class_stamps').select('pack_id, slot, attended_on, note').order('slot')),
     ]);
     return {
         starCard,
         redemptions,
+        blocks,
         packs: sortPacks(packs).map((pack) => ({
             ...pack,
             stamps: stamps.filter((stamp) => stamp.pack_id === pack.pack_id),
