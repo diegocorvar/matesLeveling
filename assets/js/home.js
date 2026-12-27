@@ -10,7 +10,7 @@ import { cryOf, sound } from './audio.js';
 import { initProfileEditor, paintPhoto } from './profile.js';
 import { badgeSvg, recentFirst } from './achievement-emblems.js';
 import { VOICE_FOLDERS, celebrate, digest } from './celebrations.js';
-import { LAST_STAGE, chestSprite, nextStage, petSprite } from './bestiary.js';
+import { LAST_STAGE, chestSprite, habitat, nextStage, petSprite } from './bestiary.js';
 import { cheer, initGestures, initPetMotion } from './pet-motion.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -130,8 +130,11 @@ function renderFamiliar(book) {
     const chests = book.chests.length;
 
     $('#familiar').classList.toggle(`rarity-${pet?.rarity}`, Boolean(pet));
-    if (pet) $('#familiar-art').replaceChildren(familiarButton(pet));
-    else $('#familiar-art').innerHTML = chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
+    $('#familiar-art').className = `familiar-art${pet ? ' scene is-faded' : ''}`;
+    if (pet) {
+        $('#familiar-art').innerHTML = habitat(pet.key);
+        $('#familiar-art').append(familiarButton(pet));
+    } else $('#familiar-art').innerHTML = chestSprite(book.chests[0]?.chest_type ?? 'pergamino');
     $('#pet-pause').hidden = !pet;
     $('#familiar-name').textContent = pet ? pet.stages[pet.stage - 1] : 'Todavía no tienes ninguno';
     $('#familiar-stage').textContent = pet ? `${pet.name}, etapa ${pet.stage} de ${LAST_STAGE}` : '';
