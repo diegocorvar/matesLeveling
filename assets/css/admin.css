@@ -2922,6 +2922,11 @@ button.assign-name:hover .cut {
 /* ---------- Con el dedo: también lo que tenía tamaño propio ---------- */
 
 @media (max-width: 52rem), (pointer: coarse) {
+    /* su línea de abajo no le quita alto a las pestañas */
+    .appbar {
+        height: calc(var(--control) + 1px);
+    }
+
     button.twisty,
     .chip button {
         width: var(--control);
