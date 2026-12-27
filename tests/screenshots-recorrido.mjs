@@ -17,6 +17,7 @@
  *     node tests/screenshots-recorrido.mjs fullart-tienda   cartas del Bestiario y Tienda de un toque, en .impeccable/capturas/fullart-tienda/
  *     node tests/screenshots-recorrido.mjs fullart-desbloqueo-nivel   la carta al salir de un cofre y la subida de nivel, en .impeccable/capturas/fullart-desbloqueo-nivel/
  *     node tests/screenshots-recorrido.mjs grupos-companeros   grupos en el panel, Compañeros y lo que ve cada grupo, en .impeccable/capturas/grupos-companeros/
+ *     node tests/screenshots-recorrido.mjs companeros-avatares   las fotos en Compañeros, en .impeccable/capturas/companeros-avatares/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -38,7 +39,7 @@ const { levelFor } = await import('../assets/js/levels.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel', 'inicio-escritorio', 'grupos-companeros'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases', 'bestiario-vivo-sandbox', 'bestiario-habitats', 'inicio-familiar-niveles', 'tienda-polvo-estelar', 'fullart-tienda', 'fullart-desbloqueo-nivel', 'inicio-escritorio', 'grupos-companeros', 'companeros-avatares'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -4219,6 +4220,11 @@ for (const [username, name, points, pet] of [...COHORT, ...OTHERS]) {
     if (points) await reward(who, 'points', points, 'adjustment', 'Saldo inicial');
     if (pet) await bestiary(who, { pets: [[...pet, 30, 1]], equipped: pet[0] });
 }
+// fotos de varias formas: la app siempre las guarda cuadradas, pero la base solo limita el tipo y el peso
+for (const [username, shape] of Object.entries({
+    'grupo.angel': [256, 256, 28], 'grupo.camila': [480, 160, 330], 'grupo.bruno': [160, 480, 150], 'grupo.sofia': [256, 256, 265],
+    'grupo.zoe': [200, 256, 200], 'grupo.prueba': [256, 256, 0], 'otro.hector': [256, 256, 100],
+})) await addPhoto(cohortIds[username], await drawPortrait(...shape));
 await sql("insert into groups (id, code, name) values ($1, 'TALLER-UNO', 'Clase particular')", uuid());
 await sql("update students set group_id = (select id from groups where code = 'TALLER-UNO') where id = $1", cohortIds['solo.nico']);
 
@@ -4436,7 +4442,7 @@ async function matesPage(username, size, options) {
 const matesShown = (page) => page.locator('.mate-name').allInnerTexts().then((names) => names.map((name) => name.replace(/\s+/g, ' ').trim()));
 /** Ni una llave de más en lo que llegó, ni una palabra que compare en lo que se ve. */
 async function nothingLeaks(page) {
-    const allowed = ['display_name', 'equipped_pet', 'is_self', 'level', 'rank_name', 'theme_key'];
+    const allowed = ['avatar_path', 'display_name', 'equipped_pet', 'is_self', 'level', 'rank_name', 'theme_key'];
     for (const mate of page.payload.members) {
         same(Object.keys(mate).sort(), allowed);
         if (mate.equipped_pet) same(Object.keys(mate.equipped_pet).sort(), ['description', 'rarity', 'species_key', 'species_name', 'stage', 'stage_name']);
@@ -4591,9 +4597,148 @@ scene(GRUPOS, 'companeros-movimiento', [390, 1280], 'Con movimiento: cada criatu
     return page;
 });
 
+/* ---------- La foto de cada quien en Compañeros ---------- */
+
+const FOTOS = 'companeros-avatares';
+/** Espera a que cada círculo tenga su dibujo, y dice cuáles son fotos y cuáles la silueta. */
+async function photosShown(page, scope = '#mates') {
+    const images = page.locator(`${scope} .mate-photo img`);
+    for (const image of await images.all()) await image.scrollIntoViewIfNeeded();
+    await page.waitForFunction((where) => [...document.querySelectorAll(`${where} .mate-photo img`)]
+        .every((image) => image.src && image.complete && image.naturalWidth), scope).catch(() => fail('una foto quedó a medias'));
+    return images.evaluateAll((nodes) => nodes.map((node) => {
+        const { width, height } = node.getBoundingClientRect();
+        if (node.alt !== '') throw new Error('la foto repite el nombre en voz alta');
+        return `${node.classList.contains('is-photo') ? 'foto' : 'silueta'}${Math.abs(width - height) > 0.5 ? ' deformada' : ''}`;
+    }));
+}
+/** Los dos círculos de una foto: ni la criatura queda debajo ni el nombre se corta. */
+const nothingCovered = (page) => page.evaluate(() => [...document.querySelectorAll('.mate')].every((mate) => {
+    const [disc, scene, name] = ['.mate-photo', '.scene', '.mate-name'].map((part) => mate.querySelector(part).getBoundingClientRect());
+    return disc.top >= scene.bottom && disc.right <= name.left && name.right <= mate.getBoundingClientRect().right + 1;
+}));
+scene(FOTOS, 'companeros', FOUR_SIZES, 'Cada foto junto a su nombre, con el metal de su rango. Ángel, cuadrada; Bruno, vertical; Camila, panorámica (las dos recortadas al centro); Elena, sin foto; Sofía, la propia; Zoe, con foto y sin familiar.', async (size) => {
+    const page = await matesPage('grupo.sofia', size);
+    await nothingLeaks(page);
+    same(await photosShown(page), ['foto', 'foto', 'foto', 'silueta', 'foto', 'foto']);
+    if (!await nothingCovered(page)) fail('una foto tapa algo');
+    return page;
+});
+scene(FOTOS, 'cuenta-oculta', 390, 'La cuenta oculta ve las fotos de su grupo y la suya; a los demás no les llega ni su ruta.', async (size) => {
+    const page = await matesPage('grupo.prueba', size);
+    same((await photosShown(page)).filter((kind) => kind === 'foto').length, 6);
+    return page;
+});
+scene(FOTOS, 'otro-grupo', [360, 1280], 'Otro grupo: solo sus fotos. Pedir el enlace de una ajena no lo da, ni sabiendo su ruta.', async (size) => {
+    const page = await matesPage('otro.hector', size);
+    same(await photosShown(page), ['foto', 'silueta']);
+    const [{ avatar_path: foreign }] = await sql('select avatar_path from students where id = $1', cohortIds['grupo.angel']);
+    const answer = await page.evaluate(async (path) => {
+        const { getPhotoUrl, getPhotoUrls } = await import('./assets/js/student-api.js');
+        return [(await getPhotoUrls([path])).size, await getPhotoUrl(path)];
+    }, foreign);
+    same(answer, [0, null]);
+    page.problems = page.problems.filter((text) => !text.includes('status of 400'));
+    return page;
+});
+scene(FOTOS, 'foto-que-falla', [360, 1280], 'La foto de Ángel no se descarga: se pide otro enlace una vez y queda la silueta, nunca una imagen rota. Las demás siguen.', async (size) => {
+    await grouped();
+    const page = await home('grupo.sofia', size);
+    let asked = 0;
+    const [{ avatar_path: broken }] = await sql('select avatar_path from students where id = $1', cohortIds['grupo.angel']);
+    await page.route(`**/${broken}?**`, (route) => { asked += 1; return route.fulfill({ status: 404, body: '' }); });
+    await page.goto(`${BASE}/classmates.html`);
+    await page.waitForSelector('#classmates[aria-busy=false]');
+    await page.waitForFunction(() => document.querySelector('.mate-photo img').src.includes('user-profile-photo'));
+    same(await photosShown(page), ['silueta', 'foto', 'foto', 'silueta', 'foto', 'foto']);
+    if (asked > 2) fail(`insistió ${asked} veces`);
+    page.problems = page.problems.filter((text) => !text.includes('status of 404'));
+    return page;
+});
+scene(FOTOS, 'enlace-vencido', 390, 'Si el enlace venció antes de llegar a esa foto, se pide otro y la foto sale.', async (size) => {
+    await grouped();
+    const page = await home('grupo.sofia', size);
+    const seen = new Set();
+    await page.route('**/storage/v1/object/sign/avatars/**', (route) => {
+        const url = route.request().url();
+        if (route.request().method() !== 'GET' || seen.has(url)) return route.continue();
+        seen.add(url);
+        return route.fulfill({ status: 400, body: '' });
+    });
+    await page.goto(`${BASE}/classmates.html`);
+    await page.waitForSelector('#classmates[aria-busy=false]');
+    await page.waitForFunction(() => document.querySelectorAll('.mate-photo img.is-photo').length === 5);
+    same(await photosShown(page), ['foto', 'foto', 'foto', 'silueta', 'foto', 'foto']);
+    page.problems = page.problems.filter((text) => !text.includes('status of 400'));
+    return page;
+});
+scene(FOTOS, 'sin-enlaces', 360, 'Si Storage no responde, la página sale completa y con siluetas.', async (size) => {
+    await grouped();
+    const page = await home('grupo.sofia', size);
+    await page.route('**/storage/v1/**', (route) => route.abort());
+    await page.goto(`${BASE}/classmates.html`);
+    await page.waitForSelector('#classmates[aria-busy=false]');
+    await page.waitForFunction(() => [...document.querySelectorAll('.mate-photo img')].every((image) => image.src));
+    same(new Set(await photosShown(page)).size, 1);
+    page.problems = page.problems.filter((text) => !text.includes('ERR_FAILED'));
+    return page;
+});
+const cardPhoto = (name, title, sizes, about, wanted) => scene(FOTOS, name, sizes, about, async (size) => {
+    const page = await matesPage('grupo.sofia', size);
+    await openMate(page, title);
+    await page.waitForSelector('#mate-dialog[open]');
+    same(await photosShown(page, '#mate-dialog'), [wanted]);
+    if (!await page.locator('#mate-dialog').evaluate((node) => node.scrollHeight <= node.clientHeight + 1)) fail('la carta no cabe entera');
+    return page;
+});
+cardPhoto('carta', 'Ángel N.', FOUR_SIZES, 'En la carta: su foto, de quién es, su rango y su nivel.', 'foto');
+cardPhoto('carta-rango-largo', 'Camila R.', [360, 1280], 'El rango más largo, con una foto panorámica.', 'foto');
+cardPhoto('carta-sin-foto', 'Ele S.', [360, 1280], 'Quien no tiene foto, con la misma silueta.', 'silueta');
+scene(FOTOS, 'anchos', 1280, 'A 320, 359, 703, 704, 895, 896 y 1920 px, y con el texto al doble: ninguna foto tapa a la criatura ni saca al nombre de su tarjeta.', async (size) => {
+    const page = await matesPage('grupo.sofia', size);
+    await photosShown(page);
+    const check = async (when) => {
+        if (!await nothingCovered(page) || await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fail(`${when} algo se encima o se sale`);
+    };
+    for (const width of [320, 359, 703, 704, 895, 896, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        await check(`a ${width} px`);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await check('con el texto al doble');
+    return page;
+});
+
 // en las demás pantallas las novedades no vienen al caso
 for (const { id } of await sql('select id from students where deactivated_at is null')) {
     if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
+}
+
+/** Un retrato de muestra de esas medidas: una figura al centro, con franjas que solo se ven si no se recorta. */
+async function drawPortrait(width, height, hue) {
+    const page = await browser.newPage();
+    const url = await page.evaluate(([w, h, tone]) => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+        const draw = canvas.getContext('2d');
+        const side = Math.min(w, h);
+        const circle = (x, y, r, color) => { draw.fillStyle = color; draw.beginPath(); draw.arc(x, y, r, 0, 7); draw.fill(); };
+        draw.fillStyle = '#ff00ff';
+        draw.fillRect(0, 0, w, h);
+        draw.fillStyle = `hsl(${tone} 45% 55%)`;
+        draw.fillRect((w - side) / 2, (h - side) / 2, side, side);
+        draw.save();
+        draw.beginPath();
+        draw.rect((w - side) / 2, (h - side) / 2, side, side);
+        draw.clip();
+        circle(w / 2, h / 2 + side * 0.52, side * 0.34, `hsl(${tone} 50% 28%)`);
+        circle(w / 2, h / 2 - side * 0.06, side * 0.24, '#3a2620');
+        circle(w / 2, h / 2, side * 0.2, '#e0a981');
+        draw.restore();
+        return canvas.toDataURL('image/webp', 0.9);
+    }, [width, height, hue]);
+    await page.close();
+    return Buffer.from(url.split(',')[1], 'base64');
 }
 
 /** Foto de muestra dibujada aquí mismo: nadie real. */
@@ -4670,6 +4815,7 @@ const TITLES = {
     'fullart-desbloqueo-nivel': 'Carta al salir de un cofre y subida de nivel',
     'inicio-escritorio': 'Inicio en tablet y computadora',
     'grupos-companeros': 'Grupos, Compañeros y lo que ve cada grupo',
+    'companeros-avatares': 'La foto de cada quien en Compañeros',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {

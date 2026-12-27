@@ -126,6 +126,7 @@ export async function startHarness() {
         return id;
     }
 
+    /** Sin bytes: la fila existe, pero el archivo no se puede descargar. */
     async function addPhoto(studentId, bytes, type = 'image/webp') {
         const name = `${studentId}/${randomUUID()}.webp`;
         await sql("insert into storage.objects (bucket_id, name) values ('avatars', $1)", name);
@@ -164,12 +165,17 @@ export async function startHarness() {
         return [404, {}];
     }
 
-    /** Solo lectura de fotos con URL firmada, comprobada con RLS. */
-    async function storage(method, path, who) {
+    /** Solo lectura de fotos con URL firmada, comprobada con RLS. Varias de una vez: las que no puede ver salen con error. */
+    async function storage(method, path, body, who) {
+        if (path === 'object/sign/avatars') {
+            const allowed = new Set((await asUser(who, "select name from storage.objects where bucket_id = 'avatars' and name = any($1)", body.paths)).map((row) => row.name));
+            return [200, body.paths.map((name) => (allowed.has(name) ? { error: null, path: name, signedURL: `/object/sign/avatars/${name}?token=x` }
+                : { error: 'Either the object does not exist or you do not have access to it', path: name, signedURL: null }))];
+        }
         const name = path.replace('object/sign/avatars/', '');
         if (method === 'GET') {
             const photo = photos.get(name);
-            return photo ? [200, photo.bytes, photo.type] : [404, {}];
+            return photo?.bytes ? [200, photo.bytes, photo.type] : [404, {}];
         }
         const [row] = await asUser(who, "select 1 from storage.objects where bucket_id = 'avatars' and name = $1", name);
         return row ? [200, { signedURL: `/object/sign/avatars/${name}?token=x` }] : [400, { statusCode: '404', error: 'not_found', message: 'Object not found' }];
@@ -187,7 +193,7 @@ export async function startHarness() {
         try {
             const [, service, path] = /^\/(rest|auth|storage)\/v1\/(.*)$/.exec(url.pathname) ?? [];
             if (service === 'auth') return send(...auth(path, url, raw.length ? JSON.parse(raw) : {}, userOf(request)));
-            if (service === 'storage') return send(...await storage(request.method, path, userOf(request)));
+            if (service === 'storage') return send(...await storage(request.method, path, raw.length ? JSON.parse(raw) : {}, userOf(request)));
             if (service === 'rest') return proxy(request, response, raw, `/${path}${url.search}`);
 
             if (url.pathname === '/assets/js/supabase-config.js') {
