@@ -3516,7 +3516,7 @@ scene(FULLART, 'abre-al-momento', ALL_SIZES, 'Doble toque en «Confirmar compra�
     await tapPrice(page, 'chest_mitico');
     await page.locator('#buy-yes').dblclick();
     await page.waitForSelector(CELEBRATION);
-    if (await page.locator('.shop-dialog').count()) fail('sigue la confirmación');
+    if (await page.locator('.shop-dialog[open]').count()) fail('sigue la confirmación');
     await expectText(page, '#celebration-title', 'Tu cofre está listo');
     await balance(page, 20);
     await page.keyboard.press('Escape');
