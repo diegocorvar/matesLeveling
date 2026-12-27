@@ -1,5 +1,6 @@
 /* Piezas comunes de las pantallas del panel. */
 
+import { fold } from './admin-filters.js';
 import { toApiError } from './supabase-client.js';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
@@ -33,7 +34,7 @@ export function icon(name) {
 }
 
 export const plural = (count, one, many = `${one}s`) => `${count} ${Math.abs(count) === 1 ? one : many}`;
-export const fold = (text) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+export { fold };
 
 export function status(node, message, isError = false) {
     node.textContent = message;
