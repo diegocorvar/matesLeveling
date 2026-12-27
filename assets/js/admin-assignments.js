@@ -5,6 +5,7 @@
 
 import { getAssignments, setAssignment } from './admin-students-api.js';
 import { deckRule, groupDeck, hasCard, inheritedRule } from './assignments.js';
+import { deckCounts, deckCountText } from './admin-filters.js';
 import { el, plural, failed } from './admin-ui.js';
 import { subtree } from './decks.js';
 import { loader } from './admin-forms.js';
@@ -87,6 +88,10 @@ export function assignmentsSection(body, say, student, content) {
         const all = cards.filter((card) => ids.has(card.deckId));
         const seen = all.filter(sees).length;
         const expandable = own.length + children.length > 0;
+        const counts = deckCounts(content.tree, content.cards, deck.id);
+        // «0 de 93» no dice de dónde salen si ninguna es suya
+        const name = el('span', { class: 'assign-text' }, el('span', { class: 'cut' }, deck.name),
+            ...(counts.below ? [el('span', { class: 'assign-sub' }, deckCountText(counts))] : []));
         const toggle = () => {
             if (isOpen) open.delete(deck.id);
             else open.add(deck.id);
@@ -97,8 +102,8 @@ export function assignmentsSection(body, say, student, content) {
                 expandable
                     ? el('button', {
                         type: 'button', class: 'assign-name', 'aria-expanded': String(isOpen), 'data-key': `open-${deck.id}`, onclick: toggle,
-                    }, el('span', { class: 'twisty', 'aria-hidden': 'true' }, isOpen ? '−' : '+'), el('span', { class: 'cut' }, deck.name))
-                    : el('span', { class: 'assign-name' }, el('span', { class: 'twisty' }), el('span', { class: 'cut' }, deck.name)),
+                    }, el('span', { class: 'twisty', 'aria-hidden': 'true' }, isOpen ? '−' : '+'), name)
+                    : el('span', { class: 'assign-name' }, el('span', { class: 'twisty' }), name),
                 el('span', { class: 'assign-count' }, `${seen} de ${all.length}`),
                 control('deck', deck, `Mazo ${deck.path}`)),
             ...(isOpen && expandable ? [el('ul', {},

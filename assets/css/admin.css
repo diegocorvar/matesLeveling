@@ -1787,6 +1787,25 @@ button.assign-name:hover .cut {
     white-space: nowrap;
 }
 
+/* nombre y, debajo, de dónde sale lo que se cuenta */
+.assign-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.assign-sub {
+    color: var(--muted);
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.check-row .assign-count {
+    max-width: 55%;
+    text-align: right;
+    white-space: normal;
+}
+
 .assign-count {
     color: var(--muted);
     font-size: 0.75rem;

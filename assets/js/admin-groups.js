@@ -4,6 +4,7 @@ import {
     archiveGroup, getGroups, getLessons, saveGroup, setGroupDeck, setGroupTopic,
 } from './admin-api.js';
 import { content } from './admin-content.js';
+import { deckCounts, deckCountText } from './admin-filters.js';
 import { assignRow, createSections, field, onSubmit, repaint, saver, statusLine, topicSaid } from './admin-forms.js';
 import { openTopic } from './admin-lessons.js';
 import { getRoster, setStudentGroup } from './admin-students-api.js';
@@ -385,7 +386,6 @@ function decksSection(body, say, group, changed, rename) {
         const own = decks.has(deck.id);
         // un mazo da también sus sub-mazos
         const above = deck.parentId && groupDeck(content.byId, decks, deck.parentId);
-        const cards = content.cards.filter((card) => card.deckId === deck.id && !card.archivedAt).length;
         const input = el('input', {
             type: 'checkbox', checked: own || Boolean(above), disabled: Boolean(above) && !own, 'data-key': `deck-${deck.id}`,
             onchange: () => {
@@ -399,7 +399,8 @@ function decksSection(body, say, group, changed, rename) {
             },
         });
         return el('li', { class: 'check-row', style: `--depth: ${deck.depth}` }, el('label', { class: 'check' }, input, el('span', {}, deck.name)),
-            el('span', { class: 'assign-count' }, deck.archived ? 'archivado: nadie lo ve' : above ? `viene con «${above.name}»` : plural(cards, 'tarjeta')));
+            el('span', { class: 'assign-count' }, deck.archived ? 'archivado: nadie lo ve' : above ? `viene con «${above.name}»`
+                : deckCountText(deckCounts(content.tree, content.cards, deck.id))));
     }
 
     function paint() {
