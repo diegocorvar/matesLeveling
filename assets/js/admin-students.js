@@ -6,7 +6,7 @@ import {
 } from './admin-students-api.js';
 import { getGroups, getSettings } from './admin-api.js';
 import {
-    $, ask, bindDivider, bindRows, busy, el, failed, fold, isNarrow, markSelected, plural, showSplit, status,
+    $, ask, bindDivider, bindRows, busy, detailHead, el, failed, fold, isNarrow, markSelected, plural, showSplit, status,
 } from './admin-ui.js';
 import { createSections, field, onSubmit, saver, select, statusLine, switchButton } from './admin-forms.js';
 import { normalizeUsername } from './auth.js';
@@ -51,7 +51,7 @@ const number = (value, kind) => el('td', { class: `num ${value ? `count-${kind}`
 function renderList() {
     const students = visibleStudents();
     $('#student-rows').replaceChildren(...students.map((student) => el('tr', {
-        'data-id': student.id, class: student.deactivated_at ? 'is-archived' : '', onclick: () => selectStudent(student.id),
+        'data-id': student.id, class: student.deactivated_at ? 'is-archived' : '', onclick: () => openStudent(student.id),
     },
     el('td', { class: 'col-student' },
         el('span', { class: 'student-name' }, student.display_name), ' ',
@@ -145,8 +145,28 @@ async function selectStudent(id) {
     list.editing = true;
     markSelected($('#student-rows'), id);
     showSplit(view(), { open: true, editing: true });
+    // ya a la vista: oculto, el navegador no deja subir, y se quedaba donde estaba el anterior
+    $('#student-detail').scrollTop = 0;
     $(`#student-rows [data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
     return true;
+}
+
+const focusTitle = () => $('#student-detail h2').focus({ preventScroll: true });
+
+/** Con el ratón o con el dedo: el foco pasa al nombre de quien se abrió. */
+async function openStudent(id) {
+    if (await selectStudent(id)) focusTitle();
+}
+
+/** «Volver a la lista», en pantallas angostas. */
+async function backToList() {
+    if (list.creating) {
+        if (await leaveDetail()) cancelNew();
+        return;
+    }
+    list.editing = false;
+    renderList();
+    if (isNarrow()) $('#student-rows [tabindex="0"]')?.focus();
 }
 
 /* ================= Formularios ================= */
@@ -228,11 +248,13 @@ async function openNewStudent() {
         await reloadStudent(student.id);
         await selectStudent(student.id);
         detail.say(`Alumno creado. Entra con «${student.username}» y la contraseña que pusiste. Ahora asígnale un mazo.`);
-        $('#student-detail h2').focus();
+        focusTitle();
     });
     detail = { isDirty: () => Boolean(username.input.value || name.value || password.value), paintHead() {} };
-    $('#student-detail').replaceChildren(el('h2', { id: 'new-student-title' }, 'Nuevo alumno'), form, line.node);
+    $('#student-detail').replaceChildren(
+        detailHead('back-to-students', el('h2', { id: 'new-student-title', tabindex: -1 }, 'Nuevo alumno'), backToList), form, line.node);
     renderList();
+    $('#student-detail').scrollTop = 0;
     username.input.focus();
 }
 
@@ -315,10 +337,10 @@ function openDetail(student) {
         },
     };
     $('#student-detail').replaceChildren(
-        el('header', { class: 'student-head' }, photo, el('div', {}, title, facts)),
+        detailHead('back-to-students', title, backToList),
+        el('div', { class: 'student-head' }, photo, el('div', {}, facts)),
         line.node,
         ...parts.map((part) => part.node));
-    $('#student-detail').scrollTop = 0;
 }
 
 /* ---------- Cuenta y perfil ---------- */
@@ -529,21 +551,12 @@ export function initStudents() {
     bindDivider($('#student-split'));
     bindRows($('#student-rows'), {
         select: selectStudent,
-        enter: () => $('#student-detail h2').focus(),
+        enter: focusTitle,
         async close() {
             if (!list.id || !await leaveDetail()) return false;
             closeDetail();
             renderList();
             return true;
         },
-    });
-    $('#back-to-students').addEventListener('click', async () => {
-        if (list.creating) {
-            if (await leaveDetail()) cancelNew();
-            return;
-        }
-        list.editing = false;
-        renderList();
-        if (isNarrow()) $('#student-rows [tabindex="0"]')?.focus();
     });
 }

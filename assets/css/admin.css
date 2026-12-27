@@ -1538,9 +1538,35 @@ button.twisty:hover {
 .student-detail {
     flex: 1;
     min-height: 0;
-    padding: 0.75rem 0.75rem 3rem;
+    padding: 0 0.75rem 3rem;
     overflow-y: auto;
+    /* lo que recibe el foco no queda debajo del encabezado pegajoso */
+    scroll-padding-top: 4.5rem;
     container-type: inline-size;
+}
+
+/* a quién se está editando, siempre a la vista; en pantallas angostas, con la salida a la lista */
+.detail-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    margin: 0 -0.75rem 0.625rem;
+    padding: 0.375rem 0.75rem;
+    border-bottom: 1px solid var(--line-strong);
+    background: var(--color-bg);
+}
+
+.detail-head h2 {
+    min-width: 0;
+}
+
+.admin .detail-head .back-to-list {
+    margin: 0 0 0 -0.625rem;
+    align-self: center;
 }
 
 .student-detail h2,
@@ -1550,10 +1576,6 @@ button.twisty:hover {
     font-weight: 600;
     line-height: 1.3;
     overflow-wrap: anywhere;
-}
-
-.student-detail > h2 {
-    margin-bottom: 0.75rem;
 }
 
 .student-detail h2:focus-visible {

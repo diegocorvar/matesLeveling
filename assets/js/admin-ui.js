@@ -172,7 +172,12 @@ export function bindRows(body, { select, enter, close }) {
         const next = { ArrowDown: row.nextElementSibling, ArrowUp: row.previousElementSibling }[event.key];
         if (next !== undefined) {
             event.preventDefault();
-            if (next && await select(next.dataset.id)) next.focus({ preventScroll: true });
+            if (!next) return;
+            // en pantallas angostas abrir esconde la lista: las flechas solo recorren, y Enter abre
+            if (isNarrow()) {
+                for (const other of body.children) other.tabIndex = other === next ? 0 : -1;
+                next.focus();
+            } else if (await select(next.dataset.id)) next.focus({ preventScroll: true });
         } else if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             if (await select(row.dataset.id)) enter();
@@ -201,6 +206,14 @@ export function showSplit(view, { open, editing }) {
 }
 
 export const isNarrow = () => matchMedia('(max-width: 52rem)').matches;
+
+/**
+ * Encabezado pegajoso de un detalle: a quién se está editando y, en pantallas angostas, cómo volver a la lista.
+ */
+export const detailHead = (backId, title, back) => el('header', { class: 'detail-head' },
+    el('button', { type: 'button', class: 'btn back-to-list', id: backId, onclick: back },
+        el('span', { 'aria-hidden': 'true' }, '← '), 'Volver a la lista'),
+    title);
 
 /* ---------- Fechas («2026-12-23» es un día, no un instante) ---------- */
 

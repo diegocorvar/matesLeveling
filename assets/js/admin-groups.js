@@ -7,7 +7,7 @@ import { content } from './admin-content.js';
 import { assignRow, createSections, field, onSubmit, repaint, saver, statusLine } from './admin-forms.js';
 import { getRoster, setStudentGroup } from './admin-students-api.js';
 import {
-    $, ask, bindDivider, bindRows, busy, confirmClick, el, failed, fold, isNarrow, longDay, markSelected, plural, showSplit, status,
+    $, ask, bindDivider, bindRows, busy, confirmClick, detailHead, el, failed, fold, isNarrow, longDay, markSelected, plural, showSplit, status,
 } from './admin-ui.js';
 import { groupDeck } from './assignments.js';
 import { isGroupCode, normalizeCode } from './groups.js';
@@ -34,7 +34,7 @@ const number = (value) => el('td', { class: `num ${value ? 'count-total' : 'zero
 function renderList() {
     const groups = list.groups.filter((group) => group.is_archived === (list.state === 'archived'));
     $('#group-rows').replaceChildren(...groups.map((group) => el('tr', {
-        'data-id': group.id, class: group.is_archived ? 'is-archived' : '', onclick: () => selectGroup(group.id),
+        'data-id': group.id, class: group.is_archived ? 'is-archived' : '', onclick: () => openGroup(group.id),
     },
     el('td', { class: 'col-group' }, el('span', { class: 'group-code' }, group.code), ' ', el('span', { class: 'student-user' }, group.name)),
     number(membersOf(group.id).length),
@@ -89,8 +89,28 @@ async function selectGroup(id) {
     list.editing = true;
     markSelected($('#group-rows'), id);
     showSplit(view(), { open: true, editing: true });
+    // ya a la vista: oculto, el navegador no deja subir, y se quedaba donde estaba el anterior
+    $('#group-detail').scrollTop = 0;
     $(`#group-rows [data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
     return true;
+}
+
+const focusTitle = () => $('#group-detail h2').focus({ preventScroll: true });
+
+/** Con el ratón o con el dedo: el foco pasa al nombre del grupo que se abrió. */
+async function openGroup(id) {
+    if (await selectGroup(id)) focusTitle();
+}
+
+/** «Volver a la lista», en pantallas angostas. */
+async function backToList() {
+    if (list.creating) {
+        if (await leaveDetail()) cancelNew();
+        return;
+    }
+    list.editing = false;
+    renderList();
+    if (isNarrow()) $('#group-rows [tabindex="0"]')?.focus();
 }
 
 function setState(state) {
@@ -174,11 +194,13 @@ async function openNewGroup() {
         await showGroups();
         await selectGroup(id);
         detail.say('Grupo creado. Agrega a sus alumnos y elige sus mazos y sus videos.');
-        $('#group-detail h2').focus();
+        focusTitle();
     });
     detail = { isDirty: () => fields.isDirty(null) };
-    $('#group-detail').replaceChildren(el('h2', { id: 'new-group-title' }, 'Nuevo grupo'), form, line.node);
+    $('#group-detail').replaceChildren(
+        detailHead('back-to-groups', el('h2', { id: 'new-group-title', tabindex: -1 }, 'Nuevo grupo'), backToList), form, line.node);
     renderList();
+    $('#group-detail').scrollTop = 0;
     fields.code.focus();
 }
 
@@ -224,8 +246,7 @@ function openDetail(id) {
             parts.forEach((part) => part.refresh.paint());
         },
     };
-    $('#group-detail').replaceChildren(el('header', {}, title, facts), line.node, ...parts.map((part) => part.node));
-    $('#group-detail').scrollTop = 0;
+    $('#group-detail').replaceChildren(detailHead('back-to-groups', title, backToList), facts, line.node, ...parts.map((part) => part.node));
 }
 
 function dataSection(body, say, group, changed, paintAll) {
@@ -443,21 +464,12 @@ export function initGroups() {
     bindDivider($('#group-split'));
     bindRows($('#group-rows'), {
         select: selectGroup,
-        enter: () => $('#group-detail h2').focus(),
+        enter: focusTitle,
         async close() {
             if (!list.id || !await leaveDetail()) return false;
             closeDetail();
             renderList();
             return true;
         },
-    });
-    $('#back-to-groups').addEventListener('click', async () => {
-        if (list.creating) {
-            if (await leaveDetail()) cancelNew();
-            return;
-        }
-        list.editing = false;
-        renderList();
-        if (isNarrow()) $('#group-rows [tabindex="0"]')?.focus();
     });
 }
