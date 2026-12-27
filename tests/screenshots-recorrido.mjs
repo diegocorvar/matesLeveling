@@ -8,6 +8,7 @@
  *     node tests/screenshots-recorrido.mjs logros       solo los logros, en .impeccable/capturas/logros/
  *     node tests/screenshots-recorrido.mjs celebraciones   el aviso y el diálogo, en .impeccable/capturas/celebraciones/
  *     node tests/screenshots-recorrido.mjs bestiario-sistema   cofres y criaturas, en .impeccable/capturas/bestiario-sistema/
+ *     node tests/screenshots-recorrido.mjs tarjetas-clases   formatos de tarjeta y clases, en .impeccable/capturas/tarjetas-clases/
  *
  * Lo que hace falta está en tests/arnes/arnes.mjs. No toca el proyecto real de Supabase. La estrella
  * semanal solo se puede ganar de lunes a viernes: en fin de semana esa captura sale sin ella.
@@ -22,13 +23,13 @@ const require = createRequire(new URL('./arnes/', import.meta.url));
 const { chromium } = require('playwright-core');
 const axe = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 globalThis.math = createRequire(new URL('../supabase/tests/', import.meta.url))('mathjs');
-const { createTemplate, examples, toPayload } = await import('../assets/js/templates.js');
+const { createTemplate, examples, starters, toPayload } = await import('../assets/js/templates.js');
 const { mexicoDay } = await import('../assets/js/srs.js');
 const { weekDays } = await import('../assets/js/gamification.js');
 
 const only = process.argv[2];
 /** Grupos con su propia carpeta e índice. */
-const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre'];
+const ALBUMS = ['logros', 'celebraciones', 'bestiario-sistema', 'sonidos-cofre', 'tarjetas-clases'];
 const FOLDER = ALBUMS.includes(only) ? only : 'recorrido';
 const OUT = fileURLToPath(new URL(`../.impeccable/capturas/${FOLDER}/`, import.meta.url));
 const VIEWS = {
@@ -140,9 +141,29 @@ const cards = {
 
 /* ================= Navegador ================= */
 
+/** YouTube de mentira: las capturas no dependen de la red ni de videos de nadie. */
+async function youtube(context) {
+    await context.route('https://i.ytimg.com/vi/**', (route) => {
+        const id = route.request().url().split('/')[4];
+        const known = !id.startsWith('N0ex1ste');
+        const hue = [...id].reduce((sum, letter) => sum + letter.charCodeAt(0) * 7, 0) % 360;
+        route.fulfill({
+            status: known ? 200 : 404,
+            contentType: 'image/svg+xml',
+            body: known ? `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360"/><rect y="45" width="480" height="270" fill="hsl(${hue} 45% 32%)"/>
+                <text x="40" y="130" font-size="54" font-family="serif" fill="#fff">a + b = c</text><path d="M40 250h400" stroke="#fff" stroke-width="4"/></svg>`
+                : '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90"><rect width="120" height="90" fill="#888"/></svg>',
+        });
+    });
+    await context.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({
+        contentType: 'text/html',
+        body: '<!DOCTYPE html><html lang="es"><title>Reproductor de prueba</title><body style="margin:0;display:grid;place-items:center;height:100vh;background:#000;color:#fff;font:20px sans-serif"><main><h1 style="font-size:20px">Reproductor de YouTube (prueba)</h1></main></body></html>',
+    }));
+}
 async function open(size, { reducedMotion = 'reduce', height, ...options } = {}) {
     const view = VIEWS[size];
     const context = await browser.newContext({ ...view, ...(height && { viewport: { ...view.viewport, height } }), reducedMotion, locale: 'es-MX', timezoneId: 'America/Mexico_City', ...options });
+    await youtube(context);
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     page.problems = [];
@@ -1654,6 +1675,502 @@ scene(SONIDOS, 'cofre-reducido', 360, 'Con movimiento reducido el cofre no late 
     return page;
 });
 
+// ---------- Tarjetas y clases ----------
+const CLASES = 'tarjetas-clases';
+const ADD = '#add-editor ';
+const inEditor = (name) => `${ADD}[data-el=${name}]`;
+await deck('Formatos');
+/** Abre «Agregar» con el mazo de estas pruebas elegido. */
+async function newCard(size, height = size === 1280 ? 900 : undefined) {
+    const page = await admin(size, 'agregar', height);
+    await page.waitForSelector(`${inEditor('deck')} option:text-is("Formatos")`, { state: 'attached' });
+    await page.selectOption(inEditor('deck'), { label: 'Formatos' });
+    return page;
+}
+const statement = (page, text) => page.evaluate(([selector, wanted]) => {
+    const found = document.querySelector(selector).textContent;
+    if (!found.includes(wanted)) throw new Error(`«${found}» no dice «${wanted}»`);
+}, [inEditor('answerInfo'), text]);
+/** Lo que el profesor escribe en cada una de las cuatro tarjetas. */
+const AUTHORED = {
+    async opciones(page) {
+        await page.selectOption(inEditor('type'), 'static');
+        await page.fill(inEditor('front'), '¿Cuál de estos números es primo?');
+        await page.selectOption(inEditor('answerMode'), 'multiple_choice');
+        await page.click(inEditor('addChoice'));
+        for (const [index, text] of ['9', '11', '15'].entries()) await page.locator(`${inEditor('choices')} input[type=text]`).nth(index).fill(text);
+        await page.locator(`${inEditor('choices')} input[type=radio]`).nth(1).check();
+        await page.waitForSelector(`${inEditor('previewOptions')}:not([hidden]) li`);
+        await statement(page, 'Correcta: 11');
+    },
+    async comparacion(page) {
+        await page.selectOption(inEditor('type'), 'static');
+        await page.fill(inEditor('front'), '5 _ 1');
+        await page.selectOption(inEditor('answerMode'), 'comparison');
+        await page.waitForSelector(`${inEditor('previewFront')} .comparison-slot`);
+        await statement(page, 'Comparación');
+    },
+    async mixta(page) {
+        await page.selectOption(inEditor('type'), 'static');
+        await page.fill(inEditor('front'), 'Convierte a fracción impropia: $2 1/3$');
+        await page.selectOption(inEditor('answerMode'), 'fraction');
+        await page.waitForSelector(`${inEditor('previewFront')} [role=img][aria-label="dos enteros y un tercio"]`);
+        await statement(page, 'Valida: 7/3');
+    },
+    async negativa(page) {
+        await page.selectOption(inEditor('type'), 'static');
+        await page.fill(inEditor('front'), 'Convierte a fracción impropia: $-2 1/3$');
+        await page.selectOption(inEditor('answerMode'), 'fraction');
+        await page.waitForSelector(`${inEditor('previewFront')} [role=img][aria-label="menos dos enteros y un tercio"]`);
+        await statement(page, 'Valida: -7/3');
+    },
+};
+const showsAnswer = (page) => page.click(inEditor('toggleAnswer'));
+const inPreview = async (page) => {
+    await page.locator(inEditor('previewFront')).scrollIntoViewIfNeeded();
+    return page;
+};
+for (const [name, about] of [
+    ['opciones', 'Agregar: tarjeta estática de opción múltiple con tres opciones y la correcta marcada.'],
+    ['comparacion', 'Agregar: comparación «5 _ 1», con el hueco en la vista previa.'],
+    ['mixta', 'Agregar: «2 1/3» se dibuja apilada mientras se escribe, y se valida 7/3.'],
+    ['negativa', 'Agregar: «-2 1/3» vale −7/3.'],
+]) scene(CLASES, `panel-${name}`, ALL_SIZES, about, async (size) => {
+    const page = await newCard(size);
+    await AUTHORED[name](page);
+    await showsAnswer(page);
+    return page;
+});
+scene(CLASES, 'panel-opciones-error', 390, 'Dos opciones iguales: dice cuál se repite y no guarda.', async (size) => {
+    const page = await newCard(size);
+    await AUTHORED.opciones(page);
+    await page.locator(`${inEditor('choices')} input[type=text]`).nth(2).fill('11');
+    await page.click(inEditor('save'));
+    await page.waitForFunction((selector) => document.querySelector(selector).textContent.includes('iguales'), inEditor('status'));
+    return page;
+});
+scene(CLASES, 'panel-plantillas', [360, 1280], 'Las plantillas dinámicas que se pueden cargar en el editor.', async (size) => {
+    const page = await newCard(size);
+    await page.click(inEditor('starters'));
+    await page.waitForSelector('#starter-menu:popover-open button');
+    return page;
+});
+for (const [name, label, mode] of [['mixta', 'Mixta a impropia, con negativos', 'Fracción en dos casillas'], ['comparacion', 'Comparar con negativos', 'Comparación']]) {
+    scene(CLASES, `panel-plantilla-${name}`, 1280, `La plantilla «${label}» cargada, lista para ajustar.`, async (size) => {
+        const page = await newCard(size);
+        await page.click(inEditor('starters'));
+        await page.click(`#starter-menu button:text-is("${label}")`);
+        await statement(page, mode);
+        for (let i = 0; i < 5; i++) await page.click(inEditor('regenerate'));
+        if (await visible(page, inEditor('previewError'))) fail('la plantilla falla con otros números');
+        await showsAnswer(page);
+        return page;
+    });
+}
+
+/** Una sola vez: el profesor crea las cuatro tarjetas en el panel. Devuelve sus id. */
+let authoring = null;
+const authored = () => authoring ??= (async () => {
+    const page = await newCard(1280);
+    for (const write of Object.values(AUTHORED)) {
+        await write(page);
+        await page.click(inEditor('save'));
+        await page.waitForFunction((selector) => document.querySelector(selector).textContent.startsWith('Tarjeta agregada'), inEditor('status'));
+    }
+    if (page.problems.length) fail(page.problems.join('; '));
+    await page.context().close();
+    const rows = await sql(`select id, front from cards where deck_id = (select id from decks where name = 'Formatos')`);
+    const idOf = (text) => rows.find(({ front }) => front.includes(text)).id;
+    return { opciones: idOf('primo'), comparacion: idOf('5 _ 1'), mixta: idOf('$2 1/3$'), negativa: idOf('$-2 1/3$') };
+})();
+/** Un alumno nuevo con esas tarjetas del panel, ya dentro del estudio. */
+async function solving(size, ...names) {
+    const username = `formatos.${++serial}`;
+    const ids = await authored();
+    const id = await learner(username, 'Iris', names.map((name) => ids[name]));
+    const page = await study(username, size);
+    page.student = id;
+    return page;
+}
+const answersOf = (page) => sql(`select a.outcome, a.answer_mode as mode, a.points_awarded as points, a.response
+    from study_answers a join study_sessions s on s.id = a.session_id where s.student_id = $1 order by a.answered_at`, page.student);
+/** La opción que dice eso; los signos se leen con palabras, pero se ven tal cual. */
+const option = (page, text) => page.locator('.option').filter({ hasText: new RegExp(`^\\s*${text}`) });
+/** En qué lugar quedó tras barajar, contando desde 1: es la tecla que la elige. */
+const placeOf = async (page, text) => (await page.locator('.option').allInnerTexts()).findIndex((shown) => shown.trim().startsWith(text)) + 1;
+const fraction = async (page, top, bottom) => {
+    await page.fill('#fraction-top', top);
+    await page.fill('#fraction-bottom', bottom);
+    await page.press('#fraction-bottom', 'Enter');
+};
+const hinted = (page, text) => page.waitForFunction((wanted) => document.querySelector('#fraction-hint').textContent.includes(wanted), text);
+scene(CLASES, 'estudio-opciones', ALL_SIZES, 'Opción múltiple de una estática, creada en el panel: sus tres opciones, barajadas.', async (size) => {
+    const page = await solving(size, 'opciones');
+    if (await page.locator('.option').count() !== 3) fail('no salen las 3 opciones');
+    await option(page, '11').click();
+    return page;
+});
+scene(CLASES, 'estudio-opciones-fallo', 390, 'La misma, fallada con el teclado: marca la elegida y la correcta.', async (size) => {
+    const page = await solving(size, 'opciones');
+    await page.keyboard.press(String(await placeOf(page, '15')));
+    await page.keyboard.press('Enter');
+    await saved(page);
+    const [answer] = await answersOf(page);
+    if (answer.outcome !== 'incorrect' || answer.response !== '15' || answer.mode !== 'multiple_choice') fail(JSON.stringify(answer));
+    return page;
+});
+scene(CLASES, 'estudio-comparacion', ALL_SIZES, 'Comparación «5 _ 1»: el hueco vacío y los tres signos, siempre en ese orden.', async (size) => {
+    const page = await solving(size, 'comparacion');
+    const signs = await page.locator('.option').allInnerTexts();
+    if (signs.map((text) => text.trim()[0]).join('') !== '<=>') fail(`salen ${signs}`);
+    const box = await page.locator('.option').first().boundingBox();
+    if (box.height < 44 || box.width < 44) fail(`cada signo mide ${box.width} × ${box.height}`);
+    return page;
+});
+scene(CLASES, 'estudio-comparacion-elegida', ALL_SIZES, 'Al tocar un signo, se ve en el hueco; todavía se puede cambiar.', async (size) => {
+    const page = await solving(size, 'comparacion');
+    await option(page, '<').click();
+    await option(page, '>').click();
+    if ((await page.locator('#question .comparison-slot').innerText()).trim() !== '>') fail('el hueco no cambió');
+    return page;
+});
+scene(CLASES, 'estudio-comparacion-acierto', 390, 'Resuelta solo con el teclado: «>» y Enter. Da los 3 puntos de siempre.', async (size) => {
+    const page = await solving(size, 'comparacion');
+    await page.keyboard.press('>');
+    await page.keyboard.press('Enter');
+    await saved(page);
+    const [answer] = await answersOf(page);
+    if (answer.outcome !== 'correct' || answer.points !== 3 || answer.response !== '>') fail(JSON.stringify(answer));
+    return page;
+});
+scene(CLASES, 'estudio-comparacion-fallo', 390, 'Comparación fallada: la solución es la comparación completa.', async (size) => {
+    const page = await solving(size, 'comparacion');
+    await option(page, '=').click();
+    await page.click('#choice-check');
+    await saved(page);
+    return page;
+});
+scene(CLASES, 'estudio-mixta', ALL_SIZES, 'Mixta → impropia: la fracción apilada y las dos casillas.', (size) => solving(size, 'mixta'));
+scene(CLASES, 'estudio-mixta-casi', ALL_SIZES, '«14/6» equivale a 7/3: «casi», con la pista, y se puede corregir.', async (size) => {
+    const page = await solving(size, 'mixta');
+    await fraction(page, '14', '6');
+    await hinted(page, 'Equivalente, pero simplifícala');
+    return page;
+});
+scene(CLASES, 'estudio-mixta-corregida', 390, 'Después del «casi», 7/3: correcto, con los 2 puntos de siempre.', async (size) => {
+    const page = await solving(size, 'mixta');
+    await fraction(page, '14', '6');
+    await hinted(page, 'Equivalente');
+    await fraction(page, '7', '3');
+    await saved(page);
+    const answers = await answersOf(page);
+    if (answers.map(({ outcome, mode, points }) => `${outcome} ${mode} ${points}`).join() !== 'almost input 0,correct input 2') fail(JSON.stringify(answers));
+    return page;
+});
+scene(CLASES, 'estudio-mixta-aviso', 390, 'Denominador 0 y casilla vacía: aviso, sin contarlo como fallo.', async (size) => {
+    const page = await solving(size, 'mixta');
+    await fraction(page, '7', '');
+    if (await page.locator('#fraction-bottom').getAttribute('aria-invalid') !== 'true') fail('no señala la casilla vacía');
+    await fraction(page, '7', '0');
+    if (!(await page.locator('#fraction-hint').innerText()).includes('0')) fail('no avisa del 0');
+    if ((await answersOf(page)).length) fail('contó como respuesta');
+    return page;
+});
+scene(CLASES, 'estudio-negativa', ALL_SIZES, '−2 1/3 con el botón ±, para el teclado numérico sin signo menos.', async (size) => {
+    const page = await solving(size, 'negativa');
+    await page.fill('#fraction-top', '7');
+    await page.click('#fraction-sign');
+    await page.fill('#fraction-bottom', '3');
+    if (await page.inputValue('#fraction-top') !== '-7') fail('± no puso el signo');
+    return page;
+});
+scene(CLASES, 'estudio-negativa-fallo', ALL_SIZES, '−5/3 es el error típico: la solución muestra −7/3 y el paso corto.', async (size) => {
+    const page = await solving(size, 'negativa');
+    await fraction(page, '-5', '3');
+    await saved(page);
+    if (!await page.locator('#solution .solution-steps').count()) fail('no muestra el paso');
+    return page;
+});
+scene(CLASES, 'estudio-sesion-completa', 390, 'Las cuatro tarjetas del panel resueltas de principio a fin, hasta el resumen con Perfect.', async (size) => {
+    const page = await solving(size, 'opciones', 'comparacion', 'mixta', 'negativa');
+    while (await visible(page, '#card')) {
+        const question = await page.locator('#question').textContent();
+        if (await visible(page, '#fraction-form')) await fraction(page, await page.locator('#question [aria-label^=menos]').count() ? '-7' : '7', '3');
+        else {
+            await option(page, question.includes('primo') ? '11' : '>').click();
+            await page.click('#choice-check');
+        }
+        await saved(page);
+        await next(page);
+    }
+    await page.waitForSelector('#summary:not([hidden])');
+    if (await visible(page, 'dialog.celebration')) await dismiss(page);
+    if (!await visible(page, '#reward-perfect')) fail('sin Perfect');
+    if ((await answersOf(page)).reduce((sum, { points }) => sum + points, 0) !== 12) fail('no suma 4 × 3 puntos');
+    return page;
+});
+const dynamicCards = {};
+for (const { key, card: fields } of starters()) dynamicCards[key] = await card(await deck('Formatos::Plantillas'), fields);
+for (const [key, about] of [['compare-negative', 'Plantilla «Comparar con negativos», ya en el estudio.'], ['mixed-negative', 'Plantilla «Mixta a impropia, con negativos», ya en el estudio.']]) {
+    scene(CLASES, `estudio-plantilla-${key}`, 360, about, async (size) => {
+        const username = `plantilla.${++serial}`;
+        await learner(username, 'Iris', [dynamicCards[key]]);
+        return study(username, size);
+    });
+}
+
+/* Clases: lo crea todo el profesor en el panel, y después lo ve un alumno. */
+const VIDEOS = { mixtas: 'Mx2a1b3cDe4', repaso: 'Rp5s7t9uVw0', signos: 'Sg3n0sCmp4r', futuro: 'Ec9u4c10n_s', perdido: 'N0ex1ste-00' };
+const lessonForm = (page) => page.locator('.lesson-form');
+const lessonsSay = (page, text) => page.waitForFunction((wanted) => document.querySelector('#lessons-status').textContent.includes(wanted), text);
+const topicRow = (page, title) => page.locator(`.lesson-topic:has(h2:has-text("${title}"))`);
+const toggleOf = (page, title) => page.getByRole('switch', { name: `Habilitado: ${title}`, exact: true });
+async function classes(size, height) {
+    const page = await admin(size, 'clases', height);
+    await page.waitForSelector('#lessons-body:not([hidden])');
+    return page;
+}
+async function writeTopic(page, { title, description = '', deck: path = null }) {
+    await page.click('#new-topic');
+    const form = lessonForm(page);
+    await form.getByLabel('Título del tema').fill(title);
+    await form.getByLabel('Descripción (opcional)').fill(description);
+    if (path) await form.getByLabel('Mazo relacionado (opcional)').selectOption({ label: path });
+    await form.locator('[type=submit]').click();
+    await lessonsSay(page, 'Tema creado');
+}
+async function writeVideo(page, topic, { link, title, duration = '', description = '' }) {
+    await page.getByRole('button', { name: `+ Video en ${topic}`, exact: true }).click();
+    const form = lessonForm(page);
+    await form.getByLabel('Enlace de YouTube').fill(link);
+    await form.locator('.lesson-thumb img').waitFor();
+    await form.getByLabel('Título').fill(title);
+    await form.getByLabel('Duración (opcional)').fill(duration);
+    await form.getByLabel('Descripción (opcional)').fill(description);
+    await form.locator('[type=submit]').click();
+    await lessonsSay(page, 'Video agregado');
+}
+async function turn(page, title) {
+    await toggleOf(page, title).click();
+    await lessonsSay(page, `«${title}» quedó`);
+}
+let teaching = null;
+/** Una sola vez, y con lo que cambia el orden o borra: las capturas solo leen. */
+const taught = () => teaching ??= (async () => {
+    const page = await classes(1280);
+    if (!await visible(page, '#lessons-empty')) fail('no se ve que todavía no hay temas');
+    await writeTopic(page, { title: 'Ecuaciones de primer grado', description: 'Lo vemos la próxima semana.' });
+    await writeVideo(page, 'Ecuaciones de primer grado', { link: VIDEOS.futuro, title: 'Despejar la incógnita' });
+    await turn(page, 'Despejar la incógnita');
+    await writeTopic(page, { title: 'Comparar números', description: 'Cuál es mayor, cuál es menor y qué pasa con los negativos.' });
+    await writeVideo(page, 'Comparar números', { link: `https://www.youtube.com/shorts/${VIDEOS.signos}?feature=share`, title: 'Comparar con la recta numérica', duration: '3:15' });
+    await turn(page, 'Comparar con la recta numérica');
+    await turn(page, 'Comparar números');
+    await writeTopic(page, { title: 'Fracciones mixtas', description: 'De mixta a impropia y de regreso.', deck: 'Fracciones' });
+    await writeVideo(page, 'Fracciones mixtas', { link: `https://www.youtube.com/watch?v=${VIDEOS.repaso}&t=12s`, title: 'Repaso para el examen', duration: '1:02:30' });
+    await writeVideo(page, 'Fracciones mixtas', { link: `https://youtu.be/${VIDEOS.mixtas}?si=abc`, title: 'De mixta a impropia', duration: '6:40', description: 'Multiplica el entero por el denominador y suma el numerador.' });
+    await turn(page, 'De mixta a impropia');
+    await turn(page, 'Fracciones mixtas');
+
+    // reordenar conserva el foco en el botón, o en el otro al llegar a la orilla
+    await page.getByRole('button', { name: 'Subir Fracciones mixtas', exact: true }).focus();
+    for (const place of [2, 1]) {
+        await page.keyboard.press('Enter');
+        await lessonsSay(page, `es el ${place} de 3`);
+    }
+    if (await page.evaluate(() => document.activeElement.getAttribute('aria-label')) !== 'Bajar Fracciones mixtas') fail('reordenar perdió el foco');
+    await page.click('[aria-label="Subir De mixta a impropia"]');
+    await lessonsSay(page, 'es el 1 de 2');
+    await page.click('[aria-label="Bajar Ecuaciones de primer grado"]');
+    await lessonsSay(page, 'es el 3 de 3');
+
+    // editar y borrar: la confirmación sale en el mismo botón
+    await writeTopic(page, { title: 'Tema de prueba' });
+    await writeVideo(page, 'Tema de prueba', { link: VIDEOS.signos, title: 'Video de prueba' });
+    await page.click('[aria-label="Editar Tema de prueba"]');
+    await lessonForm(page).getByLabel('Título del tema').fill('Tema por borrar');
+    await lessonForm(page).locator('[type=submit]').click();
+    await lessonsSay(page, 'Tema guardado');
+    const remove = topicRow(page, 'Tema por borrar').locator('> .lesson-actions .btn-danger');
+    await remove.click();
+    if (await remove.innerText() !== '¿Eliminar con su video?') fail(`pregunta «${await remove.innerText()}»`);
+    if ((await sql("select 1 from lesson_topics where title = 'Tema por borrar'")).length !== 1) fail('borró sin confirmar');
+    await remove.click();
+    await lessonsSay(page, 'se eliminó');
+
+    const rows = await sql(`select t.title as topic, t.is_enabled as topic_on, v.title, v.youtube_video_id as id, v.is_enabled as on
+        from lesson_topics t left join lesson_videos v on v.topic_id = t.id order by t.sort_order, v.sort_order`);
+    const wantedRows = [
+        ['Fracciones mixtas', true, 'De mixta a impropia', VIDEOS.mixtas, true], ['Fracciones mixtas', true, 'Repaso para el examen', VIDEOS.repaso, false],
+        ['Comparar números', true, 'Comparar con la recta numérica', VIDEOS.signos, true], ['Ecuaciones de primer grado', false, 'Despejar la incógnita', VIDEOS.futuro, true],
+    ];
+    if (JSON.stringify(rows.map((row) => Object.values(row))) !== JSON.stringify(wantedRows)) fail(JSON.stringify(rows));
+    if (page.problems.length) fail(page.problems.join('; '));
+    await page.context().close();
+})();
+scene(CLASES, 'panel-clases', ALL_SIZES, 'Pestaña «Clases»: temas en orden con sus videos, qué está habilitado y el aviso de un tema oculto.', async (size) => {
+    await taught();
+    const page = await classes(size, size === 1280 ? 1100 : 1700);
+    for (const image of await page.locator('.lesson-thumb img').all()) await image.evaluate((node) => node.decode());
+    return page;
+});
+scene(CLASES, 'panel-clases-vacio', 390, 'Todavía sin temas.', async (size) => {
+    const page = await open(size);
+    await page.route('**/rest/v1/lesson_topics*', (route) => route.fulfill({ json: [] }));
+    await page.goto(`${BASE}/admin.html#clases`);
+    await page.fill('#gate-email', 'profe@taller.invalid');
+    await page.fill('#gate-password', PASSWORD);
+    await page.click('#gate-submit');
+    await page.waitForSelector('#lessons-empty:visible');
+    return page;
+});
+scene(CLASES, 'panel-tema', [360, 1280], 'Crear un tema: título, descripción y el mazo con el que se practica.', async (size) => {
+    await taught();
+    const page = await classes(size);
+    await page.click('#new-topic');
+    await lessonForm(page).getByLabel('Título del tema').fill('Potencias');
+    return page;
+});
+const videoDraft = async (page, link) => {
+    await page.click('[aria-label="+ Video en Fracciones mixtas"]');
+    await lessonForm(page).getByLabel('Enlace de YouTube').fill(link);
+};
+scene(CLASES, 'panel-video', ALL_SIZES, 'Agregar un video: al pegar el enlace sale su miniatura.', async (size) => {
+    await taught();
+    const page = await classes(size);
+    await videoDraft(page, `https://m.youtube.com/watch?v=${VIDEOS.mixtas}`);
+    await lessonForm(page).locator('.lesson-thumb img').evaluate((image) => image.decode());
+    await lessonForm(page).getByLabel('Título').fill('De mixta a impropia');
+    return page;
+});
+scene(CLASES, 'panel-video-invalido', [360, 1280], 'Un enlace que no es de YouTube: lo dice al momento y no se guarda.', async (size) => {
+    await taught();
+    const page = await classes(size);
+    await videoDraft(page, 'https://youtube.com.sitio.example/watch?v=dQw4w9WgXcQ');
+    await lessonForm(page).getByLabel('Título').fill('Otro video');
+    await lessonForm(page).locator('[type=submit]').click();
+    await page.waitForFunction(() => document.querySelector('.lesson-form > .status').textContent.includes('YouTube'));
+    if (await lessonForm(page).locator('.lesson-thumb img').count()) fail('muestra una miniatura');
+    return page;
+});
+scene(CLASES, 'panel-video-perdido', 390, 'El enlace está bien escrito, pero YouTube no tiene ese video.', async (size) => {
+    await taught();
+    const page = await classes(size);
+    await videoDraft(page, VIDEOS.perdido);
+    await page.waitForFunction(() => document.querySelector('#video-link-hint').textContent.includes('no encuentra'));
+    // YouTube contesta con un 404 que trae una imagen gris
+    page.problems = page.problems.filter((text) => !text.includes('status of 404'));
+    return page;
+});
+scene(CLASES, 'panel-clases-sin-guardar', 1280, 'Con un formulario a medias no se abre otro: avisa y no pierde lo escrito.', async (size) => {
+    await taught();
+    const page = await classes(size);
+    await videoDraft(page, VIDEOS.mixtas);
+    await page.click('[aria-label="Editar Comparar números"]');
+    if (await lessonForm(page).getByLabel('Enlace de YouTube').inputValue() !== VIDEOS.mixtas) fail('perdió lo escrito');
+    return page;
+});
+
+const paola = await student('paola.clases', 'Paola', { gender: 'female' });
+await assignDeck(paola, FRACTIONS);
+/** Entra a «Clases y repaso» desde la tarjeta del inicio. */
+async function lessonsPage(size, options) {
+    await taught();
+    const page = await home('paola.clases', size, options);
+    page.embeds = [];
+    page.on('request', (request) => { if (request.resourceType() === 'document' && request.url().includes('youtube')) page.embeds.push(request.url()); });
+    await page.click('#lessons-card');
+    await page.waitForURL(/lessons\.html/);
+    await page.waitForSelector('#lessons[aria-busy=false]');
+    return page;
+}
+const openTopic = async (page, title) => {
+    await page.click(`.topic summary:has-text("${title}")`);
+    await page.waitForSelector(`.topic[open]:has-text("${title}") .topic-body`);
+};
+const playVideo = (page, title) => page.getByRole('button', { name: `Reproducir ${title}` }).click();
+scene(CLASES, 'inicio-clases', ALL_SIZES, 'Inicio con la tarjeta «Clases y repaso» y cuántos temas hay; arriba siguen siendo tres pestañas.', async (size) => {
+    await taught();
+    const page = await home('paola.clases', size);
+    if (await page.locator('#lessons-count').innerText() !== '2 temas disponibles') fail(await page.locator('#lessons-count').innerText());
+    if (await page.locator('.site-nav a').count() !== 3) fail('no son tres pestañas');
+    return page;
+});
+scene(CLASES, 'clases', ALL_SIZES, 'Los temas habilitados, plegados. Ni el tema oculto ni nada de YouTube han llegado al navegador.', async (size) => {
+    const page = await lessonsPage(size);
+    const text = await page.locator('#topics').innerHTML();
+    if (/Ecuaciones|Repaso para el examen/.test(text)) fail('se ve algo oculto');
+    if (await page.locator('.topic').count() !== 2 || await page.locator('iframe').count()) fail('temas o iframe de más');
+    return page;
+});
+scene(CLASES, 'clases-tema', ALL_SIZES, 'Un tema abierto con el teclado: miniatura, duración, descripción y «Ver en YouTube». Todavía sin iframe.', async (size) => {
+    const page = await lessonsPage(size);
+    await page.locator('.topic summary').first().focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.topic[open] .video-preview img').evaluate((image) => image.decode());
+    if (await page.locator('iframe').count() || page.embeds.length) fail('cargó el reproductor sin pedirlo');
+    if (await page.locator('.video').count() !== 2) fail('sale el video oculto');
+    const link = page.locator('.topic[open] a.video-action');
+    if (await link.getAttribute('rel') !== 'noopener noreferrer' || await link.getAttribute('target') !== '_blank') fail('enlace sin proteger');
+    return page;
+});
+scene(CLASES, 'clases-video', ALL_SIZES, 'Al tocar la miniatura entra el reproductor de youtube-nocookie.com en su lugar.', async (size) => {
+    const page = await lessonsPage(size);
+    await openTopic(page, 'Fracciones mixtas');
+    await playVideo(page, 'De mixta a impropia');
+    await page.frameLocator('.video-player').locator('body').waitFor();
+    const wantedUrl = `https://www.youtube-nocookie.com/embed/${VIDEOS.mixtas}?rel=0&autoplay=1`;
+    if (page.embeds.join() !== wantedUrl) fail(`pidió ${page.embeds}`);
+    if (await page.locator('iframe').getAttribute('title') !== 'Video: De mixta a impropia') fail('iframe sin nombre');
+    return page;
+});
+scene(CLASES, 'clases-otro-video', 390, 'Abrir otro video cierra el anterior, que vuelve a su miniatura; plegar el tema también lo cierra.', async (size) => {
+    const page = await lessonsPage(size, { reducedMotion: 'no-preference' });
+    await openTopic(page, 'Fracciones mixtas');
+    await openTopic(page, 'Comparar números');
+    await playVideo(page, 'De mixta a impropia');
+    await page.waitForSelector('iframe[title="Video: De mixta a impropia"]');
+    await playVideo(page, 'Comparar con la recta numérica');
+    if (await page.locator('iframe').count() !== 1) fail('hay dos reproductores');
+    await page.click('.topic summary:has-text("Comparar números")');
+    await page.waitForFunction(() => !document.querySelector('iframe'));
+    await page.click('.topic summary:has-text("Comparar números")');
+    await playVideo(page, 'Comparar con la recta numérica');
+    await page.getByRole('button', { name: 'Cerrar video' }).click();
+    if (await page.evaluate(() => document.activeElement.getAttribute('aria-label')) !== 'Reproducir Comparar con la recta numérica, dura 3:15') fail('cerrar perdió el foco');
+    await playVideo(page, 'Comparar con la recta numérica');
+    await page.frameLocator('.video-player').locator('body').waitFor();
+    return page;
+});
+scene(CLASES, 'clases-sin-miniatura', 360, 'Si la miniatura no carga, queda el fondo con el botón: el video se puede abrir igual.', async (size) => {
+    await taught();
+    const page = await home('paola.clases', size);
+    await page.route('https://i.ytimg.com/**', (route) => route.abort());
+    await page.goto(`${BASE}/lessons.html`);
+    await openTopic(page, 'Fracciones mixtas');
+    await page.waitForFunction(() => !document.querySelector('.topic[open] .video-preview img'));
+    page.problems = page.problems.filter((text) => !text.includes('ERR_FAILED'));
+    return page;
+});
+scene(CLASES, 'clases-vacio', [360, 1280], 'Sin temas habilitados.', async (size) => {
+    const page = await home('paola.clases', size);
+    await page.route('**/rest/v1/lesson_topics*', (route) => route.fulfill({ json: [] }));
+    await page.goto(`${BASE}/lessons.html`);
+    await page.waitForSelector('#lessons[aria-busy=false]');
+    if (await page.locator('#lessons-lead').innerText() !== 'Aquí aparecerán los videos de los temas que vayamos viendo en clase.') fail('otro texto');
+    return page;
+});
+scene(CLASES, 'clases-error', 360, 'Sin conexión con el servidor: aviso y «Reintentar».', async (size) => {
+    const page = await home('paola.clases', size);
+    await page.route('**/rest/v1/lesson_topics*', (route) => route.abort());
+    await page.goto(`${BASE}/lessons.html`);
+    await page.waitForSelector('#load-error:not([hidden])');
+    page.problems = page.problems.filter((text) => !text.includes('ERR_FAILED'));
+    return page;
+});
+// en el recorrido completo, las demás pantallas del inicio salen siempre con los mismos temas
+if (!only) await taught();
+
 // en las demás pantallas las novedades no vienen al caso
 for (const { id } of await sql('select id from students where deactivated_at is null')) {
     if (!withNews.has(id)) await asUser(id, `select acknowledge_celebrations(array(select unnest(refs) from ${RPC}()))`);
@@ -1723,6 +2240,7 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 const TITLES = {
     login: 'login.html', inicio: 'index.html', estudio: 'study.html', 'mis-tarjetas': 'cards.html', panel: 'admin.html', audios: 'dev/audio-tour.html',
     logros: 'Logros', celebraciones: 'Celebraciones', 'bestiario-sistema': 'Bestiario y cofres', 'sonidos-cofre': 'Sonidos y cofre que se toca',
+    'tarjetas-clases': 'Formatos de tarjeta, y clases y repaso',
 };
 const bad = wanted.filter((item) => item.problems.length);
 if (complete) {
